@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 import { RegisterSW } from "./register-sw";
+import OfflineBanner from "./offline-banner";
 
 export const metadata: Metadata = {
   title: "LitLoot",
@@ -46,6 +47,7 @@ export default function RootLayout({
     >
       <html lang="en">
         <body>
+          <OfflineBanner />
           {children}
           <footer style={{ textAlign: "center", padding: "1.5rem 1rem", fontSize: "0.85rem" }}>
             <a href="/privacy" style={{ marginRight: "1rem" }}>Privacy</a>
