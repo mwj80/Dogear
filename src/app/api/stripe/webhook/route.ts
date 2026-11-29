@@ -55,6 +55,24 @@ export async function POST(req: NextRequest) {
         INSERT INTO ledger (household_id, kind, amount_cents, note)
         VALUES (${householdId}::uuid, 'load', ${cents}, ${`Stripe ${session.id}`})
       `;
+      try {
+        const parent = await db`
+          SELECT u.email FROM users u
+          JOIN households h ON h.parent_user_id = u.id
+          WHERE h.id = ${householdId}::uuid
+          LIMIT 1
+        `;
+        const to = (parent[0] as { email?: string } | undefined)?.email;
+        if (to) {
+          await sendEmail({
+            to,
+            subject: "LitLoot: funds added",
+            text: `$${(cents / 100).toFixed(2)} has been added to your LitLoot balance.`
+          });
+        }
+      } catch (e) {
+        console.error("funds email failed", e);
+      }
     }
   }
 
