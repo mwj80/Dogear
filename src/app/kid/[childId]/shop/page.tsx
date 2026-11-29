@@ -133,8 +133,15 @@ export default async function KidShopPage({
 
       {books.length === 0 && freshCatalog.length === 0 ? (
         <div className="card">
-          <p>{q || genre ? "No books match that search." : "No more books to add."}</p>
-          {!q && !genre && <p className="muted">Search by title or author to find more from Project Gutenberg.</p>}
+          <p>{q || genre ? "No books match that search." : "No more books to add right now."}</p>
+          <p className="muted">
+            {q || genre
+              ? "Try a different title, author, or genre."
+              : "Search by title or author to find more from Project Gutenberg."}
+          </p>
+          {(q || genre) && (
+            <p><a href={`/kid/${childId}/shop`}>Clear search</a></p>
+          )}
         </div>
       ) : (
         <>
