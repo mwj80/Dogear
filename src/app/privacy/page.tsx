@@ -2,12 +2,12 @@ import Link from "next/link";
 
 export default function PrivacyPage() {
   return (
-    <main style={{ maxWidth: 640, margin: "2rem auto", padding: "0 1rem" }}>
+    <main style={{ maxWidth: 640, margin: "2rem auto", padding: "0 1rem", overflowX: "hidden" }}>
       <header className="top">
         <Link href="/">LitLoot</Link>
       </header>
       <h1>Privacy Policy</h1>
-      <p>Last updated: November 28, 2026</p>
+      <p style={{ color: "#333" }}>Last updated: November 28, 2026</p>
 
       <h2>What we collect</h2>
       <ul>

@@ -10,6 +10,7 @@ import { recheckHousehold } from "@/lib/check-unlocks";
 import { resetDemo, updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import CopyCode from "@/app/copy-code";
+import { FundsBanner } from "./funds-banner";
 import { isAdmin } from "@/lib/admin";
 
 
@@ -299,11 +300,7 @@ export default async function ParentPage({
           </form>
         )}
       </p>
-      {fundsAdded > 0 && (
-        <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked">Added {money(fundsAdded)} to the available balance.</p>
-        </div>
-      )}
+      <FundsBanner cents={fundsAdded} />
       {!dbError && releases.length > 0 && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <h2 style={{ textDecoration: "underline" }}>Reward releases</h2>
@@ -383,8 +380,8 @@ export default async function ParentPage({
       {!dbError && (
         <p style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap", margin: "0.4rem 0 1rem", fontSize: "0.95rem" }}>
           <Link href="/parent/shop">Shop for Books</Link>
-          <Link href="/parent/reward/new">Rewards</Link>
-          <Link href="/parent/kid/new">Family</Link>
+          <Link href="/parent/reward/new">Reward Administration</Link>
+          <Link href="/parent/kid/new">Family Administration</Link>
         </p>
       )}
 
@@ -633,7 +630,8 @@ export default async function ParentPage({
         </>
       )}
 
-      <form action={resetDemo} style={{ textAlign: "center", margin: "1.5rem 0 1rem" }}>
+      <form action={resetDemo} style={{ textAlign: "center", margin: "2.5rem 0 1rem", paddingTop: "1.5rem", borderTop: "1px solid var(--line)" }}
+        onSubmit={(e) => { if (!confirm("Reset demo data? This clears test progress, rewards, and sets the balance to $40.")) e.preventDefault(); }}>
         <button type="submit" className="btn secondary">
           Reset demo
         </button>

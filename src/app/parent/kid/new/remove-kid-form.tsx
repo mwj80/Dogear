@@ -17,12 +17,12 @@ export function RemoveKidForm({
   }
 
   return (
-    <form action={action} style={{ marginTop: "1.25rem" }} onSubmit={onSubmit}>
+    <form action={action} style={{ marginTop: "2rem", paddingTop: "1rem", borderTop: "1px dashed var(--line)" }} onSubmit={onSubmit}>
       <input type="hidden" name="child_id" value={childId} />
       <button
         type="submit"
         className="btn secondary"
-        style={{ fontSize: "0.8rem", padding: "0.25rem 0.6rem", opacity: 0.7 }}
+        style={{ fontSize: "0.85rem", minHeight: "44px", opacity: 0.85 }}
       >
         Remove kid
       </button>

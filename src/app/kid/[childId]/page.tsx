@@ -234,11 +234,6 @@ export default async function KidHomePage({
     <main>
       <header className="top">
         {isOwnSession ? <Link href="/">✨ LitLoot</Link> : <Link href="/parent">Back to parent</Link>}
-        <form action={signOutKid}>
-          <button type="submit" className="btn secondary" style={{ padding: "0.25rem 0.6rem" }}>
-            Sign out
-          </button>
-        </form>
       </header>
       <h1 style={{ fontStyle: "italic", textDecoration: "underline", color: "var(--ink)" }}>
         Hi, {kid.display_name}

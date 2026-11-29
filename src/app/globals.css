@@ -1,7 +1,7 @@
 :root {
   --bg: #f5f0e8;
   --ink: #222;
-  --muted: #666;
+  --muted: #4a4a4a;
   --card: #fff;
   --accent: #d32f2f;
   --accent-hover: #b71c1c;
@@ -12,7 +12,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; overflow-x: hidden; }
 body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background: var(--bg);
@@ -50,6 +50,12 @@ a { color: var(--accent); }
   border-radius: 0 0 12px 12px;
 }
 .top a, .top strong { color: #fff; text-decoration: none; }
+.top a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.4rem;
+}
 .top span { display: flex; align-items: center; gap: 0.75rem; }
 .brand { display: flex; flex-direction: column; line-height: 1.15; }
 .brand strong { font-size: 1.15rem; }
@@ -116,10 +122,14 @@ input, select {
   color: #fff;
   border: 0;
   border-radius: 6px;
-  padding: 0.5rem 0.9rem;
+  padding: 0.55rem 1rem;
+  min-height: 44px;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .btn:hover { background: var(--accent-hover); }
 .btn.secondary {

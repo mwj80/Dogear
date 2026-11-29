@@ -140,7 +140,7 @@ export default async function ParentShopPage({
                     <p style={{ margin: "0 0 0.2rem" }}>
                       <strong>{book.title}</strong>
                       {book.author ? ` — ${book.author}` : ""}
-                      {book.genre ? ` · ${book.genre}` : ""}{book.age_min != null ? ` · ages ${book.age_min}${book.age_max ? `–${book.age_max}` : "+"}` : ""} · {money(Number(book.price_cents || 0))}
+                      {book.genre ? ` · ${book.genre}` : ""}{book.age_min != null ? ` · ages ${book.age_min}${book.age_max ? `–${book.age_max}` : "+"}` : ""}{Number(book.price_cents || 0) === 0 ? "" : ` · ${money(Number(book.price_cents || 0))}`}
                     </p>
                     {meta.teaser && (
                       <p className="muted" style={{ margin: "0 0 0.5rem", fontSize: "0.9rem" }}>{meta.teaser}</p>
@@ -158,7 +158,7 @@ export default async function ParentShopPage({
                           <input type="hidden" name="book_id" value={book.id} />
                           <input type="hidden" name="by" value="parent" />
                           <button type="submit" className="btn secondary">
-                            Add/Buy for {kid.display_name}
+                            {Number(book.price_cents || 0) === 0 ? "Get free" : `Buy for ${kid.display_name}`}
                           </button>
                         </form>
                       );
