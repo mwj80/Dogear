@@ -279,6 +279,9 @@ export default async function FamilyAdminPage({
           ))
         )}
       </div>
+      <p style={{ marginTop: "2rem", textAlign: "center" }}>
+        <a href="/parent/delete" style={{ color: "#c62828", fontSize: "0.9rem" }}>Delete account</a>
+      </p>
     </main>
   );
 }
