@@ -257,8 +257,8 @@ export async function checkUnlocks(
       try {
         const parent = await db`
           SELECT u.email FROM users u
-          JOIN households h ON h.id = ${reward.household_id}::uuid
-          WHERE u.clerk_user_id = h.clerk_user_id
+          JOIN households h ON h.parent_user_id = u.id
+          WHERE h.id = ${reward.household_id}::uuid
           LIMIT 1
         `;
         const to = (parent[0] as { email?: string } | undefined)?.email;
