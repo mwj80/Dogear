@@ -461,6 +461,11 @@ export default async function ParentPage({
                     </p>
                     <p className={todayMet ? "kid-meta unlocked" : "kid-meta muted"}>Today: {todayPages} pages · goal {goal}</p>
                     <p className="kid-meta muted">This week: {kidLog.reduce((n, l) => n + Number(l.pages), 0)} pages</p>
+                    {overdueCount === 0 && kidClasses.length > 0 && (
+                      <p className="unlocked" style={{ margin: "0.25rem 0" }}>All caught up</p>
+                    )}
+                    <details style={{ marginTop: "0.5rem" }}>
+                      <summary style={{ cursor: "pointer", color: "var(--accent)", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Details</summary>
                     {kidClasses.length > 0 && (
                       <>
                         <p className="section-head">Classes</p>
@@ -623,6 +628,7 @@ export default async function ParentPage({
                         </ul>
                       </>
                     )}
+                    </details>
                   </div>
                 );
               })

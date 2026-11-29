@@ -21,7 +21,7 @@ export default function CopyCode({ code }: { code: string }) {
   }
 
   return (
-    <span style={{ display: "inline-flex", gap: "0.35rem", alignItems: "center" }}>
+    <span style={{ display: "inline-flex", gap: "0.35rem", alignItems: "center", flexWrap: "wrap" }}>
       <button
         type="button"
         className="btn secondary"
