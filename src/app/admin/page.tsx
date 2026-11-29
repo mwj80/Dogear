@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
+import { isAdmin } from "@/lib/admin";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { updateRates } from "./actions";
@@ -22,6 +23,7 @@ function updatedLabel(value: string | Date | null) {
 export default async function AdminPage() {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
+  if (!(await isAdmin())) redirect("/parent");
 
   const db = sql();
   const rows = await db`SELECT * FROM admin_rates LIMIT 1`;

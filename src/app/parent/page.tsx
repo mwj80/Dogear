@@ -10,6 +10,7 @@ import { recheckHousehold } from "@/lib/check-unlocks";
 import { resetDemo, updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import CopyCode from "@/app/copy-code";
+import { isAdmin } from "@/lib/admin";
 
 
 function decodeEscapes(s: string) {
@@ -248,6 +249,8 @@ export default async function ParentPage({
   const overdrawn = remainingCents < 0;
   const days = lastSevenDays();
 
+  const admin = await isAdmin();
+
   return (
     <main>
       <header className="top">
@@ -255,7 +258,7 @@ export default async function ParentPage({
         <span>
           <Link href="/parent/read">Read</Link>
           <Link href="/teacher">Teacher</Link>
-          <Link href="/admin">Admin</Link>
+          {admin && <Link href="/admin">Admin</Link>}
           <UserButton />
         </span>
       </header>
@@ -304,7 +307,7 @@ export default async function ParentPage({
       {!dbError && releases.length > 0 && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <h2 style={{ textDecoration: "underline" }}>Reward releases</h2>
-          <p className="muted">Copy the code to redeem.</p>
+          <p className="muted">Copy Link puts the redemption URL on your clipboard. Open opens the gift-card page in a new tab.</p>
           <ul className="reward-list">
             {releases.map((release) => (
               <li key={release.id}>

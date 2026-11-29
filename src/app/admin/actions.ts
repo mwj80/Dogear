@@ -3,10 +3,12 @@
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
+import { requireAdmin } from "@/lib/admin";
 
 export async function updateRates(formData: FormData) {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
+  await requireAdmin();
 
   const gift = Number(formData.get("gift_multiplier"));
   if (!Number.isFinite(gift) || gift < 1) {

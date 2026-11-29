@@ -27,6 +27,7 @@ export default function CopyCode({ code }: { code: string }) {
         className="btn secondary"
         style={{ padding: "0.2rem 0.55rem", fontSize: "0.8rem" }}
         onClick={copy}
+        title={isLink ? "Copy the redemption link" : "Copy the code"}
       >
         {copied ? "Copied" : isLink ? "Copy Link" : "Copy Code"}
       </button>
@@ -36,6 +37,7 @@ export default function CopyCode({ code }: { code: string }) {
           className="btn secondary"
           style={{ padding: "0.2rem 0.55rem", fontSize: "0.8rem" }}
           onClick={open}
+          title="Open the gift-card page in a new tab"
         >
           Open
         </button>
