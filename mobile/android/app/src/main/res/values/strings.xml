@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LitLoot</string>
+    <string name="title_activity_main">LitLoot</string>
+    <string name="package_name">us.litloot.app</string>
+    <string name="custom_url_scheme">us.litloot.app</string>
+</resources>
