@@ -21,7 +21,7 @@ export default async function RolePage() {
       </header>
       <h1>How will you use LitLoot?</h1>
       <p className="muted">
-        You can change this later. Teachers who are also parents can use both.
+        You can change this later.
       </p>
       <div className="card">
         <form action={setRole}>
@@ -41,15 +41,7 @@ export default async function RolePage() {
         </form>
         <p className="muted">Create classes, give a join code, assign books.</p>
       </div>
-      <div className="card">
-        <form action={setRole}>
-          <input type="hidden" name="role" value="both" />
-          <button type="submit" className="btn">
-            I'm both
-          </button>
-        </form>
-        <p className="muted">Parent dashboard plus teacher tools.</p>
-      </div>
+
       {u.is_parent || u.is_teacher ? (
         <p className="muted">
           Current: {u.is_parent ? "parent" : ""}

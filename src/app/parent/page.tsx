@@ -251,6 +251,13 @@ export default async function ParentPage({
   const days = lastSevenDays();
 
   const admin = await isAdmin();
+  let isTeacher = false;
+  if (userId) {
+    const dbT = sql();
+    const trows = await dbT`SELECT is_teacher FROM users WHERE clerk_user_id = ${userId} LIMIT 1`;
+    isTeacher = Boolean((trows[0] as { is_teacher?: boolean } | undefined)?.is_teacher);
+  }
+
 
   return (
     <main>
@@ -258,7 +265,7 @@ export default async function ParentPage({
         <Link href="/">✨ LitLoot</Link>
         <span>
           <Link href="/parent/read">Read</Link>
-          <Link href="/teacher">Teacher</Link>
+          {isTeacher && <Link href="/teacher">Teacher</Link>}
           {admin && <Link href="/admin">Admin</Link>}
           <UserButton />
         </span>
