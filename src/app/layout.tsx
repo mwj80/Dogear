@@ -45,7 +45,14 @@ export default function RootLayout({
       }}
     >
       <html lang="en">
-        <body>{children}<RegisterSW /></body>
+        <body>
+          {children}
+          <footer style={{ textAlign: "center", padding: "1.5rem 1rem", fontSize: "0.85rem" }}>
+            <a href="/privacy" style={{ marginRight: "1rem" }}>Privacy</a>
+            <a href="/terms">Terms</a>
+          </footer>
+          <RegisterSW />
+        </body>
       </html>
     </ClerkProvider>
   );
