@@ -312,11 +312,13 @@ export default async function ParentPage({
                 {" · "}
                 {decodeEscapes(release.face_value)}
                 {" · "}
-                {release.provider === "roblox" ? "Roblox" : release.provider === "clash_royale" ? "Clash Royale" : "Gift card"}
+                {release.provider === "roblox" || release.provider === "clash_royale" ? "Gift card" : "Gift card"}
+                {/* Game account identifier mothballed — re-enable when automated third-party redeem is ready
                 {" · "}
                 {release.status === "unmatched"
                   ? "no account saved"
                   : release.identifier}
+                */}
                 {release.code && (
                   <>
                     {" · "}
