@@ -1,7 +1,7 @@
 import { SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/nextjs";
 import Link from "next/link";
 
-export const metadata = { title: "Home" };
+export const metadata = { title: { absolute: "LitLoot" } };
 
 export default function HomePage() {
   return (
