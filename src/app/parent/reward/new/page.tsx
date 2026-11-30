@@ -158,7 +158,7 @@ export default async function RewardAdminPage({
                         padding: "0.1rem 0.4rem",
                         borderRadius: "4px",
                         background: reward.status === "unlocked" ? "#e8f5e9" : "#f5f5f5",
-                        color: reward.status === "unlocked" ? "#2e7d32" : "#666"
+                        color: reward.status === "unlocked" ? "#2e7d32" : "var(--muted)"
                       }}
                     >
                       {reward.status}
