@@ -16,8 +16,19 @@ export default function CopyCode({ code }: { code: string }) {
     }
   }
 
-  function open() {
-    if (isLink) window.open(code, "_blank", "noopener,noreferrer");
+  async function open() {
+    if (!isLink) return;
+    try {
+      const { Capacitor } = await import("@capacitor/core");
+      if (Capacitor.isNativePlatform()) {
+        const { Browser } = await import("@capacitor/browser");
+        await Browser.open({ url: code });
+        return;
+      }
+    } catch {
+      // Not running in the native shell, or plugin unavailable
+    }
+    window.open(code, "_blank", "noopener,noreferrer");
   }
 
   return (
@@ -37,7 +48,7 @@ export default function CopyCode({ code }: { code: string }) {
           className="btn secondary"
           style={{ padding: "0.2rem 0.55rem", fontSize: "0.8rem" }}
           onClick={open}
-          title="Open the gift-card page in a new tab"
+          title="Open the gift-card page"
         >
           Open
         </button>
