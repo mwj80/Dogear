@@ -419,7 +419,7 @@ export default async function KidProgressPage({
                     <div className="progress-bar">
                       <div className={`progress-fill ${fillClass}`} style={{ width: `${fill}%` }} />
                     </div>
-                    <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "#666", textAlign: "right" }}>{fill}%</div>
+                    <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                   </>
                 )}
                 {unlocked && reward.code && (

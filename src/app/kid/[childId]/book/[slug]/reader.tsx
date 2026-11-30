@@ -495,7 +495,7 @@ export default function Reader({
                     {done ? "done" : `${current} / ${target || "?"}`}
                   </span>
                   {!done && target > 0 && (
-                    <div style={{ display: "block", marginTop: "0.2rem", fontSize: "0.75rem", color: "#666", textAlign: "right" }}>{fill}%</div>
+                    <div style={{ display: "block", marginTop: "0.2rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                   )}
                 </div>
                 {!done && target > 0 && (
@@ -532,7 +532,7 @@ export default function Reader({
                         {current} / {target}
                         {r.criteria_type === "daily_streak" ? " days" : ""}
                       </span>
-                      <div style={{ display: "block", marginTop: "0.2rem", fontSize: "0.75rem", color: "#666", textAlign: "right" }}>{fill}%</div>
+                      <div style={{ display: "block", marginTop: "0.2rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                     </div>
                     <div className="progress-bar">
                       <div className="progress-fill" style={{ width: `${fill}%` }} />

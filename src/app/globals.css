@@ -1,7 +1,7 @@
 :root {
   --bg: #f5f0e8;
   --ink: #222;
-  --muted: #4a4a4a;
+  --muted: #333333;
   --card: #fff;
   --accent: #d32f2f;
   --accent-hover: #b71c1c;
@@ -401,3 +401,5 @@ body.night .modal-card {
   text-align: right;
   margin: 0.15rem 0 0;
 }
+
+.muted { color: var(--muted); }

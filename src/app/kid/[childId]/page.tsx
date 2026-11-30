@@ -351,7 +351,7 @@ export default async function KidHomePage({
                             <div className="progress-bar" style={{ marginTop: "0.25rem" }}>
                               <div className="progress-fill" style={{ width: `${fill}%` }} />
                             </div>
-                            <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "#666", textAlign: "right" }}>{fill}%</div>
+                            <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                           </>
                         )}
                       </li>
@@ -419,7 +419,7 @@ export default async function KidHomePage({
                     <div className="progress-bar">
                       <div className={`progress-fill ${fillClass}`} style={{ width: `${fill}%` }} />
                     </div>
-                    <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "#666", textAlign: "right" }}>{fill}%</div>
+                    <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                   </>
                 )}
                 {unlocked && kid.show_reward_codes && reward.code && (
