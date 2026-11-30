@@ -15,7 +15,7 @@ export async function createTremendousLink(opts: {
   const key = process.env.TREMENDOUS_API_KEY;
   if (!key) return null;
 
-  const funding = process.env.TREMENDOUS_FUNDING_SOURCE || "BALANCE";
+  const funding = process.env.TREMENDOUS_FUNDING_SOURCE || "422B4WJW7GT7";
 
   const body = {
     external_id: opts.externalId,

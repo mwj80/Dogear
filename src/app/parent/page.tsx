@@ -10,6 +10,7 @@ import { recheckHousehold } from "@/lib/check-unlocks";
 import { resetDemo, updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import CopyCode from "@/app/copy-code";
+import { retryRelease } from "./retry-release";
 import { FundsBanner } from "./funds-banner";
 import { ResetDemoForm } from "./reset-demo-form";
 import { ChangeName } from "./change-name";
@@ -228,7 +229,7 @@ export default async function ParentPage({
       FROM reward_releases rr
       JOIN children c ON c.id = rr.child_id
       WHERE c.household_id = ${household.household_id}::uuid
-        AND rr.status IN ('pending', 'unmatched')
+        AND rr.status IN ('pending', 'unmatched', 'failed')
       ORDER BY rr.created_at DESC
     `) as typeof releases;
   } catch (err) {
@@ -314,12 +315,21 @@ export default async function ParentPage({
                   ? "no account saved"
                   : release.identifier}
                 */}
-                {release.code && (
+                {release.status === "failed" ? (
+                  <>
+                    {" · "}
+                    <span className="muted">Gift card couldn't be created, retry</span>
+                    {" "}
+                    <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
+                      <button type="submit" className="btn" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Retry</button>
+                    </form>
+                  </>
+                ) : release.code ? (
                   <>
                     {" · "}
                     <CopyCode code={release.code} />
                   </>
-                )}
+                ) : null}
 
               </li>
             ))}

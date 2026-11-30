@@ -128,12 +128,14 @@ async function queueRelease(reward: RewardRow, childId: string) {
   `;
   const identifier = (accounts[0] as { identifier: string } | undefined)?.identifier;
 
-  let code = mockCode(provider);
   const json = typeof reward.criteria_json === "string"
     ? JSON.parse(reward.criteria_json || "{}")
     : reward.criteria_json || {};
   const productId = json.tremendous_product_id as string | undefined;
   const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(reward.cost_cents || 0) / 100 || 5);
+
+  let code: string | null = null;
+  let status: string;
   if (productId) {
     const link = await createTremendousLink({
       amount,
@@ -142,7 +144,16 @@ async function queueRelease(reward: RewardRow, childId: string) {
       recipientEmail: "rewards@litloot.invalid",
       externalId: `reward-${reward.id}`
     });
-    if (link) code = link;
+    if (link) {
+      code = link;
+      status = identifier ? "pending" : "unmatched";
+    } else {
+      console.error("Tremendous order failed for reward", reward.id, productId, amount);
+      status = "failed";
+    }
+  } else {
+    code = mockCode(provider);
+    status = identifier ? "pending" : "unmatched";
   }
 
   await db`
@@ -153,7 +164,7 @@ async function queueRelease(reward: RewardRow, childId: string) {
       ${provider},
       ${identifier ?? ""},
       ${reward.face_value},
-      ${identifier ? "pending" : "unmatched"},
+      ${status},
       ${code}
     )
     ON CONFLICT (reward_id) DO NOTHING
