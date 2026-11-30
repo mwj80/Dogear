@@ -451,6 +451,17 @@ export default async function ParentPage({
                     ? "done"
                     : "open";
                 const todayMet = todayPages >= goal;
+                const pendingAssignments = kidClasses.filter((item) => {
+                  const max = Number(item.max_location);
+                  const total = Number(item.total_locations);
+                  const target = Number(item.pages ?? 0);
+                  const done =
+                    item.criteria_type === "finish_book"
+                      ? total > 0 && max >= total - 1
+                      : max >= target;
+                  return !done;
+                }).length;
+                const pendingRewards = kidRewards.filter((r) => r.status === "active").length;
                 return (
                   <div key={kid.id} className="kid-block">
                     <p style={{ display: "flex", alignItems: "baseline", gap: "1rem", flexWrap: "wrap" }}>
@@ -462,6 +473,12 @@ export default async function ParentPage({
                     </p>
                     <p className={todayMet ? "kid-meta unlocked" : "kid-meta muted"}>Today: {todayPages} pages · goal {goal}</p>
                     <p className="kid-meta muted">This week: {kidLog.reduce((n, l) => n + Number(l.pages), 0)} pages</p>
+                    <p className="kid-meta" style={{ margin: "0.2rem 0" }}>
+                      {pendingAssignments} pending assignment{pendingAssignments === 1 ? "" : "s"}
+                      {overdueCount > 0 ? <span className="overdue">, {overdueCount} overdue</span> : null}
+                      {"; "}
+                      {pendingRewards} pending reward{pendingRewards === 1 ? "" : "s"}
+                    </p>
                     {overdueCount === 0 && kidClasses.length > 0 && (
                       <p className="unlocked" style={{ margin: "0.25rem 0" }}>All caught up</p>
                     )}
