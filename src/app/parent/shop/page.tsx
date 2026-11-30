@@ -10,6 +10,8 @@ import { searchGutendex } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "../purchase-actions";
 import { ParentHeader } from "../header";
 
+export const metadata = { title: "Shop" };
+
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }

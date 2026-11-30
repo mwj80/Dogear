@@ -33,7 +33,27 @@ export const GUTENBERG_CLASSICS = [
 
 export const BOOK_GENRES = ["Adventure", "Classic", "Fantasy", "Horror", "Mystery"] as const;
 
+const LOCAL_EPUB: Record<string, string> = {
+  alice: "/books/alice.epub",
+  oz: "/books/oz.epub",
+  "peter-pan": "/books/peterpan.epub"
+};
+
+export function localEpubPath(slug: string): string | null {
+  return LOCAL_EPUB[slug] ?? null;
+}
+
 export function gutenbergEpubPath(id: number) {
+  const classic = GUTENBERG_CLASSICS.find((b) => b.id === id);
+  if (classic) {
+    const local = localEpubPath(classic.slug);
+    if (local) return local;
+  }
+  const url = `https://www.gutenberg.org/cache/epub/${id}/pg${id}.epub`;
+  return `/api/epub?url=${encodeURIComponent(url)}`;
+}
+
+export function gutenbergProxyPath(id: number) {
   const url = `https://www.gutenberg.org/cache/epub/${id}/pg${id}.epub`;
   return `/api/epub?url=${encodeURIComponent(url)}`;
 }

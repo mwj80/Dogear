@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+export const metadata = { title: "Privacy" };
+
 export default function PrivacyPage() {
   return (
     <main style={{ maxWidth: 640, margin: "2rem auto", padding: "0 1rem", overflowX: "hidden" }}>

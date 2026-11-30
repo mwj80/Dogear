@@ -6,6 +6,8 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { AmountForm } from "./amount-form";
 import { hasStripe } from "@/lib/stripe";
 
+export const metadata = { title: "Add funds" };
+
 function isTestMode() {
   return (process.env.STRIPE_SECRET_KEY || "").startsWith("sk_test_");
 }

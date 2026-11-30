@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureUser } from "@/lib/ensure-user";
 
+export const metadata = { title: "Teacher" };
+
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
 function weekAroundToday() {

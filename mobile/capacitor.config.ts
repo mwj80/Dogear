@@ -5,8 +5,8 @@ const config: CapacitorConfig = {
   appName: "LitLoot",
   webDir: "www",
   server: {
-    // Load the live Next.js app. Change to https://litloot.us when the domain is primary.
-    url: "https://dogear-iota.vercel.app",
+    // Load the live app at the custom domain.
+    url: "https://app.litloot.us",
     cleartext: false,
     allowNavigation: [
       "dogear-iota.vercel.app",

@@ -6,6 +6,8 @@ import { sql } from "@/lib/db";
 import { updateRates } from "./actions";
 import { addCatalogBook } from "../parent/catalog-actions";
 
+export const metadata = { title: "Admin" };
+
 type Rates = {
   robux_dollars_per_100: string;
   gift_multiplier: string;

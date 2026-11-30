@@ -5,7 +5,11 @@ import { RegisterSW } from "./register-sw";
 import OfflineBanner from "./offline-banner";
 
 export const metadata: Metadata = {
-  title: "LitLoot",
+  metadataBase: new URL("https://app.litloot.us"),
+  title: {
+    default: "LitLoot",
+    template: "%s · LitLoot"
+  },
   description: "Read pages. Earn loot."
 };
 

@@ -2,6 +2,7 @@
 
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { stripe, hasStripe } from "@/lib/stripe";
 import { ensureHousehold } from "@/lib/ensure-household";
 
@@ -22,6 +23,13 @@ export async function createCheckoutSession(formData: FormData) {
   const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
   const household = await ensureHousehold({ clerkUserId: userId, email });
 
+  const h = await headers();
+  const host = h.get("x-forwarded-host") || h.get("host") || "";
+  const proto = h.get("x-forwarded-proto") || "https";
+  const origin = host
+    ? `${proto}://${host}`
+    : process.env.NEXT_PUBLIC_APP_URL || "https://app.litloot.us";
+
   const session = await stripe().checkout.sessions.create({
     mode: "payment",
     customer_email: email,
@@ -39,8 +47,8 @@ export async function createCheckoutSession(formData: FormData) {
       household_id: household.household_id,
       cents: String(cents)
     },
-    success_url: `${process.env.NEXT_PUBLIC_APP_URL || "https://dogear-iota.vercel.app"}/parent/funds/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${process.env.NEXT_PUBLIC_APP_URL || "https://dogear-iota.vercel.app"}/parent/funds?canceled=1`
+    success_url: `${origin}/parent/funds/success?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${origin}/parent/funds?canceled=1`
   });
 
   if (!session.url) redirect("/parent/funds?error=stripe");

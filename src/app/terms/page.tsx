@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+export const metadata = { title: "Terms" };
+
 export default function TermsPage() {
   return (
     <main style={{ maxWidth: 640, margin: "2rem auto", padding: "0 1rem" }}>

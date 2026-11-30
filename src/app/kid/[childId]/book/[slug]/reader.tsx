@@ -230,8 +230,17 @@ export default function Reader({
 
         let res = await fetch(epubPath);
         if (!res.ok) {
-          // Retry bypassing any service worker cache
           res = await fetch(epubPath, { cache: "reload" });
+        }
+        // Local classics fall back to the Gutenberg proxy
+        if (!res.ok && epubPath.startsWith("/books/")) {
+          const slug = epubPath.split("/").pop()?.replace(".epub", "") ?? "";
+          const map: Record<string, number> = { alice: 11, oz: 55, peterpan: 16 };
+          const id = map[slug];
+          if (id) {
+            const proxy = `/api/epub?url=${encodeURIComponent(`https://www.gutenberg.org/cache/epub/${id}/pg${id}.epub`)}`;
+            res = await fetch(proxy);
+          }
         }
         if (!res.ok) throw new Error(`Could not download the book (${res.status})`);
         let buffer = await res.arrayBuffer();

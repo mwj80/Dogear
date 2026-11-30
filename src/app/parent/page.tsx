@@ -16,6 +16,8 @@ import { ChangeName } from "./change-name";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 
+export const metadata = { title: "Parent" };
+
 
 function decodeEscapes(s: string) {
   return s.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));

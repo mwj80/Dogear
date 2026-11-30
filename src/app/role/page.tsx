@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { ensureUser } from "@/lib/ensure-user";
 import { setRole } from "./actions";
 
+export const metadata = { title: "Choose role" };
+
 export default async function RolePage() {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in?redirect_url=/role");
