@@ -32,6 +32,7 @@ type Props = {
   author: string;
   epubPath: string;
   startLocation: number;
+  startCfi?: string | null;
   readThis: number;
   readAcross: number;
   rewards: RewardInfo[];
@@ -159,6 +160,7 @@ export default function Reader({
   author,
   epubPath,
   startLocation,
+  startCfi,
   readThis,
   readAcross,
   rewards,
@@ -168,6 +170,7 @@ export default function Reader({
   const hostRef = useRef<HTMLDivElement>(null);
   const renditionRef = useRef<EpubRendition | null>(null);
   const bookRef = useRef<EpubBook | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [page, setPage] = useState(startLocation + 1);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState("Loading book\u2026");
@@ -355,13 +358,39 @@ export default function Reader({
         if (cancelled) return;
         setStatus("");
 
+        rendition.on("relocated", (loc: { start?: { cfi?: string } }) => {
+          const cfi = loc?.start?.cfi;
+          if (!cfi || !bookRef.current) return;
+          const idx = bookRef.current.locations.locationFromCfi(cfi);
+          const safe = Number.isFinite(idx) ? Math.max(0, idx) : 0;
+          setPage(safe + 1);
+          if (safe > maxRef.current) {
+            maxRef.current = safe;
+            setHighest(safe);
+          }
+          if (childId && saveTimer.current) clearTimeout(saveTimer.current);
+          if (childId) {
+            saveTimer.current = setTimeout(() => {
+              void saveProgress({
+                childId,
+                bookId,
+                maxLocation: Math.max(safe, maxRef.current),
+                totalLocations: bookRef.current?.locations.length() || 1,
+                currentCfi: cfi
+              }).then((unlocked) => applyUnlocks(unlocked ?? []));
+            }, 400);
+          }
+        });
+
         try {
           await book.locations.generate(1600);
           if (cancelled) return;
           const length = book.locations.length() || 1;
           setTotal(length);
           const start = Math.min(Math.max(startLocation, 0), length - 1);
-          if (start > 0) {
+          if (startCfi) {
+            await rendition.display(startCfi);
+          } else if (start > 0) {
             const cfi = book.locations.cfiFromLocation(start);
             await rendition.display(cfi);
             setPage(start + 1);

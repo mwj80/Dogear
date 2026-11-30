@@ -24,9 +24,15 @@ export async function createCheckoutSession(formData: FormData) {
   const household = await ensureHousehold({ clerkUserId: userId, email });
 
   const h = await headers();
-  const host = h.get("x-forwarded-host") || h.get("host") || "";
+  const host = (h.get("x-forwarded-host") || h.get("host") || "").split(",")[0].trim();
   const proto = h.get("x-forwarded-proto") || "https";
-  const origin = host
+  const allowed =
+    host === "app.litloot.us" ||
+    host === "dogear-iota.vercel.app" ||
+    host.endsWith(".vercel.app") ||
+    host.startsWith("localhost");
+  const httpsOk = proto === "https" || host.startsWith("localhost");
+  const origin = allowed && httpsOk
     ? `${proto}://${host}`
     : process.env.NEXT_PUBLIC_APP_URL || "https://app.litloot.us";
 

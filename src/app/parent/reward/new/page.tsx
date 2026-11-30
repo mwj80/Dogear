@@ -7,6 +7,8 @@ import { sql } from "@/lib/db";
 import RewardForm from "../../reward-form";
 import RewardEditor from "../../reward-editor";
 
+export const metadata = { title: "Reward Administration" };
+
 function criteriaLabel(
   type: string,
   pages: number | null,

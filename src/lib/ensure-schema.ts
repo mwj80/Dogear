@@ -216,4 +216,8 @@ export async function ensureSchema() {
     ALTER TABLE users
     ADD COLUMN IF NOT EXISTS display_name text
   `;
+  await db`
+    ALTER TABLE progress
+    ADD COLUMN IF NOT EXISTS current_cfi text
+  `;
 }

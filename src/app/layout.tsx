@@ -10,7 +10,14 @@ export const metadata: Metadata = {
     default: "LitLoot",
     template: "%s · LitLoot"
   },
-  description: "Read pages. Earn loot."
+  description: "Read pages. Earn loot.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: "LitLoot",
+    description: "Read pages. Earn loot.",
+    url: "https://app.litloot.us",
+    siteName: "LitLoot"
+  }
 };
 
 const localization = {

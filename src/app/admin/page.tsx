@@ -60,7 +60,7 @@ export default async function AdminPage() {
               defaultValue={Number(rates.gift_multiplier)}
             />
           </label>
-          <p className="muted">A $5 gift card at 1.10 costs $5.50. Custom rewards are not marked up.</p>
+          <p className="muted">A $5 gift card at the current multiplier costs that amount times the multiplier. Custom rewards are not marked up.</p>
 
           <button type="submit" className="btn">
             Save rates

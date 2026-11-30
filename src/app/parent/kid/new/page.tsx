@@ -14,6 +14,8 @@ import { claimKid } from "@/app/kid/create/actions";
 import { RemoveKidForm } from "./remove-kid-form";
 import { PinForm } from "./pin-form";
 
+export const metadata = { title: "Family Administration" };
+
 export default async function FamilyAdminPage({
   searchParams
 }: {

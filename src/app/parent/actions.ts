@@ -360,7 +360,7 @@ export async function resetDemo() {
   }
 
   // Explicitly add free books (alice, sherlock) to each kid
-  const freeBooks = await db`SELECT id FROM books WHERE slug IN ('alice', 'sherlock')`;
+  const freeBooks = await db`SELECT id FROM books WHERE slug IN ('alice', 'sherlock', 'oz', 'peter-pan')`;
   for (const kid of kids) {
     for (const free of freeBooks as { id: string }[]) {
       await db`

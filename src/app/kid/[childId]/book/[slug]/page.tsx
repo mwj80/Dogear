@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
+import { localEpubPath } from "@/lib/gutenberg-classics";
+import { ensureClassics } from "@/lib/ensure-classics";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
@@ -15,6 +17,7 @@ export default async function BookPage({
   const db = sql();
   await ensurePageLog();
   await ensureSchema();
+  await ensureClassics();
 
   const kids = await db`
     SELECT id, display_name, COALESCE(can_self_purchase, false) AS can_self_purchase
@@ -57,7 +60,7 @@ export default async function BookPage({
   };
 
   const progress = await db`
-    SELECT max_location, total_locations
+    SELECT max_location, total_locations, current_cfi
     FROM progress
     WHERE child_id = ${kid.id}::uuid AND book_id = ${book.id}::uuid
     LIMIT 1
@@ -155,8 +158,9 @@ export default async function BookPage({
       <Reader
         childId={kid.id}
         bookId={book.id}
-        epubPath={book.epub_path}
+        epubPath={localEpubPath(slug) || book.epub_path}
         startLocation={startLocation}
+        startCfi={(progress[0] as { current_cfi?: string } | undefined)?.current_cfi ?? null}
         readThis={readThis}
         readAcross={readAcross}
         title={book.title}

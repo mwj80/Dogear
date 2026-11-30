@@ -2,6 +2,8 @@ import Link from "next/link";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { notFound, redirect } from "next/navigation";
 import { sql } from "@/lib/db";
+import { localEpubPath } from "@/lib/gutenberg-classics";
+import { ensureClassics } from "@/lib/ensure-classics";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { ensureSchema } from "@/lib/ensure-schema";
 import Reader from "../../../kid/[childId]/book/[slug]/reader";
@@ -20,6 +22,7 @@ export default async function ParentBookPage({
   const household = await ensureHousehold({ clerkUserId: userId, email });
   const db = sql();
   await ensureSchema();
+  await ensureClassics();
 
   const books = await db`
     SELECT id, title, author, epub_path, cover_url, teaser
@@ -49,7 +52,7 @@ export default async function ParentBookPage({
         bookId={book.id}
         title={book.title}
         author={book.author}
-        epubPath={book.epub_path}
+        epubPath={localEpubPath(slug) || book.epub_path}
         startLocation={startLocation}
         readThis={0}
         readAcross={0}

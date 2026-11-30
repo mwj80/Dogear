@@ -129,7 +129,7 @@ export default async function ParentShopPage({
                     <img
                       src={meta.cover}
                       alt=""
-                      style={{ width: 56, height: 84, objectFit: "cover", borderRadius: 6, flexShrink: 0, background: "#eee" }}
+                      style={{ width: 56, height: 84, objectFit: "cover", borderRadius: 6, flexShrink: 0, background: "#eee" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                     />
                   )}
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -159,7 +159,7 @@ export default async function ParentShopPage({
                           <input type="hidden" name="book_id" value={book.id} />
                           <input type="hidden" name="by" value="parent" />
                           <button type="submit" className="btn secondary">
-                            {Number(book.price_cents || 0) === 0 ? "Get free" : `Buy for ${kid.display_name}`}
+                            {Number(book.price_cents || 0) === 0 ? `Get free for ${kid.display_name}` : `Buy for ${kid.display_name}`}
                           </button>
                         </form>
                       );
@@ -179,7 +179,7 @@ export default async function ParentShopPage({
                   <img
                     src={hit.coverUrl}
                     alt=""
-                    style={{ width: 56, height: 84, objectFit: "cover", borderRadius: 6, flexShrink: 0, background: "#eee" }}
+                    style={{ width: 56, height: 84, objectFit: "cover", borderRadius: 6, flexShrink: 0, background: "#eee" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ margin: "0 0 0.2rem" }}>

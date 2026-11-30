@@ -299,7 +299,7 @@ export default async function ParentPage({
       {!dbError && releases.length > 0 && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <h2 style={{ textDecoration: "underline" }}>Reward releases</h2>
-          <p className="muted">Copy Link puts the redemption URL on your clipboard. Open opens the gift-card page in a new tab.</p>
+          <p className="muted">Copy Code copies the code or link. Open opens the gift-card page when there is a link.</p>
           <ul className="reward-list">
             {releases.map((release) => (
               <li key={release.id}>

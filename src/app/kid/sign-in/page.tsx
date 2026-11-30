@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { signInKid } from "./actions";
 
+export const metadata = { title: "Kid sign in" };
+
 export default async function KidSignInPage({
   searchParams
 }: {
