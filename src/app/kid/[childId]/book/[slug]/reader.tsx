@@ -66,6 +66,7 @@ type EpubRendition = {
   display: (target?: string) => Promise<unknown>;
   next: () => Promise<unknown>;
   prev: () => Promise<unknown>;
+  on: (event: string, fn: (loc: { start?: { cfi?: string } }) => void) => void;
   currentLocation: () => { start?: { cfi?: string } };
   themes: { default: (obj: Record<string, Record<string, string>>) => void };
   resize: (w: number, h: number) => void;
