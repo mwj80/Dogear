@@ -655,7 +655,7 @@ export default async function ParentPage({
         </>
       )}
 
-      <ResetDemoForm />
+      {admin && <ResetDemoForm />}
     </main>
   );
 }
