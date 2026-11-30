@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { assertKidAccess } from "@/lib/kid-auth";
+import { sendEmail } from "@/lib/email";
 
 export async function joinClassAsKid(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
@@ -59,6 +60,24 @@ export async function joinClassAsKid(formData: FormData) {
         ${`${kid.display_name} joined the class “${klass.name}” using the class code.`}
       )
     `;
+    try {
+      const parent = await db`
+        SELECT u.email FROM users u
+        JOIN households h ON h.parent_user_id = u.id
+        WHERE h.id = ${kid.household_id}::uuid
+        LIMIT 1
+      `;
+      const to = (parent[0] as { email?: string } | undefined)?.email;
+      if (to) {
+        await sendEmail({
+          to,
+          subject: "LitLoot: class joined",
+          text: `${kid.display_name} joined the class “${klass.name}”.`
+        });
+      }
+    } catch (e) {
+      console.error("class join email failed", e);
+    }
   }
 
   revalidatePath("/teacher");

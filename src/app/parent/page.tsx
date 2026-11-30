@@ -12,6 +12,8 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import CopyCode from "@/app/copy-code";
 import { FundsBanner } from "./funds-banner";
 import { ResetDemoForm } from "./reset-demo-form";
+import { ChangeName } from "./change-name";
+import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 
 
@@ -289,25 +291,8 @@ export default async function ParentPage({
       )}
       <p className="muted" style={{ margin: "0.2rem 0 0.6rem" }}>
         Signed in as {email}
-        {parentName ? (
-          <>
-            {" · "}
-            <details style={{ display: "inline" }}>
-              <summary style={{ display: "inline", cursor: "pointer", color: "var(--link, #1565c0)" }}>Change name</summary>
-              <form action={updateParentName} style={{ marginTop: "0.4rem", display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
-                <input name="display_name" defaultValue={parentName} maxLength={60} style={{ padding: "0.25rem 0.45rem" }} />
-                <button type="submit" className="btn secondary" style={{ padding: "0.25rem 0.6rem" }}>Save</button>
-              </form>
-            </details>
-          </>
-        ) : (
-          <form action={updateParentName} style={{ margin: "0.4rem 0 0", display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
-            <label htmlFor="parent-name" className="muted" style={{ fontSize: "0.9rem" }}>What should we call you?</label>
-            <input id="parent-name" name="display_name" placeholder="e.g. Mom, Dad, or your name" maxLength={60} style={{ padding: "0.25rem 0.45rem" }} />
-            <button type="submit" className="btn secondary" style={{ padding: "0.25rem 0.6rem" }}>Save</button>
-          </form>
-        )}
       </p>
+      <ChangeName current={parentName || ""} />
       <FundsBanner cents={fundsAdded} />
       {!dbError && releases.length > 0 && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
@@ -401,6 +386,15 @@ export default async function ParentPage({
               <p className="muted" style={{ margin: "0 0 0.6rem" }}>
                 Family this week: {log.reduce((n, l) => n + Number(l.pages), 0)} pages
               </p>
+            )}
+            {kids.length > 0 && classes.length > 0 && !classes.some((c) => {
+              const max = Number(c.max_location);
+              const total = Number(c.total_locations);
+              const target = Number(c.pages ?? 0);
+              const done = c.criteria_type === "finish_book" ? total > 0 && max >= total - 1 : max >= target;
+              return !done && c.due_date && c.due_date < dueToday;
+            }) && (
+              <p className="unlocked" style={{ margin: "0 0 0.6rem" }}>Family is all caught up</p>
             )}
             {kids.length === 0 ? (
               <p>No kids yet.</p>

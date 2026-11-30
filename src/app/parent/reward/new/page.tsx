@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ParentHeader } from "@/app/parent/header";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { ensureHousehold } from "@/lib/ensure-household";
@@ -105,9 +106,7 @@ export default async function RewardAdminPage({
 
   return (
     <main>
-      <header className="top">
-        <Link href="/parent">Back to parent</Link>
-      </header>
+      <ParentHeader back />
       <h1>Reward Administration</h1>
       {added && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>

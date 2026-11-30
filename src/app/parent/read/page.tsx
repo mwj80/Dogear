@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ParentHeader } from "@/app/parent/header";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -24,9 +25,7 @@ export default async function ParentReadPage() {
 
   return (
     <main>
-      <header className="top">
-        <Link href="/parent">Back to parent</Link>
-      </header>
+      <ParentHeader back />
       <h1>Read</h1>
       <p className="muted">Books you can read. Progress is saved separately from your kids.</p>
       {books.length === 0 ? (

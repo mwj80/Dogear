@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ParentHeader } from "@/app/parent/header";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { ensureHousehold } from "@/lib/ensure-household";
@@ -33,9 +34,7 @@ export default async function AddFundsPage({
 
   return (
     <main>
-      <header className="top">
-        <Link href="/parent">Back to parent</Link>
-      </header>
+      <ParentHeader back />
       <h1>Add Funds</h1>
       <p>Available balance: {money(available)}</p>
       {isTestMode() && (

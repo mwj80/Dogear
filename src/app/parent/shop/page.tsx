@@ -8,6 +8,7 @@ import { ensureClassics } from "@/lib/ensure-classics";
 import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
 import { searchGutendex } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "../purchase-actions";
+import { ParentHeader } from "../header";
 
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -65,9 +66,7 @@ export default async function ParentShopPage({
 
   return (
     <main>
-      <header className="top">
-        <Link href="/parent">Back to parent</Link>
-      </header>
+      <ParentHeader back />
       <h1>Shop for Books</h1>
       <p className="muted">
         Add free books or buy titles for your kids. Authorized kids can buy for themselves.

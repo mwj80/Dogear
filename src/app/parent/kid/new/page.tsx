@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ParentHeader } from "@/app/parent/header";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -105,9 +106,7 @@ export default async function FamilyAdminPage({
 
   return (
     <main>
-      <header className="top">
-        <Link href="/parent">Back to parent</Link>
-      </header>
+      <ParentHeader back />
       <h1>Family Administration</h1>
       <p>Add kids, set a PIN so they can sign in on their own device, and control who can buy books.</p>
       {banner && (

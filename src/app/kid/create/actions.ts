@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
+import { sendEmail } from "@/lib/email";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
 
@@ -82,5 +83,14 @@ export async function claimKid(formData: FormData) {
     SET household_id = ${household.household_id}::uuid, claim_code = NULL
     WHERE id = ${kid.id}::uuid
   `;
+  try {
+    await sendEmail({
+      to: email,
+      subject: "LitLoot: kid claimed",
+      text: `You claimed ${kid.display_name}. They now have rewards access.`
+    });
+  } catch (e) {
+    console.error("claim email failed", e);
+  }
   redirect(`/parent/kid/new?claim=ok&name=${encodeURIComponent(kid.display_name)}`);
 }
