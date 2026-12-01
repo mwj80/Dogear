@@ -181,9 +181,14 @@ export default function Reader({
   const primedRef = useRef(false);
   const pendingDirRef = useRef<1 | -1 | 0>(0);
   const locTotalRef = useRef(0);
-  const dwellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingRef = useRef<{ safe: number; cfi: string } | null>(null);
-  const MIN_DWELL_MS = 8000;
+  const readMsRef = useRef(0);
+  const creditedMaxRef = useRef(startLocation);
+  const furthestRef = useRef(startLocation);
+  const visibleFromRef = useRef(0);
+  const hintShownRef = useRef(false);
+  const budgetTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const creditRef = useRef<() => void>(() => {});
+  const [hint, setHint] = useState(false);
   const [total, setTotal] = useState(0);
   const [locTotal, setLocTotal] = useState(0);
   const [status, setStatus] = useState("Loading book\u2026");
@@ -404,34 +409,20 @@ export default function Reader({
           }
           lastCfiRef.current = cfi;
           lastLocRef.current = safe;
-          // Always remember where they are so reopen resumes correctly.
-          // Only raise the high-water mark after the page has been on screen long enough.
-          pendingRef.current = { safe, cfi };
-          if (dwellTimer.current) clearTimeout(dwellTimer.current);
+          if (safe > furthestRef.current) furthestRef.current = safe;
+          // Position-only save so reopen resumes here, even if not yet credited.
           if (childId && saveTimer.current) clearTimeout(saveTimer.current);
           if (childId) {
             saveTimer.current = setTimeout(() => {
               void saveProgress({
                 childId,
                 bookId,
-                maxLocation: maxRef.current,
+                maxLocation: creditedMaxRef.current,
                 totalLocations: bookRef.current?.locations.length() || 1,
                 currentCfi: cfi
               });
             }, 400);
-            dwellTimer.current = setTimeout(() => {
-              const pending = pendingRef.current;
-              if (!pending || pending.safe <= maxRef.current) return;
-              maxRef.current = pending.safe;
-              setHighest(pending.safe);
-              void saveProgress({
-                childId,
-                bookId,
-                maxLocation: pending.safe,
-                totalLocations: bookRef.current?.locations.length() || 1,
-                currentCfi: pending.cfi
-              }).then((unlocked) => applyUnlocks(unlocked ?? []));
-            }, MIN_DWELL_MS);
+            creditRef.current();
           }
         });
 
@@ -482,9 +473,91 @@ export default function Reader({
     void boot();
     return () => {
       cancelled = true;
-      if (dwellTimer.current) clearTimeout(dwellTimer.current);
+      creditRef.current();
     };
   }, [bookId, childId, epubPath, startLocation]);
+
+  useEffect(() => {
+    const MIN_DWELL_MS = 8000;
+    const CAP_MS = 60000;
+
+    function accumulate() {
+      const now = Date.now();
+      if (document.visibilityState === "visible" && visibleFromRef.current) {
+        const delta = Math.min(CAP_MS, now - visibleFromRef.current);
+        readMsRef.current += delta;
+      }
+      visibleFromRef.current = document.visibilityState === "visible" ? now : 0;
+    }
+
+    function credit() {
+      accumulate();
+      const affordable = Math.floor(readMsRef.current / MIN_DWELL_MS);
+      const gap = furthestRef.current - creditedMaxRef.current;
+      if (gap > 2 && affordable < gap && !hintShownRef.current) {
+        hintShownRef.current = true;
+        setHint(true);
+      }
+      if (gap > 0 && affordable > 0) {
+        const advance = Math.min(gap, affordable);
+        creditedMaxRef.current += advance;
+        readMsRef.current -= advance * MIN_DWELL_MS;
+        maxRef.current = creditedMaxRef.current;
+        setHighest(creditedMaxRef.current);
+        if (childId) {
+          if (saveTimer.current) clearTimeout(saveTimer.current);
+          saveTimer.current = setTimeout(() => {
+            void saveProgress({
+              childId,
+              bookId,
+              maxLocation: creditedMaxRef.current,
+              totalLocations: bookRef.current?.locations.length() || 1,
+              currentCfi: lastCfiRef.current ?? undefined
+            }).then((unlocked) => applyUnlocks(unlocked ?? []));
+          }, 1000);
+        }
+      }
+    }
+
+    creditRef.current = credit;
+    visibleFromRef.current = document.visibilityState === "visible" ? Date.now() : 0;
+
+    function onVisibility() {
+      if (document.visibilityState === "hidden") {
+        credit();
+        void saveProgress({
+          childId,
+          bookId,
+          maxLocation: creditedMaxRef.current,
+          totalLocations: bookRef.current?.locations.length() || 1,
+          currentCfi: lastCfiRef.current ?? undefined
+        });
+      } else {
+        visibleFromRef.current = Date.now();
+      }
+    }
+    function onPageHide() {
+      credit();
+      void saveProgress({
+        childId,
+        bookId,
+        maxLocation: creditedMaxRef.current,
+        totalLocations: bookRef.current?.locations.length() || 1,
+        currentCfi: lastCfiRef.current ?? undefined
+      });
+    }
+
+    budgetTimer.current = setInterval(credit, 2000);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      if (budgetTimer.current) clearInterval(budgetTimer.current);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+      credit();
+    };
+  }, [bookId, childId]);
 
   function retry() {
     setLoadError(null);
@@ -565,6 +638,11 @@ export default function Reader({
 
   return (
     <div>
+      {hint && (
+        <p className="muted" style={{ margin: "0.25rem 0" }}>
+          Slow down a little — pages count when you read them
+        </p>
+      )}
 
       {(assignments.length > 0 || active.length > 0) && (
         <p style={{ margin: "0.25rem 0" }}>
