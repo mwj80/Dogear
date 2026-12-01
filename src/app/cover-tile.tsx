@@ -1,9 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+function coverSrc(src?: string | null) {
+  if (!src) return "";
+  return src.startsWith("https://www.gutenberg.org/cache/epub/")
+    ? src.replace("https://www.gutenberg.org", "https://gutenberg.pglaf.org")
+    : src;
+}
 
 export default function CoverTile({ src, title }: { src?: string | null; title: string }) {
-  const [broken, setBroken] = useState(!src);
+  const resolved = coverSrc(src);
+  const [broken, setBroken] = useState(!resolved);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    setBroken(!resolved);
+  }, [resolved]);
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth === 0) setBroken(true);
+  }, [resolved]);
+
   if (broken) {
     return (
       <div
@@ -31,7 +50,8 @@ export default function CoverTile({ src, title }: { src?: string | null; title: 
   }
   return (
     <img
-      src={src || ""}
+      ref={imgRef}
+      src={resolved}
       alt=""
       onError={() => setBroken(true)}
       style={{ width: 56, height: 84, objectFit: "cover", borderRadius: 6, flexShrink: 0, background: "#eee" }}
