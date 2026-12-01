@@ -55,6 +55,7 @@ export default async function EditAssignmentPage({
       <header className="top">
         <Link href="/teacher">Back to teacher</Link>
       </header>
+      {formError && <div className="warning">{formError}</div>}
       <h1 style={{ fontStyle: "italic", textDecoration: "underline" }}>Edit assignment</h1>
       <p className="muted">{assignment.class_name} · {assignment.title}</p>
 
