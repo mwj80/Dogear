@@ -407,18 +407,11 @@ body.night .modal-card {
 .reader-stage {
   position: relative;
 }
-.edge {
+.gesture-layer {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 28%;
+  inset: 0;
+  z-index: 3;
   background: transparent;
-  border: 0;
-  padding: 0;
-  z-index: 2;
+  touch-action: pan-y;
   -webkit-tap-highlight-color: transparent;
 }
-.edge-left { left: 0; }
-.edge-right { right: 0; }
-.edge:active { background: rgba(0,0,0,0.04); }
-body.night .edge:active { background: rgba(255,255,255,0.06); }

@@ -657,23 +657,19 @@ export default function Reader({
           {night ? "Light" : "Night"}
         </button>
       </div>
-      <div
-        className="reader-stage"
-        onTouchStart={onTouchStart}
-        onTouchEnd={onTouchEnd}
-      >
+      <div className="reader-stage">
         <div ref={hostRef} className={night ? "reader night" : "reader"} />
-        <button
-          type="button"
-          className="edge edge-left"
-          aria-label="Previous page"
-          onClick={() => void updateFromRendition("prev")}
-        />
-        <button
-          type="button"
-          className="edge edge-right"
-          aria-label="Next page"
-          onClick={() => void updateFromRendition("next")}
+        <div
+          className="gesture-layer"
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
+          onClick={(e) => {
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            if (x < rect.width * 0.28) void updateFromRendition("prev");
+            else if (x > rect.width * 0.72) void updateFromRendition("next");
+          }}
+          aria-hidden="true"
         />
       </div>
       <div className="nav">
