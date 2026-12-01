@@ -182,6 +182,7 @@ export default function Reader({
   const lastCfiRef = useRef<string | null>(null);
   const lastLocRef = useRef(-1);
   const primedRef = useRef(false);
+  const movedRef = useRef(false);
   const pendingDirRef = useRef<1 | -1 | 0>(0);
   const locTotalRef = useRef(0);
   const readMsRef = useRef(0);
@@ -395,6 +396,31 @@ export default function Reader({
               el.remove();
             }
           });
+          return new Promise<void>((resolve) => {
+            const imgs = Array.from(doc.images);
+            let settled = false;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              resolve();
+            };
+            const timer = setTimeout(finish, 3000);
+            const waiting = imgs.filter((img) => !img.complete);
+            if (waiting.length === 0) {
+              finish();
+              return;
+            }
+            let left = waiting.length;
+            const one = () => {
+              left -= 1;
+              if (left <= 0) finish();
+            };
+            waiting.forEach((img) => {
+              img.addEventListener("load", one, { once: true });
+              img.addEventListener("error", one, { once: true });
+            });
+          });
         });
 
         try {
@@ -409,6 +435,7 @@ export default function Reader({
           const cfi = loc?.start?.cfi;
           if (!cfi || !bookRef.current) return;
           if (!primedRef.current) return;
+          movedRef.current = true;
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const safe = Number.isFinite(idx) ? Math.max(0, idx) : 0;
           const length = bookRef.current.locations.length() || 1;
@@ -447,6 +474,9 @@ export default function Reader({
           // A screen at 100% holds ~500 chars; locations are 1600, so ~3 screens per location.
           const visualTotal = Math.max(1, Math.round(length * 1600 / 500));
           setTotal(visualTotal);
+          if (startCfi) {
+            try { await rendition.display(startCfi); } catch { /* keep current spot */ }
+          }
           const shown = rendition.currentLocation()?.start?.cfi
             ?? startCfi
             ?? null;
@@ -516,7 +546,7 @@ export default function Reader({
         bookId,
         maxLocation: creditedMaxRef.current,
         totalLocations: bookRef.current?.locations.length() || 1,
-        currentCfi: lastCfiRef.current ?? undefined
+        currentCfi: movedRef.current ? lastCfiRef.current ?? undefined : undefined
       };
     }
 
@@ -597,7 +627,7 @@ export default function Reader({
             bookId,
             maxLocation: creditedMaxRef.current,
             totalLocations: bookRef.current?.locations.length() || initialTotal || 1,
-            currentCfi: lastCfiRef.current ?? undefined
+            currentCfi: movedRef.current ? lastCfiRef.current ?? undefined : undefined
           });
         }
       } finally {
