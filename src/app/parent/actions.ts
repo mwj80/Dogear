@@ -12,6 +12,7 @@ import { costCents } from "@/lib/rates";
 import { recheckHousehold } from "@/lib/check-unlocks";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { curatedById } from "@/lib/curated-rewards";
+import { giveStarterBooks } from "@/lib/starter-books";
 
 async function householdOfUser() {
   const { userId } = await auth();
@@ -34,10 +35,13 @@ export async function createChild(formData: FormData) {
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
 
-  await sql()`
+  const created = await sql()`
     INSERT INTO children (household_id, display_name)
     VALUES (${household.household_id}::uuid, ${name})
+    RETURNING id::text AS id
   `;
+  const childId = (created[0] as { id: string } | undefined)?.id;
+  if (childId) await giveStarterBooks(childId, "parent");
 
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
@@ -63,6 +67,14 @@ export async function createFinishReward(formData: FormData) {
   if (scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";
   if (scope === "book" && !bookId) {
     throw new Error("Pick a book for a this-book reward");
+  }
+  if (scope === "book") {
+    const onShelf = await sql()`
+      SELECT 1 FROM kid_books
+      WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
+      LIMIT 1
+    `;
+    if (!onShelf[0]) throw new Error("That book is not on this kid's reader yet");
   }
   if (goal !== "finish" && (!pages || pages < 1)) {
     throw new Error("Enter a page count of at least 1");

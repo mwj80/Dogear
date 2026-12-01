@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { etDay } from "@/lib/today";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensurePageLog } from "@/lib/page-log";
@@ -25,13 +26,7 @@ function dueLabel(due: string | null, today: string, done: boolean) {
 }
 
 function lastSevenDays() {
-  const days: string[] = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    days.push(d.toISOString().slice(0, 10));
-  }
-  return days;
+  return Array.from({ length: 7 }, (_, i) => etDay(i - 6));
 }
 
 export default async function TeacherKidPage({
@@ -61,7 +56,7 @@ export default async function TeacherKidPage({
   };
   const goal = Number(kid.daily_goal_pages) || 5;
 
-  const todayRow = await db`SELECT CURRENT_DATE::text AS today`;
+  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
   const days = lastSevenDays();
 
@@ -96,7 +91,7 @@ export default async function TeacherKidPage({
     SELECT day::text AS day, SUM(pages)::int AS pages
     FROM page_log
     WHERE child_id = ${kid.id}::uuid
-      AND day >= CURRENT_DATE - INTERVAL '6 days'
+      AND day >= (now() AT TIME ZONE 'America/New_York')::date - 6
     GROUP BY day
   `) as { day: string; pages: number }[];
   const byDay = new Map(log.map((entry) => [entry.day, Number(entry.pages)]));

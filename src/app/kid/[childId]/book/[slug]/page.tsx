@@ -8,6 +8,17 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
 import Reader from "./reader";
 
+export async function generateMetadata({
+  params
+}: {
+  params: Promise<{ childId: string; slug: string }>;
+}) {
+  const { slug } = await params;
+  const rows = await sql()`SELECT title FROM books WHERE slug = ${slug} LIMIT 1`;
+  const title = (rows[0] as { title?: string } | undefined)?.title;
+  return title ? { title } : {};
+}
+
 export default async function BookPage({
   params
 }: {
@@ -79,7 +90,7 @@ export default async function BookPage({
   const readThis = Number((read[0] as { this_book: number } | undefined)?.this_book ?? 0);
   const readAcross = Number((read[0] as { across: number } | undefined)?.across ?? 0);
 
-  const todayRow = await db`SELECT CURRENT_DATE::text AS today`;
+  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
   const dayRows = await db`
     SELECT day::text AS day, book_id::text AS book_id, SUM(pages)::int AS pages

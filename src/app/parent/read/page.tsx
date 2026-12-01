@@ -1,4 +1,5 @@
 import Link from "next/link";
+import CoverTile from "@/app/cover-tile";
 import { ParentHeader } from "@/app/parent/header";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
@@ -34,9 +35,7 @@ export default async function ParentReadPage() {
         <div style={{ display: "grid", gap: "0.75rem" }}>
           {books.map((book) => (
             <Link key={book.id} href={`/parent/read/${book.slug}`} className="card" style={{ display: "flex", gap: "0.85rem", textDecoration: "none", color: "inherit" }}>
-              {book.cover_url && (
-                <img src={book.cover_url} alt="" style={{ width: 48, height: 72, objectFit: "cover", borderRadius: 4, flexShrink: 0 }} />
-              )}
+              <CoverTile src={book.cover_url} title={book.title} />
               <div>
                 <strong>{book.title}</strong>
                 {book.author && <span className="muted"> — {book.author}</span>}

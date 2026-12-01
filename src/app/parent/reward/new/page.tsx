@@ -62,6 +62,18 @@ export default async function RewardAdminPage({
     id: string;
     title: string;
   }[];
+  const shelfRows = (await db`
+    SELECT kb.child_id::text AS child_id, b.id::text AS id, b.title
+    FROM kid_books kb
+    JOIN books b ON b.id = kb.book_id
+    JOIN children c ON c.id = kb.child_id
+    WHERE c.household_id = ${household.household_id}::uuid
+    ORDER BY b.title
+  `) as { child_id: string; id: string; title: string }[];
+  const shelves: Record<string, { id: string; title: string }[]> = {};
+  for (const row of shelfRows) {
+    (shelves[row.child_id] ??= []).push({ id: row.id, title: row.title });
+  }
 
   const rewards = (await db`
     SELECT r.id, r.face_value, r.reward_type, r.status, r.cost_cents,
@@ -128,7 +140,7 @@ export default async function RewardAdminPage({
         {kids.length === 0 ? (
           <p>Add a kid first.</p>
         ) : (
-          <RewardForm kids={kids} books={books} markup={markup} availableCents={availableCents} allocatedCents={allocatedCents} />
+          <RewardForm kids={kids} books={books} shelves={shelves} markup={markup} availableCents={availableCents} allocatedCents={allocatedCents} />
         )}
       </div>
 

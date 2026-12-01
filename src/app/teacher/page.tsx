@@ -2,6 +2,7 @@ import Link from "next/link";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
+import { etDay } from "@/lib/today";
 import { ensureUser } from "@/lib/ensure-user";
 import { clerkIdentity } from "@/lib/clerk-identity";
 
@@ -10,13 +11,7 @@ export const metadata = { title: "Teacher" };
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
 function weekAroundToday() {
-  const days: string[] = [];
-  for (let i = -3; i <= 3; i++) {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    days.push(d.toISOString().slice(0, 10));
-  }
-  return days;
+  return Array.from({ length: 7 }, (_, i) => etDay(i - 3));
 }
 
 function daysUntil(due: string, today: string) {
@@ -48,7 +43,7 @@ export default async function TeacherPage() {
   const householdId = hh[0]?.id as string | undefined;
   const teacher = { user_id: u.id, household_id: householdId };
 
-  const todayRow = await db`SELECT CURRENT_DATE::text AS today`;
+  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
   const days = weekAroundToday();
 

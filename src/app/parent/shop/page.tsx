@@ -1,4 +1,5 @@
 import Link from "next/link";
+import CoverTile from "@/app/cover-tile";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -125,11 +126,7 @@ export default async function ParentShopPage({
               return (
                 <div key={book.id} className="card" style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
                   {meta.cover && (
-                    <img
-                      src={meta.cover}
-                      alt=""
-                      style={{ width: 56, height: 84, objectFit: "cover", borderRadius: 6, flexShrink: 0, background: "#eee" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                    />
+<CoverTile src={meta.cover} title={book.title} />
                   )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     {seriesLabel && (
@@ -175,11 +172,7 @@ export default async function ParentShopPage({
               <p className="muted">These are not in the shop yet. Adding one saves it for free.</p>
               {freshCatalog.map((hit) => (
                 <div key={hit.gutenbergId} className="card" style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
-                  <img
-                    src={hit.coverUrl}
-                    alt=""
-                    style={{ width: 56, height: 84, objectFit: "cover", borderRadius: 6, flexShrink: 0, background: "#eee" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                  />
+<CoverTile src={hit.coverUrl} title={hit.title} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ margin: "0 0 0.2rem" }}>
                       <strong>{hit.title}</strong>

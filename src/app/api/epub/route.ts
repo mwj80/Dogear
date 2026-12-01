@@ -51,17 +51,29 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Fetch from Gutenberg, then keep a copy so we don't depend on it
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; LitLoot/1.0; +https://litloot.us)",
-        Accept: "application/epub+zip, application/octet-stream, */*",
-      },
-      redirect: "follow",
-    });
-    if (!res.ok) {
+    // Fetch from Gutenberg, then the mirror once, then keep a copy
+    const headers = {
+      "User-Agent": "Mozilla/5.0 (compatible; LitLoot/1.0; +https://litloot.us)",
+      Accept: "application/epub+zip, application/octet-stream, */*",
+    };
+    let res: Response | null = null;
+    try {
+      res = await fetch(url, { headers, redirect: "follow" });
+    } catch {
+      res = null;
+    }
+    if (!res || !res.ok) {
+      const mirror = url.replace("https://www.gutenberg.org", "https://gutenberg.pglaf.org");
+      try {
+        const alt = await fetch(mirror, { headers, redirect: "follow" });
+        if (alt.ok) res = alt;
+      } catch {
+        // keep the first failure
+      }
+    }
+    if (!res || !res.ok) {
       return NextResponse.json(
-        { error: `Upstream returned ${res.status}` },
+        { error: `Upstream returned ${res?.status ?? 502}` },
         { status: 502 }
       );
     }

@@ -30,7 +30,7 @@ export async function recordPages(input: {
   const db = sql();
   await db`
     INSERT INTO page_log (child_id, book_id, day, pages)
-    VALUES (${input.childId}::uuid, ${input.bookId}::uuid, CURRENT_DATE, ${delta})
+    VALUES (${input.childId}::uuid, ${input.bookId}::uuid, (now() AT TIME ZONE 'America/New_York')::date, ${delta})
     ON CONFLICT (child_id, book_id, day) DO UPDATE
     SET pages = page_log.pages + ${delta}
   `;

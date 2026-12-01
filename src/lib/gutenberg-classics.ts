@@ -36,7 +36,8 @@ export const BOOK_GENRES = ["Adventure", "Classic", "Fantasy", "Horror", "Myster
 const LOCAL_EPUB: Record<string, string> = {
   alice: "/books/alice.epub",
   oz: "/books/oz.epub",
-  "peter-pan": "/books/peterpan.epub"
+  "peter-pan": "/books/peterpan.epub",
+  sherlock: "/books/sherlock.epub"
 };
 
 export function localEpubPath(slug: string): string | null {

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { etDay, weekdayOf } from "@/lib/today";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensurePageLog } from "@/lib/page-log";
@@ -76,7 +77,7 @@ export default async function KidProgressPage({
   };
   const goal = Number(kid.daily_goal_pages) || 5;
 
-  const todayRow = await db`SELECT CURRENT_DATE::text AS today`;
+  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
   const monthStart = `${today.slice(0, 7)}-01`;
 
@@ -175,12 +176,10 @@ export default async function KidProgressPage({
   }
   const monthLabel = start.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
   const last14 = Array.from({ length: 14 }, (_, i) => {
-    const d = new Date(`${today}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() - (13 - i));
-    const day = d.toISOString().slice(0, 10);
+    const day = etDay(i - 13);
     return {
       day,
-      label: WEEKDAY[d.getUTCDay()],
+      label: WEEKDAY[weekdayOf(day)],
       pages: byDay.get(day) ?? 0,
       isToday: day === today
     };

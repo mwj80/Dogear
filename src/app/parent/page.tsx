@@ -17,6 +17,7 @@ import { ResetDemoForm } from "./reset-demo-form";
 import { ChangeName } from "./change-name";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
+import { etDay } from "@/lib/today";
 
 export const metadata = { title: "Parent" };
 
@@ -26,13 +27,7 @@ function decodeEscapes(s: string) {
 }
 
 function lastSevenDays() {
-  const days: string[] = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    days.push(d.toISOString().slice(0, 10));
-  }
-  return days;
+  return Array.from({ length: 7 }, (_, i) => etDay(i - 6));
 }
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -133,7 +128,7 @@ export default async function ParentPage({
     max_location: number;
     total_locations: number;
   }[] = [];
-  let dueToday = new Date().toISOString().slice(0, 10);
+  let dueToday = etDay();
   let dbError: string | null = null;
   let parentName: string | null = null;
   let recentUnlocks: { face_value: string; display_name: string; unlocked_at: string }[] = [];
@@ -156,7 +151,7 @@ export default async function ParentPage({
       const nameRow = await db`SELECT display_name FROM users WHERE clerk_user_id = ${userId} LIMIT 1`;
       parentName = (nameRow[0] as { display_name: string | null } | undefined)?.display_name ?? null;
     } catch {}
-    const todayRow = await db`SELECT CURRENT_DATE::text AS today`;
+    const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
     dueToday = String((todayRow[0] as { today: string }).today);
     kids = (await db`
       SELECT id, display_name, daily_goal_pages, COALESCE(can_self_purchase, false) AS can_self_purchase
@@ -191,7 +186,7 @@ export default async function ParentPage({
       FROM page_log pl
       JOIN children c ON c.id = pl.child_id
       WHERE c.household_id = ${household.household_id}::uuid
-        AND pl.day >= CURRENT_DATE - INTERVAL '6 days'
+        AND pl.day >= (now() AT TIME ZONE 'America/New_York')::date - 6
       GROUP BY pl.child_id, pl.day
     `) as typeof log;
     classes = (await db`
@@ -217,7 +212,7 @@ export default async function ParentPage({
       JOIN children c ON c.id = r.child_id
       WHERE r.household_id = ${household.household_id}::uuid
         AND r.status = 'unlocked'
-        AND r.unlocked_at >= CURRENT_DATE - INTERVAL '7 days'
+        AND r.unlocked_at >= ((now() AT TIME ZONE 'America/New_York')::date - 7) AT TIME ZONE 'America/New_York'
       ORDER BY r.unlocked_at DESC
       LIMIT 8
     `) as typeof recentUnlocks;

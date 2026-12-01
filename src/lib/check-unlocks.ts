@@ -2,6 +2,7 @@ import { sql } from "./db";
 import { ensurePageLog } from "./page-log";
 import { createTremendousLink } from "./tremendous";
 import { sendEmail } from "./email";
+import { shiftDay } from "./today";
 
 type RewardRow = {
   id: string;
@@ -39,16 +40,12 @@ export function streakEndingToday(
   today: string,
   perDay: number
 ) {
-  const cursor = new Date(`${today}T00:00:00Z`);
-  if ((byDay.get(today) ?? 0) < perDay) {
-    cursor.setUTCDate(cursor.getUTCDate() - 1);
-  }
+  let cursor = (byDay.get(today) ?? 0) < perDay ? shiftDay(today, -1) : today;
   let streak = 0;
   while (true) {
-    const key = cursor.toISOString().slice(0, 10);
-    if ((byDay.get(key) ?? 0) < perDay) break;
+    if ((byDay.get(cursor) ?? 0) < perDay) break;
     streak += 1;
-    cursor.setUTCDate(cursor.getUTCDate() - 1);
+    cursor = shiftDay(cursor, -1);
   }
   return streak;
 }
@@ -215,7 +212,7 @@ export async function checkUnlocks(
   const total = Number(row.total_locations);
   const finished = total > 0 && maxLoc >= total - 1;
 
-  const todayRow = await db`SELECT CURRENT_DATE::text AS today`;
+  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
 
   const readRows = await db`

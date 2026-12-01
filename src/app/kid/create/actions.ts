@@ -5,6 +5,7 @@ import { randomInt } from "crypto";
 import { sql } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { ensureSchema } from "@/lib/ensure-schema";
+import { giveStarterBooks } from "@/lib/starter-books";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
 
 function newClaimCode() {
@@ -45,15 +46,7 @@ export async function createKidAccount(formData: FormData) {
   `;
   const childId = (created[0] as { id: string }).id;
 
-  // Seed free public-domain books so they have something to read
-  const free = await db`SELECT id FROM books WHERE price_cents = 0 AND COALESCE(drm_required, false) = false LIMIT 6`;
-  for (const b of free as { id: string }[]) {
-    await db`
-      INSERT INTO kid_books (child_id, book_id, purchased_by)
-      VALUES (${childId}::uuid, ${b.id}::uuid, 'self')
-      ON CONFLICT DO NOTHING
-    `;
-  }
+  await giveStarterBooks(childId, "self");
 
   await setKidSession(childId);
   redirect(`/kid/${childId}?created=1`);

@@ -9,6 +9,17 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import Reader from "../../../kid/[childId]/book/[slug]/reader";
 
+export async function generateMetadata({
+  params
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const rows = await sql()`SELECT title FROM books WHERE slug = ${slug} LIMIT 1`;
+  const title = (rows[0] as { title?: string } | undefined)?.title;
+  return title ? { title } : {};
+}
+
 export default async function ParentBookPage({
   params
 }: {

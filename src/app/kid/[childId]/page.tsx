@@ -7,6 +7,7 @@ import { sql } from "@/lib/db";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
+import { etDay, weekdayOf } from "@/lib/today";
 import { readKidSession } from "@/lib/kid-auth";
 import CopyCode from "@/app/copy-code";
 
@@ -83,7 +84,7 @@ export default async function KidHomePage({
   `;
   if (!kids[0]) notFound();
 
-  const todayRow = await db`SELECT CURRENT_DATE::text AS today`;
+  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
 
   const books = await db`
@@ -199,12 +200,10 @@ export default async function KidHomePage({
   const streak = streakEndingToday(byDay, today, goal);
   const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
   const last14 = Array.from({ length: 14 }, (_, i) => {
-    const d = new Date(`${today}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() - (13 - i));
-    const day = d.toISOString().slice(0, 10);
+    const day = etDay(i - 13);
     return {
       day,
-      label: WEEKDAY[d.getUTCDay()],
+      label: WEEKDAY[weekdayOf(day)],
       pages: byDay.get(day) ?? 0,
       isToday: day === today
     };

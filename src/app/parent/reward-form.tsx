@@ -8,10 +8,13 @@ import { GIFT_OPTIONS } from "@/lib/curated-rewards";
 type Kid = { id: string; display_name: string };
 type Book = { id: string; title: string };
 
-export default function RewardForm({ kids, books, markup = 1.2, availableCents = 0, allocatedCents = 0 }: { kids: Kid[]; books: Book[]; markup?: number; availableCents?: number; allocatedCents?: number }) {
+export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, availableCents = 0, allocatedCents = 0 }: { kids: Kid[]; books: Book[]; shelves?: Record<string, Book[]>; markup?: number; availableCents?: number; allocatedCents?: number }) {
   const [scope, setScope] = useState("book");
   const [goal, setGoal] = useState("reach");
   const [curatedId, setCuratedId] = useState("amazon-5");
+  const [childId, setChildId] = useState(kids[0]?.id ?? "");
+  const shelf = shelves[childId] ?? [];
+  const shelfEmpty = scope === "book" && shelf.length === 0;
 
   const goals = useMemo(
     () =>
@@ -44,7 +47,7 @@ export default function RewardForm({ kids, books, markup = 1.2, availableCents =
     <form action={createFinishReward} className="stack">
       <label>
         Kid
-        <select name="child_id" required>
+        <select name="child_id" required value={childId} onChange={(e) => setChildId(e.target.value)}>
           {kids.map((kid) => (
             <option key={kid.id} value={kid.id}>
               {kid.display_name}
@@ -60,16 +63,20 @@ export default function RewardForm({ kids, books, markup = 1.2, availableCents =
         </select>
       </label>
       {showBook && (
-        <label>
-          Book
-          <select name="book_id" required>
-            {books.map((book) => (
-              <option key={book.id} value={book.id}>
-                {book.title}
-              </option>
-            ))}
-          </select>
-        </label>
+        shelfEmpty ? (
+          <p className="muted">Add a book to this kid first (Shop), or choose Any book.</p>
+        ) : (
+          <label>
+            Book
+            <select name="book_id" required>
+              {shelf.map((book) => (
+                <option key={book.id} value={book.id}>
+                  {book.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )
       )}
       <label>
         When
@@ -133,7 +140,7 @@ export default function RewardForm({ kids, books, markup = 1.2, availableCents =
           </p>
         ) : null;
       })()}
-      <button type="submit" className="btn">
+      <button type="submit" className="btn" disabled={shelfEmpty}>
         Save reward
       </button>
       <p>
