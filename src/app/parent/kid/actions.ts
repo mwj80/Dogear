@@ -238,22 +238,41 @@ export async function markReleaseSent(formData: FormData) {
     rewardId = String((rows[0] as { reward_id?: string } | undefined)?.reward_id ?? "");
   }
   if (!rewardId) throw new Error("Missing reward");
+  const kids = await db`
+    SELECT child_id::text AS child_id FROM rewards
+    WHERE id = ${rewardId}::uuid AND household_id = ${household.household_id}::uuid
+    LIMIT 1
+  `;
+  const childId = String((kids[0] as { child_id?: string } | undefined)?.child_id ?? "");
   await markRewardUsed(rewardId, { householdId: household.household_id });
   revalidatePath("/parent");
-  revalidatePath("/parent/kid");
-  revalidatePath("/kid");
-  redirect("/parent");
+  revalidatePath("/parent", "page");
+  if (childId) {
+    revalidatePath(`/parent/kid/${childId}`);
+    revalidatePath(`/kid/${childId}`);
+  }
+  redirect(`/parent?updated=${Date.now()}`);
 }
 
 export async function restoreRewardUsed(formData: FormData) {
   const household = await householdOfUser();
   const rewardId = String(formData.get("reward_id") ?? "");
   if (!rewardId) throw new Error("Missing reward");
+  const db = sql();
+  const kids = await db`
+    SELECT child_id::text AS child_id FROM rewards
+    WHERE id = ${rewardId}::uuid AND household_id = ${household.household_id}::uuid
+    LIMIT 1
+  `;
+  const childId = String((kids[0] as { child_id?: string } | undefined)?.child_id ?? "");
   await restoreReward(rewardId, { householdId: household.household_id });
   revalidatePath("/parent");
-  revalidatePath("/parent/kid");
-  revalidatePath("/kid");
-  redirect("/parent");
+  revalidatePath("/parent", "page");
+  if (childId) {
+    revalidatePath(`/parent/kid/${childId}`);
+    revalidatePath(`/kid/${childId}`);
+  }
+  redirect(`/parent?updated=${Date.now()}`);
 }
 
 export async function toggleShowRewardCodes(formData: FormData) {
