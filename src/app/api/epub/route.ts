@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { readKidSession } from "@/lib/kid-auth";
+import { ensureSchema } from "@/lib/ensure-schema";
 
 const EPUB_URL =
   /^https:\/\/www\.gutenberg\.org\/cache\/epub\/\d+\/pg\d+\.epub$/;
+
+const MAX_STORE = 25 * 1024 * 1024;
 
 export async function GET(req: NextRequest) {
   const url = req.nextUrl.searchParams.get("url") ?? "";
@@ -19,6 +22,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    await ensureSchema();
     const db = sql();
     const encoded = encodeURIComponent(url);
     const known = await db`
@@ -31,6 +35,23 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Book not in the library" }, { status: 403 });
     }
 
+    // Serve a copy we already stored
+    const stored = await db`
+      SELECT content FROM book_files WHERE url = ${url} LIMIT 1
+    `;
+    const row = stored[0] as { content: Buffer | Uint8Array } | undefined;
+    if (row?.content) {
+      const bytes = row.content instanceof Buffer ? row.content : Buffer.from(row.content);
+      return new NextResponse(bytes, {
+        headers: {
+          "Content-Type": "application/epub+zip",
+          "Cache-Control": "private, max-age=604800",
+          "X-LitLoot-Source": "stored",
+        },
+      });
+    }
+
+    // Fetch from Gutenberg, then keep a copy so we don't depend on it
     const res = await fetch(url, {
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; LitLoot/1.0; +https://litloot.us)",
@@ -44,11 +65,23 @@ export async function GET(req: NextRequest) {
         { status: 502 }
       );
     }
-    const buffer = await res.arrayBuffer();
+    const buffer = Buffer.from(await res.arrayBuffer());
+    if (buffer.length > 0 && buffer.length <= MAX_STORE) {
+      try {
+        await db`
+          INSERT INTO book_files (url, content, size_bytes)
+          VALUES (${url}, ${buffer}, ${buffer.length})
+          ON CONFLICT (url) DO NOTHING
+        `;
+      } catch (e) {
+        console.error("store epub failed", e);
+      }
+    }
     return new NextResponse(buffer, {
       headers: {
         "Content-Type": "application/epub+zip",
-        "Cache-Control": "private, max-age=86400",
+        "Cache-Control": "private, max-age=604800",
+        "X-LitLoot-Source": "upstream",
       },
     });
   } catch (err) {

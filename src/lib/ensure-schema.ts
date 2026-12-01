@@ -230,3 +230,12 @@ export async function ensureSchema() {
     ADD COLUMN IF NOT EXISTS current_cfi text
   `;
 }
+
+  await db`
+    CREATE TABLE IF NOT EXISTS book_files (
+      url text PRIMARY KEY,
+      content bytea NOT NULL,
+      size_bytes integer NOT NULL,
+      stored_at timestamptz NOT NULL DEFAULT now()
+    )
+  `;
