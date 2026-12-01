@@ -505,9 +505,6 @@ export default function Reader({
           const length = book.locations.length() || 1;
           locTotalRef.current = length;
           setLocTotal(length);
-          const visualTotal = Math.max(1, Math.round(length * displaySplRef.current));
-          totalRef.current = visualTotal;
-          setTotal(visualTotal);
           if (startCfi) {
             try { await rendition.display(startCfi); } catch { /* keep current spot */ }
           }
@@ -523,6 +520,7 @@ export default function Reader({
           lastCfiRef.current = shown;
           lastLocRef.current = resumeIdx;
           let seed = Math.max(1, Math.round(resumeIdx * displaySplRef.current));
+          let matched = false;
           try {
             const saved = JSON.parse(localStorage.getItem(`ll-pos:${bookId}`) || "null");
             const savedAt = saved?.cfi ? book.locations.locationFromCfi(saved.cfi) : NaN;
@@ -531,8 +529,13 @@ export default function Reader({
               seed = Math.max(1, saved.page);
               totalRef.current = Math.max(seed, saved.total);
               setTotal(totalRef.current);
+              matched = true;
             }
           } catch { /* private mode */ }
+          if (!matched) {
+            totalRef.current = Math.max(1, Math.round(length * displaySplRef.current));
+            setTotal(totalRef.current);
+          }
           pageRef.current = seed;
           viewRef.current = seed;
           setPage(seed);
