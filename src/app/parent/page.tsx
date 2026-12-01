@@ -148,7 +148,11 @@ export default async function ParentPage({
   }[] = [];
 
   try {
-    household = await ensureHousehold({ clerkUserId: userId, email });
+    household = await ensureHousehold({
+      clerkUserId: userId,
+      email,
+      verified: user?.primaryEmailAddress?.verification?.status === "verified"
+    });
     await ensurePageLog();
     await ensureSchema();
     const db = sql();

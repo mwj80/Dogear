@@ -1,5 +1,6 @@
 import { randomInt } from "crypto";
 import { sql } from "./db";
+import { ensureSchema } from "./ensure-schema";
 
 function familyCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -11,7 +12,9 @@ function familyCode() {
 export async function ensureHousehold(opts: {
   clerkUserId: string;
   email: string;
+  verified?: boolean;
 }) {
+  await ensureSchema();
   const db = sql();
 
   const found = await db`
@@ -37,11 +40,11 @@ export async function ensureHousehold(opts: {
   }
 
   const email = opts.email.toLowerCase();
-  const byEmail = await db`
-    SELECT id FROM users WHERE lower(email) = ${email} LIMIT 1
-  `;
+  const byEmail = opts.verified
+    ? await db`SELECT id FROM users WHERE lower(email) = ${email} LIMIT 1`
+    : [];
   let userId: string;
-  if (byEmail[0]) {
+  if (opts.verified && byEmail[0]) {
     userId = (byEmail[0] as { id: string }).id;
     await db`
       UPDATE users SET clerk_user_id = ${opts.clerkUserId}

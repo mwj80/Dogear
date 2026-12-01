@@ -24,7 +24,7 @@ export default async function KidSignInPage({
         <Link href="/">✨ LitLoot</Link>
       </header>
       <h1>Kid sign in</h1>
-      <p>Use your family code, name, and PIN. Teens without a parent can leave the family code blank and use their claim code as the name match.</p>
+      <p>Use your family code, name, and PIN. Teens without a family leave the family code blank and enter the claim code you got when you created your account.</p>
       {error && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">{error}</p>
@@ -36,6 +36,10 @@ export default async function KidSignInPage({
           <label>
             Family code
             <input name="family_code" maxLength={6} autoComplete="off" placeholder="From a parent" style={{ textTransform: "uppercase" }} />
+          </label>
+          <label>
+            Claim code (teens without a family)
+            <input name="claim_code" maxLength={6} autoComplete="off" placeholder="Optional" style={{ textTransform: "uppercase" }} />
           </label>
           <label>
             Your name

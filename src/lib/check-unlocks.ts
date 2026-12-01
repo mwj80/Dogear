@@ -376,13 +376,32 @@ export async function releaseAwaitingFunds(householdId: string) {
     const productId = json.tremendous_product_id as string | undefined;
     const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(row.cost_cents || 0) / 100 || 5);
     if (!productId) continue;
-    const link = await createTremendousLink({
-      amount,
-      productId,
-      recipientName: "LitLoot Kid",
-      recipientEmail: "rewards@litloot.invalid",
-      externalId: `reward-${row.id}`
-    });
+    let link: string | null = null;
+    try {
+      link = await createTremendousLink({
+        amount,
+        productId,
+        recipientName: "LitLoot Kid",
+        recipientEmail: "rewards@litloot.invalid",
+        externalId: `reward-${row.id}`
+      });
+    } catch (e) {
+      console.error("Tremendous threw after funding", row.id, e);
+      await db`
+        UPDATE reward_releases SET status = 'awaiting_funds' WHERE id = ${row.release_id}::uuid
+      `;
+      await db`
+        UPDATE households
+        SET pot_available_cents = pot_available_cents + ${short}
+        WHERE id = ${householdId}::uuid
+      `;
+      await db`
+        INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
+        VALUES (${householdId}::uuid, 'adjust', ${short}, ${row.id}::uuid, 'Refund shortfall after order failure')
+      `;
+      await db`UPDATE rewards SET shortfall_cents = ${short} WHERE id = ${row.id}::uuid`;
+      continue;
+    }
     if (link) {
       await db`
         UPDATE reward_releases

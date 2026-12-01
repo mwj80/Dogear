@@ -41,13 +41,21 @@ export async function retryRelease(releaseId: string) {
     return;
   }
 
-  const link = await createTremendousLink({
-    amount,
-    productId,
-    recipientName: "LitLoot Kid",
-    recipientEmail: "rewards@litloot.invalid",
-    externalId: `reward-${row.reward_id}-retry-${row.retry_count}`
-  });
+  let link: string | null = null;
+  try {
+    link = await createTremendousLink({
+      amount,
+      productId,
+      recipientName: "LitLoot Kid",
+      recipientEmail: "rewards@litloot.invalid",
+      externalId: `reward-${row.reward_id}-retry-${row.retry_count}`
+    });
+  } catch (e) {
+    console.error("Retry threw for release", releaseId, e);
+    await db`UPDATE reward_releases SET status = 'failed' WHERE id = ${releaseId}::uuid`;
+    revalidatePath("/parent");
+    return;
+  }
 
   if (link) {
     await db`

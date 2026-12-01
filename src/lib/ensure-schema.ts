@@ -217,6 +217,18 @@ export async function ensureSchema() {
     ALTER TABLE ledger
     ADD COLUMN IF NOT EXISTS stripe_session_id text
   `;
+  await db`ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_kind_check`;
+  await db`
+    ALTER TABLE ledger
+    ADD CONSTRAINT ledger_kind_check
+    CHECK (kind IN ('load', 'spend', 'adjust'))
+  `;
+  await db`ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_reward_id_fkey`;
+  await db`
+    ALTER TABLE ledger
+    ADD CONSTRAINT ledger_reward_id_fkey
+    FOREIGN KEY (reward_id) REFERENCES rewards(id) ON DELETE SET NULL
+  `;
   await db`
     CREATE UNIQUE INDEX IF NOT EXISTS ledger_stripe_session_unique
     ON ledger(stripe_session_id) WHERE stripe_session_id IS NOT NULL
@@ -260,6 +272,10 @@ export async function ensureSchema() {
   await db`
     ALTER TABLE progress
     ADD COLUMN IF NOT EXISTS current_cfi text
+  `;
+  await db`
+    ALTER TABLE progress
+    ADD COLUMN IF NOT EXISTS max_advanced_at timestamptz
   `;
   await db`
     CREATE TABLE IF NOT EXISTS book_files (

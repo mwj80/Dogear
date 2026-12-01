@@ -1,9 +1,12 @@
 import { sql } from "./db";
+import { ensureSchema } from "./ensure-schema";
 
 export async function ensureUser(opts: {
   clerkUserId: string;
   email: string;
+  verified?: boolean;
 }) {
+  await ensureSchema();
   const db = sql();
   const email = opts.email.toLowerCase();
 
@@ -17,13 +20,15 @@ export async function ensureUser(opts: {
     return byClerk[0] as { id: string; is_parent: boolean; is_teacher: boolean };
   }
 
-  const byEmail = await db`
-    SELECT id, is_parent, is_teacher
-    FROM users
-    WHERE lower(email) = ${email}
-    LIMIT 1
-  `;
-  if (byEmail[0]) {
+  const byEmail = opts.verified
+    ? await db`
+        SELECT id, is_parent, is_teacher
+        FROM users
+        WHERE lower(email) = ${email}
+        LIMIT 1
+      `
+    : [];
+  if (opts.verified && byEmail[0]) {
     await db`
       UPDATE users SET clerk_user_id = ${opts.clerkUserId}
       WHERE id = ${(byEmail[0] as { id: string }).id}::uuid

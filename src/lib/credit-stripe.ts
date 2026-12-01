@@ -1,6 +1,6 @@
 import { sql } from "./db";
 import { sendEmail } from "./email";
-import { releaseAwaitingFunds } from "./check-unlocks";
+import { releaseAwaitingFunds, recheckHousehold } from "./check-unlocks";
 
 type Session = {
   id: string;
@@ -10,7 +10,7 @@ type Session = {
 };
 
 export async function creditStripeSession(session: Session) {
-  if (session.payment_status && session.payment_status !== "paid") return false;
+  if (session.payment_status !== "paid") return false;
   const cents = Number(session.amount_total ?? 0);
   const householdId = session.metadata?.household_id;
   if (!cents || cents <= 0 || !householdId) return false;
@@ -57,6 +57,15 @@ export async function creditStripeSession(session: Session) {
     console.error("funds email failed", e);
   }
 
-  await releaseAwaitingFunds(householdId);
+  try {
+    await releaseAwaitingFunds(householdId);
+  } catch (e) {
+    console.error("release awaiting funds failed", e);
+  }
+  try {
+    await recheckHousehold(householdId);
+  } catch (e) {
+    console.error("recheck after credit failed", e);
+  }
   return true;
 }

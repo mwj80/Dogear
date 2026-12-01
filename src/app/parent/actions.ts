@@ -18,7 +18,8 @@ async function householdOfUser() {
   const user = await currentUser();
   const email =
     user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  return ensureHousehold({ clerkUserId: userId, email });
+  const verified = user?.primaryEmailAddress?.verification?.status === "verified";
+  return ensureHousehold({ clerkUserId: userId, email, verified });
 }
 
 export async function createChild(formData: FormData) {
