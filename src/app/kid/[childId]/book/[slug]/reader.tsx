@@ -175,6 +175,10 @@ export default function Reader({
   const bookRef = useRef<EpubBook | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [page, setPage] = useState(startLocation + 1);
+  const viewRef = useRef(startLocation + 1);
+  const lastCfiRef = useRef<string | null>(null);
+  const lastLocRef = useRef(-1);
+  const primedRef = useRef(false);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState("Loading book\u2026");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -383,7 +387,13 @@ export default function Reader({
           if (!cfi || !bookRef.current) return;
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const safe = Number.isFinite(idx) ? Math.max(0, idx) : 0;
-          setPage(safe + 1);
+          if (primedRef.current && cfi !== lastCfiRef.current) {
+            const dir = lastLocRef.current < 0 || safe >= lastLocRef.current ? 1 : -1;
+            viewRef.current = Math.max(1, viewRef.current + dir);
+            setPage(viewRef.current);
+          }
+          lastCfiRef.current = cfi;
+          lastLocRef.current = safe;
           if (safe > maxRef.current) {
             maxRef.current = safe;
             setHighest(safe);
@@ -407,6 +417,15 @@ export default function Reader({
           if (cancelled) return;
           const length = book.locations.length() || 1;
           setTotal(length);
+          // A screen at 100% holds ~500 chars; locations are 1600, so ~3 screens per location.
+          const visualTotal = Math.max(1, Math.round(length * 1600 / 500));
+          setTotal(visualTotal);
+          const seed = startLocation > 0
+            ? Math.max(1, Math.round((startLocation / length) * visualTotal))
+            : 1;
+          viewRef.current = seed;
+          setPage(seed);
+          primedRef.current = true;
           const start = Math.min(Math.max(startLocation, 0), length - 1);
           if (startCfi) {
             await rendition.display(startCfi);
@@ -461,7 +480,6 @@ export default function Reader({
     if (!cfi) return;
     const idx = book.locations.locationFromCfi(cfi);
     const safe = Number.isFinite(idx) ? Math.max(0, idx) : 0;
-    setPage(safe + 1);
     if (safe > maxRef.current) {
       maxRef.current = safe;
       setHighest(safe);
