@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requestGameAccount } from "@/app/parent/kid/actions";
 import { joinClassAsKid } from "./join-actions";
+import { hideReward, unhideReward } from "./reward-actions";
 import { signOutKid } from "../sign-in/actions";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -148,6 +149,7 @@ export default async function KidHomePage({
            (r.criteria_json->>'pages_at_create')::int AS pages_at_create,
            r.created_at::text AS created_at,
            r.unlocked_at::text AS unlocked_at,
+           r.kid_hidden_at::text AS kid_hidden_at,
            b.title, b.slug,
            rr.code
     FROM rewards r
@@ -168,10 +170,13 @@ export default async function KidHomePage({
     pages_at_create: number | null;
     created_at: string | null;
     unlocked_at: string | null;
+    kid_hidden_at: string | null;
     title: string | null;
     slug: string | null;
     code: string | null;
   }[];
+  const visible = rewards.filter((r) => !(r.status === "unlocked" && r.kid_hidden_at));
+  const hidden = rewards.filter((r) => r.status === "unlocked" && r.kid_hidden_at);
 
   const assignments = (await db`
     SELECT cl.name AS class_name, a.title, a.criteria_type,
@@ -389,7 +394,8 @@ export default async function KidHomePage({
               : "No rewards yet. Rewards appear after a parent claims this account with your claim code."}
           </p>
         ) : (
-          rewards.map((reward) => {
+          <>
+            {visible.map((reward) => {
             const target =
               reward.criteria_type === "daily_streak"
                 ? Number(reward.days ?? 0)
@@ -465,9 +471,38 @@ export default async function KidHomePage({
                 {unlocked && !kid.show_reward_codes && (
                   <p className="muted" style={{ margin: "0.45rem 0 0" }}>Unlocked — ask a parent</p>
                 )}
+                {unlocked && (
+                  <form action={hideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
+                    <button type="submit" className="btn secondary" style={{ fontSize: "0.8rem" }}>I used it — hide</button>
+                  </form>
+                )}
               </div>
             );
-          })
+          })}
+                {hidden.length > 0 && (
+                  <details style={{ marginTop: "0.75rem" }}>
+                    <summary>Used rewards ({hidden.length})</summary>
+                    {hidden.map((reward) => (
+                      <div key={reward.id} className="reward-card unlocked" style={{ marginTop: "0.5rem" }}>
+                        <p className="reward-card-title">{decodeEscapes(reward.face_value)}</p>
+                        <p className="muted" style={{ margin: "0.2rem 0" }}>Unlocked {reward.unlocked_at?.slice(0, 10) ?? ""}</p>
+                        {reward.code && kid.show_reward_codes && (
+                          <p style={{ margin: "0.45rem 0 0" }}>
+                            {/^https?:\/\//.test(reward.code) ? (
+                              <a className="btn" href={reward.code} target="_blank" rel="noopener noreferrer">Open gift card</a>
+                            ) : (
+                              <CopyCode code={reward.code} />
+                            )}
+                          </p>
+                        )}
+                        <form action={unhideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
+                          <button type="submit" className="btn secondary" style={{ fontSize: "0.8rem" }}>Show again</button>
+                        </form>
+                      </div>
+                    ))}
+                  </details>
+                )}
+            </>
         )}
       </div>
       <div className="card">

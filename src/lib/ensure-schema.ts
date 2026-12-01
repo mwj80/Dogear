@@ -119,6 +119,10 @@ async function apply(db: ReturnType<typeof sql>) {
     ADD COLUMN IF NOT EXISTS can_browse_adult boolean NOT NULL DEFAULT false
   `;
   await db`
+    ALTER TABLE rewards
+    ADD COLUMN IF NOT EXISTS kid_hidden_at timestamptz
+  `;
+  await db`
     ALTER TABLE children
     ADD COLUMN IF NOT EXISTS pin_hash text
   `;
