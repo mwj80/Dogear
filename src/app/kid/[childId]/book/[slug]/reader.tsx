@@ -186,6 +186,9 @@ export default function Reader({
   const dirRef = useRef<1 | -1>(1);
   const turningRef = useRef(false);
   const pageRef = useRef(1);
+  const turnsFwdRef = useRef(0);
+  const locsFwdRef = useRef(0);
+  const splRef = useRef(3.2);
   const pendingDirRef = useRef<1 | -1 | 0>(0);
   const locTotalRef = useRef(0);
   const readMsRef = useRef(0);
@@ -253,6 +256,8 @@ export default function Reader({
 
     async function boot() {
       try {
+        const stored = Number(localStorage.getItem(`ll-spl:${bookId}`));
+        if (Number.isFinite(stored) && stored > 0.5 && stored < 20) splRef.current = stored;
         await loadScript(
           "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
         );
@@ -443,16 +448,23 @@ export default function Reader({
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const at = Number.isFinite(idx) ? Math.max(0, idx) : 0;
           const length = bookRef.current.locations.length() || 1;
-          const visualTotal = Math.max(1, Math.round(length * 1600 / 500));
-          const base = (n: number) => Math.max(1, Math.round((n / length) * visualTotal));
-          const ceilOf = (n: number) => Math.max(base(n), base(n + 1) - 1);
+          const base = (n: number) => Math.max(1, Math.round(n * splRef.current));
           let pageNow: number;
           if (turningRef.current) {
+            if (dirRef.current === 1) {
+              turnsFwdRef.current += 1;
+              locsFwdRef.current += Math.max(0, at - lastLocRef.current);
+              if (locsFwdRef.current >= 2) {
+                splRef.current = turnsFwdRef.current / locsFwdRef.current;
+                try { localStorage.setItem(`ll-spl:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
+              }
+            }
             pageNow = pageRef.current + dirRef.current;
-            pageNow = Math.max(base(at), Math.min(ceilOf(at), pageNow));
           } else {
             pageNow = base(at);
           }
+          const visualTotal = Math.max(pageNow, Math.round(length * splRef.current));
+          setTotal(visualTotal);
           pageNow = Math.max(1, Math.min(visualTotal, pageNow));
           pageRef.current = pageNow;
           viewRef.current = pageNow;
@@ -487,8 +499,7 @@ export default function Reader({
           const length = book.locations.length() || 1;
           locTotalRef.current = length;
           setLocTotal(length);
-          // A screen at 100% holds ~500 chars; locations are 1600, so ~3 screens per location.
-          const visualTotal = Math.max(1, Math.round(length * 1600 / 500));
+          const visualTotal = Math.max(1, Math.round(length * splRef.current));
           setTotal(visualTotal);
           if (startCfi) {
             try { await rendition.display(startCfi); } catch { /* keep current spot */ }
@@ -504,7 +515,7 @@ export default function Reader({
           newPagesRef.current = 0;
           lastCfiRef.current = shown;
           lastLocRef.current = resumeIdx;
-          const seed = Math.max(1, Math.round((resumeIdx / length) * visualTotal));
+          const seed = Math.max(1, Math.round(resumeIdx * splRef.current));
           pageRef.current = seed;
           viewRef.current = seed;
           setPage(seed);
@@ -619,8 +630,14 @@ export default function Reader({
     document.addEventListener("pointerdown", markActivity);
     document.addEventListener("keydown", markActivity);
     document.addEventListener("scroll", markActivity, true);
+    const onResize = () => {
+      turnsFwdRef.current = 0;
+      locsFwdRef.current = 0;
+    };
+    window.addEventListener("resize", onResize);
 
     return () => {
+      window.removeEventListener("resize", onResize);
       if (budgetTimer.current) clearInterval(budgetTimer.current);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
@@ -714,6 +731,8 @@ export default function Reader({
     const idx = SIZES.indexOf(size);
     const next = SIZES[idx + dir];
     if (next === undefined) return;
+    turnsFwdRef.current = 0;
+    locsFwdRef.current = 0;
     setSize(next);
   }
 
