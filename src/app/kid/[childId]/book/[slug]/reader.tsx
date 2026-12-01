@@ -189,6 +189,8 @@ export default function Reader({
   const turnsFwdRef = useRef(0);
   const locsFwdRef = useRef(0);
   const splRef = useRef(3.2);
+  const displaySplRef = useRef(3.2);
+  const totalRef = useRef(1);
   const pendingDirRef = useRef<1 | -1 | 0>(0);
   const locTotalRef = useRef(0);
   const readMsRef = useRef(0);
@@ -258,6 +260,7 @@ export default function Reader({
       try {
         const stored = Number(localStorage.getItem(`ll-spl:${bookId}`));
         if (Number.isFinite(stored) && stored > 0.5 && stored < 20) splRef.current = stored;
+        displaySplRef.current = splRef.current;
         await loadScript(
           "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
         );
@@ -448,29 +451,32 @@ export default function Reader({
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const at = Number.isFinite(idx) ? Math.max(0, idx) : 0;
           const length = bookRef.current.locations.length() || 1;
-          const base = (n: number) => Math.max(1, Math.round(n * splRef.current));
+          const base = (n: number) => Math.max(1, Math.round(n * displaySplRef.current));
           let pageNow: number;
           if (turningRef.current) {
             if (dirRef.current === 1) {
               turnsFwdRef.current += 1;
               locsFwdRef.current += Math.max(0, at - lastLocRef.current);
-              if (locsFwdRef.current >= 2) {
-                splRef.current = turnsFwdRef.current / locsFwdRef.current;
-                try { localStorage.setItem(`ll-spl:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
-              }
+              if (locsFwdRef.current >= 2) splRef.current = turnsFwdRef.current / locsFwdRef.current;
             }
             pageNow = pageRef.current + dirRef.current;
           } else {
             pageNow = base(at);
           }
-          const visualTotal = Math.max(pageNow, Math.round(length * splRef.current));
-          setTotal(visualTotal);
+          const visualTotal = Math.max(totalRef.current, pageNow);
+          if (visualTotal > totalRef.current) {
+            totalRef.current = visualTotal;
+            setTotal(visualTotal);
+          }
           pageNow = Math.max(1, Math.min(visualTotal, pageNow));
           pageRef.current = pageNow;
           viewRef.current = pageNow;
           setPage(pageNow);
           lastCfiRef.current = cfi;
           lastLocRef.current = at;
+          try {
+            localStorage.setItem(`ll-pos:${bookId}`, JSON.stringify({ cfi, page: pageRef.current, total: totalRef.current }));
+          } catch { /* private mode */ }
           turningRef.current = false;
           dirRef.current = 1;
           if (at > furthestRef.current) {
@@ -499,7 +505,8 @@ export default function Reader({
           const length = book.locations.length() || 1;
           locTotalRef.current = length;
           setLocTotal(length);
-          const visualTotal = Math.max(1, Math.round(length * splRef.current));
+          const visualTotal = Math.max(1, Math.round(length * displaySplRef.current));
+          totalRef.current = visualTotal;
           setTotal(visualTotal);
           if (startCfi) {
             try { await rendition.display(startCfi); } catch { /* keep current spot */ }
@@ -515,7 +522,17 @@ export default function Reader({
           newPagesRef.current = 0;
           lastCfiRef.current = shown;
           lastLocRef.current = resumeIdx;
-          const seed = Math.max(1, Math.round(resumeIdx * splRef.current));
+          let seed = Math.max(1, Math.round(resumeIdx * displaySplRef.current));
+          try {
+            const saved = JSON.parse(localStorage.getItem(`ll-pos:${bookId}`) || "null");
+            const savedAt = saved?.cfi ? book.locations.locationFromCfi(saved.cfi) : NaN;
+            const same = saved?.cfi === shown || (Number.isFinite(savedAt) && savedAt === resumeIdx);
+            if (same && Number.isFinite(saved?.page) && Number.isFinite(saved?.total)) {
+              seed = Math.max(1, saved.page);
+              totalRef.current = Math.max(seed, saved.total);
+              setTotal(totalRef.current);
+            }
+          } catch { /* private mode */ }
           pageRef.current = seed;
           viewRef.current = seed;
           setPage(seed);
@@ -620,7 +637,13 @@ export default function Reader({
       if (document.visibilityState === "hidden") flush();
       else visibleFromRef.current = Date.now();
     }
+    function persistSpl() {
+      if (locsFwdRef.current >= 2) {
+        try { localStorage.setItem(`ll-spl:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
+      }
+    }
     function onPageHide() {
+      persistSpl();
       flush();
     }
 
@@ -645,6 +668,9 @@ export default function Reader({
       document.removeEventListener("keydown", markActivity);
       document.removeEventListener("scroll", markActivity, true);
       // Unmount: credit and save immediately, not on the debounce timer.
+      if (locsFwdRef.current >= 2) {
+        try { localStorage.setItem(`ll-spl:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
+      }
       credit();
       if (saveTimer.current) clearTimeout(saveTimer.current);
       if (childId) void saveProgress(payload());
@@ -654,6 +680,9 @@ export default function Reader({
   useEffect(() => {
     async function leave(href: string) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (locsFwdRef.current >= 2) {
+        try { localStorage.setItem(`ll-spl:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
+      }
       try {
         if (childId) {
           await saveProgress({
