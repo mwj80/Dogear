@@ -149,7 +149,7 @@ export default async function BookPage({
   return (
     <main>
       <header className="top">
-        <Link href={`/kid/${kid.id}`}>All books</Link>
+        <Link href={`/kid/${kid.id}`}>{kid.display_name}'s home</Link>
       </header>
       <h1>{book.title}</h1>
       <p>
