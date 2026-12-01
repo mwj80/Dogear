@@ -475,7 +475,7 @@ export default function Reader({
           lastCfiRef.current = cfi;
           lastLocRef.current = at;
           try {
-            localStorage.setItem(`ll-pos:${bookId}`, JSON.stringify({ cfi, page: pageRef.current, total: totalRef.current }));
+            localStorage.setItem(`ll-pos:${bookId}`, JSON.stringify({ cfi, loc: at, page: pageRef.current, total: totalRef.current }));
           } catch { /* private mode */ }
           turningRef.current = false;
           dirRef.current = 1;
@@ -520,19 +520,26 @@ export default function Reader({
           lastCfiRef.current = shown;
           lastLocRef.current = resumeIdx;
           let seed = Math.max(1, Math.round(resumeIdx * displaySplRef.current));
-          let matched = false;
+          let restored = false;
           try {
             const saved = JSON.parse(localStorage.getItem(`ll-pos:${bookId}`) || "null");
-            const savedAt = saved?.cfi ? book.locations.locationFromCfi(saved.cfi) : NaN;
-            const same = saved?.cfi === shown || (Number.isFinite(savedAt) && savedAt === resumeIdx);
-            if (same && Number.isFinite(saved?.page) && Number.isFinite(saved?.total)) {
-              seed = Math.max(1, saved.page);
-              totalRef.current = Math.max(seed, saved.total);
+            if (saved && Number.isFinite(saved.page) && Number.isFinite(saved.total)) {
+              const storedLoc = Number.isFinite(saved.loc)
+                ? saved.loc
+                : (saved.cfi ? book.locations.locationFromCfi(saved.cfi) : NaN);
+              if (Number.isFinite(storedLoc) && Math.abs(resumeIdx - storedLoc) <= 1) {
+                seed = Math.max(1, saved.page);
+              } else if (Number.isFinite(storedLoc)) {
+                seed = Math.max(1, Math.round(saved.page + (resumeIdx - storedLoc) * displaySplRef.current));
+              } else {
+                seed = Math.max(1, saved.page);
+              }
+              totalRef.current = Math.max(saved.total, seed);
               setTotal(totalRef.current);
-              matched = true;
+              restored = true;
             }
           } catch { /* private mode */ }
-          if (!matched) {
+          if (!restored) {
             totalRef.current = Math.max(1, Math.round(length * displaySplRef.current));
             setTotal(totalRef.current);
           }
