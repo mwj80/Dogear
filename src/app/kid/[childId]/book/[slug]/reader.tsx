@@ -449,7 +449,6 @@ export default function Reader({
             : 1;
           viewRef.current = seed;
           setPage(seed);
-          primedRef.current = true;
           const start = Math.min(Math.max(startLocation, 0), length - 1);
           if (startCfi) {
             await rendition.display(startCfi);
@@ -459,6 +458,7 @@ export default function Reader({
             setPage(start + 1);
             setHighest(Math.max(start, maxRef.current));
           }
+          primedRef.current = true;
           let unlocked: { id: string; face_value: string }[] = [];
           if (childId) {
             unlocked = await saveProgress({

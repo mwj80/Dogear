@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { createKidAccount } from "./actions";
 
+export const metadata = { title: "Create kid account" };
+
 export default async function CreateKidPage({
   searchParams
 }: {

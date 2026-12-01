@@ -4,6 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
+import { assertKidAccess } from "@/lib/kid-auth";
 import { ensureHousehold } from "@/lib/ensure-household";
 
 async function householdOfUser() {
@@ -136,6 +137,7 @@ export async function removeGameAccount(formData: FormData) {
 
 export async function requestGameAccount(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
+  await assertKidAccess(childId);
   const providerSelect = String(formData.get("provider") ?? "").trim();
   const otherLabel = String(formData.get("other_label") ?? "").trim();
   const identifier = String(formData.get("identifier") ?? "").trim();

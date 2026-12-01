@@ -6,10 +6,12 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { ensureSchema } from "@/lib/ensure-schema";
+import { requireAdmin } from "@/lib/admin";
 
 export async function addCatalogBook(formData: FormData) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
+  await requireAdmin();
 
   const user = await currentUser();
   const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;

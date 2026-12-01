@@ -6,7 +6,6 @@ import { dismissNotice } from "@/app/kid/[childId]/join-actions";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { sql } from "@/lib/db";
 import { ensurePageLog } from "@/lib/page-log";
-import { recheckHousehold } from "@/lib/check-unlocks";
 import { resetDemo, updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import CopyCode from "@/app/copy-code";
@@ -152,7 +151,6 @@ export default async function ParentPage({
     household = await ensureHousehold({ clerkUserId: userId, email });
     await ensurePageLog();
     await ensureSchema();
-    await recheckHousehold(household.household_id);
     const db = sql();
     try {
       const nameRow = await db`SELECT display_name FROM users WHERE clerk_user_id = ${userId} LIMIT 1`;
@@ -257,6 +255,7 @@ export default async function ParentPage({
   const days = lastSevenDays();
 
   const admin = await isAdmin();
+  const demoEnabled = process.env.LITLOOT_DEMO === "1";
   let isTeacher = false;
   if (userId) {
     const dbT = sql();
@@ -672,7 +671,7 @@ export default async function ParentPage({
         </>
       )}
 
-      {admin && <ResetDemoForm />}
+      {admin && demoEnabled && <ResetDemoForm />}
     </main>
   );
 }

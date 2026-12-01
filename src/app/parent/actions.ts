@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { requireAdmin } from "@/lib/admin";
 import { ensurePageLog } from "@/lib/page-log";
 import { costCents } from "@/lib/rates";
 import { recheckHousehold } from "@/lib/check-unlocks";
@@ -43,34 +44,6 @@ export async function createChild(formData: FormData) {
 
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
-}
-
-export async function loadPot(formData: FormData) {
-  const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
-  const dollars = Number(formData.get("dollars"));
-  if (!dollars || dollars <= 0) throw new Error("Enter a positive amount");
-  const cents = Math.round(dollars * 100);
-
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
-  const db = sql();
-
-  await db`
-    UPDATE households
-    SET pot_available_cents = pot_available_cents + ${cents},
-        pot_loaded_cents = pot_loaded_cents + ${cents}
-    WHERE id = ${household.household_id}::uuid
-  `;
-  await db`
-    INSERT INTO ledger (household_id, kind, amount_cents, note)
-    VALUES (${household.household_id}::uuid, 'load', ${cents}, 'Parent load')
-  `;
-  revalidatePath("/parent");
-  revalidatePath("/parent/funds");
-  redirect(`/parent?funds=${cents}`);
 }
 
 export async function createFinishReward(formData: FormData) {
@@ -184,6 +157,7 @@ export async function createFinishReward(formData: FormData) {
       )
     `;
   }
+  await recheckHousehold(household.household_id);
   revalidatePath("/parent");
   revalidatePath("/parent/reward/new");
   redirect("/parent/reward/new?added=1");
@@ -271,12 +245,15 @@ export async function updateReward(formData: FormData) {
       AND household_id = ${household.household_id}::uuid
       AND status = 'active'
   `;
+  await recheckHousehold(household.household_id);
   revalidatePath("/parent");
   revalidatePath("/kid");
 }
 
 /** Resets this household to a mid-book test state with a representative reward set and a demo class. */
 export async function resetDemo() {
+  if (process.env.LITLOOT_DEMO !== "1") throw new Error("Demo reset is disabled");
+  await requireAdmin();
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
 
@@ -312,8 +289,7 @@ export async function resetDemo() {
       AND c.household_id = ${hid}::uuid
   `;
 
-  await db`DELETE FROM ledger WHERE household_id = ${hid}::uuid`;
-  await db`DELETE FROM rewards WHERE household_id = ${hid}::uuid`;
+    await db`DELETE FROM rewards WHERE household_id = ${hid}::uuid`;
 
   // Clean prior demo classes
   await db`
@@ -534,6 +510,10 @@ export async function resetDemo() {
     UPDATE households
     SET pot_available_cents = 4000
     WHERE id = ${hid}::uuid
+  `;
+  await db`
+    INSERT INTO ledger (household_id, kind, amount_cents, note)
+    VALUES (${hid}::uuid, 'adjust', 4000, 'Demo reset to $40')
   `;
 
   // Recheck to unlock any met rewards

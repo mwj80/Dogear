@@ -5,32 +5,37 @@ export async function ensureUser(opts: {
   email: string;
 }) {
   const db = sql();
+  const email = opts.email.toLowerCase();
 
-  const found = await db`
+  const byClerk = await db`
     SELECT id, is_parent, is_teacher
     FROM users
     WHERE clerk_user_id = ${opts.clerkUserId}
     LIMIT 1
   `;
+  if (byClerk[0]) {
+    return byClerk[0] as { id: string; is_parent: boolean; is_teacher: boolean };
+  }
 
-  if (found[0]) {
-    return found[0] as {
-      id: string;
-      is_parent: boolean;
-      is_teacher: boolean;
-    };
+  const byEmail = await db`
+    SELECT id, is_parent, is_teacher
+    FROM users
+    WHERE lower(email) = ${email}
+    LIMIT 1
+  `;
+  if (byEmail[0]) {
+    await db`
+      UPDATE users SET clerk_user_id = ${opts.clerkUserId}
+      WHERE id = ${(byEmail[0] as { id: string }).id}::uuid
+    `;
+    return byEmail[0] as { id: string; is_parent: boolean; is_teacher: boolean };
   }
 
   const created = await db`
     INSERT INTO users (email, clerk_user_id)
-    VALUES (${opts.email}, ${opts.clerkUserId})
+    VALUES (${email}, ${opts.clerkUserId})
     ON CONFLICT (clerk_user_id) DO UPDATE SET email = EXCLUDED.email
     RETURNING id, is_parent, is_teacher
   `;
-
-  return created[0] as {
-    id: string;
-    is_parent: boolean;
-    is_teacher: boolean;
-  };
+  return created[0] as { id: string; is_parent: boolean; is_teacher: boolean };
 }

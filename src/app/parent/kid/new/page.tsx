@@ -38,6 +38,8 @@ export default async function FamilyAdminPage({
   const email =
     user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
   const household = await ensureHousehold({ clerkUserId: userId, email });
+  const codeRow = await sql()`SELECT family_code FROM households WHERE id = ${household.household_id}::uuid LIMIT 1`;
+  const familyCode = (codeRow[0] as { family_code?: string } | undefined)?.family_code ?? "";
   const db = sql();
   await ensureSchema();
   const enrollments = (await db`
@@ -111,6 +113,12 @@ export default async function FamilyAdminPage({
       <ParentHeader back />
       <h1>Family Administration</h1>
       <p>Add kids, set a PIN so they can sign in on their own device, and control who can buy books.</p>
+      {familyCode && (
+        <p className="card" style={{ display: "inline-block" }}>
+          Family code: <strong>{familyCode}</strong>
+          <span className="muted"> — kids use this with their name and PIN to sign in.</span>
+        </p>
+      )}
       {banner && (
         <div className="card" style={{ borderColor: join === "bad" || join === "missing" ? "#c62828" : "#2e7d32" }}>
           <p className={join === "bad" || join === "missing" ? "overdue" : "unlocked"}>{banner}</p>

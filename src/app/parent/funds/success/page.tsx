@@ -3,10 +3,8 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { stripe } from "@/lib/stripe";
 import { ensureHousehold } from "@/lib/ensure-household";
-import { sql } from "@/lib/db";
-import { releaseAwaitingFunds } from "@/lib/check-unlocks";
+import { creditStripeSession } from "@/lib/credit-stripe";
 import { ensureSchema } from "@/lib/ensure-schema";
-import { sendEmail } from "@/lib/email";
 
 export default async function FundsSuccessPage({
   searchParams
@@ -22,7 +20,6 @@ export default async function FundsSuccessPage({
   const user = await currentUser();
   const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
   const household = await ensureHousehold({ clerkUserId: userId, email });
-  const db = sql();
   await ensureSchema();
 
   const session = await stripe().checkout.sessions.retrieve(sessionId);
@@ -35,9 +32,8 @@ export default async function FundsSuccessPage({
     );
   }
 
-  const cents = Number(session.metadata?.cents ?? 0);
   const hid = session.metadata?.household_id;
-  if (!cents || hid !== household.household_id) {
+  if (!session.amount_total || hid !== household.household_id) {
     return (
       <main>
         <h1>Could not apply funds</h1>
@@ -46,38 +42,12 @@ export default async function FundsSuccessPage({
     );
   }
 
-  // Idempotent credit
-  const existing = await db`
-    SELECT 1 FROM ledger
-    WHERE household_id = ${household.household_id}::uuid
-      AND note = ${`Stripe ${sessionId}`}
-    LIMIT 1
-  `;
-  if (!existing[0]) {
-    await db`
-      UPDATE households
-      SET pot_available_cents = pot_available_cents + ${cents},
-          pot_loaded_cents = pot_loaded_cents + ${cents}
-      WHERE id = ${household.household_id}::uuid
-    `;
-    await db`
-      INSERT INTO ledger (household_id, kind, amount_cents, note)
-      VALUES (${household.household_id}::uuid, 'load', ${cents}, ${`Stripe ${sessionId}`})
-    `;
-  }
+  await creditStripeSession({
+    id: session.id,
+    amount_total: session.amount_total,
+    payment_status: session.payment_status,
+    metadata: { household_id: hid }
+  });
 
-  if (!existing[0]) {
-    await sendEmail({
-      to: email,
-      subject: "LitLoot: funds added",
-      text: `$${ (cents/100).toFixed(2) } has been added to your LitLoot balance.`
-    });
-  }
-
-  try {
-    await releaseAwaitingFunds(household.household_id);
-  } catch (e) {
-    console.error("release awaiting funds failed", e);
-  }
-  redirect(`/parent?funds=${cents}`);
+  redirect(`/parent?funds=${session.amount_total}`);
 }

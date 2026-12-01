@@ -67,34 +67,35 @@ async function spendAndUnlock(reward: RewardRow, note: string) {
   `;
   if (!claimed[0]) return false;
 
-  const house = await db`
-    SELECT pot_available_cents
-    FROM households
-    WHERE id = ${reward.household_id}::uuid
-  `;
-  const available = Number(
-    (house[0] as { pot_available_cents: number } | undefined)
-      ?.pot_available_cents ?? 0
-  );
   const cost = Number(reward.cost_cents);
-  const shortfall = Math.max(0, cost - available);
-  const spend = Math.min(available, cost);
-
-  await db`
-    UPDATE households
-    SET pot_available_cents = pot_available_cents - ${spend}
-    WHERE id = ${reward.household_id}::uuid
-  `;
-  await db`
-    INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
-    VALUES (
-      ${reward.household_id}::uuid,
-      'spend',
-      ${spend},
-      ${reward.id}::uuid,
-      ${note}
+  const debit = await db`
+    WITH locked AS (
+      SELECT pot_available_cents
+      FROM households
+      WHERE id = ${reward.household_id}::uuid
+      FOR UPDATE
     )
+    UPDATE households h
+    SET pot_available_cents = h.pot_available_cents - LEAST(h.pot_available_cents, ${cost})
+    FROM locked
+    WHERE h.id = ${reward.household_id}::uuid
+    RETURNING LEAST(locked.pot_available_cents, ${cost}) AS spent
   `;
+  const spend = Number((debit[0] as { spent: number } | undefined)?.spent ?? 0);
+  const shortfall = Math.max(0, cost - spend);
+
+  if (spend > 0) {
+    await db`
+      INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
+      VALUES (
+        ${reward.household_id}::uuid,
+        'spend',
+        ${spend},
+        ${reward.id}::uuid,
+        ${note}
+      )
+    `;
+  }
   await db`
     UPDATE rewards
     SET shortfall_cents = ${shortfall}
@@ -342,19 +343,26 @@ export async function releaseAwaitingFunds(householdId: string) {
     face_value: string;
     release_id: string;
   }[]) {
-    const house = await db`
-      SELECT pot_available_cents FROM households WHERE id = ${householdId}::uuid
-    `;
-    const available = Number(
-      (house[0] as { pot_available_cents: number } | undefined)?.pot_available_cents ?? 0
-    );
     const short = Number(row.shortfall_cents);
-    if (available < short) continue;
-    await db`
+    const claimed = await db`
+      UPDATE reward_releases
+      SET status = 'ordering'
+      WHERE id = ${row.release_id}::uuid AND status = 'awaiting_funds'
+      RETURNING id
+    `;
+    if (!claimed[0]) continue;
+    const debit = await db`
       UPDATE households
       SET pot_available_cents = pot_available_cents - ${short}
-      WHERE id = ${householdId}::uuid
+      WHERE id = ${householdId}::uuid AND pot_available_cents >= ${short}
+      RETURNING id
     `;
+    if (!debit[0]) {
+      await db`
+        UPDATE reward_releases SET status = 'awaiting_funds' WHERE id = ${row.release_id}::uuid
+      `;
+      continue;
+    }
     await db`
       INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
       VALUES (${householdId}::uuid, 'spend', ${short}, ${row.id}::uuid, 'Cover shortfall')

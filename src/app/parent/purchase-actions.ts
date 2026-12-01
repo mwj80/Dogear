@@ -68,18 +68,15 @@ export async function addOrBuyBook(formData: FormData) {
     const note = `Purchase: ${book.title}`;
 
     if (price > 0) {
-      const house = await db`
-        SELECT pot_available_cents FROM households WHERE id = ${household.household_id}::uuid
+      const debit = await db`
+        UPDATE households
+        SET pot_available_cents = pot_available_cents - ${price}
+        WHERE id = ${household.household_id}::uuid AND pot_available_cents >= ${price}
+        RETURNING id
       `;
-      const available = Number((house[0] as { pot_available_cents: number } | undefined)?.pot_available_cents ?? 0);
-      if (available < price) fail(back, `Not enough balance (need $${(price / 100).toFixed(2)}).`);
+      if (!debit[0]) fail(back, `Not enough balance (need $${(price / 100).toFixed(2)}).`);
 
       await db.transaction([
-        db`
-          UPDATE households
-          SET pot_available_cents = pot_available_cents - ${price}
-          WHERE id = ${household.household_id}::uuid
-        `,
         db`
           INSERT INTO ledger (household_id, kind, amount_cents, note)
           VALUES (${household.household_id}::uuid, 'spend', ${price}, ${note})
@@ -156,13 +153,15 @@ export async function addCatalogBook(formData: FormData) {
     const inserted = await db`
       INSERT INTO books (title, author, slug, price_cents, epub_path, genre)
       VALUES (${title}, ${author}, ${slug}, 0, ${path}, ${genre || null})
-      ON CONFLICT (slug) DO UPDATE SET
-        title = EXCLUDED.title,
-        author = EXCLUDED.author,
-        epub_path = EXCLUDED.epub_path
+      ON CONFLICT (slug) DO NOTHING
       RETURNING id
     `;
-    const bookId = (inserted[0] as { id: string }).id;
+    let bookId = (inserted[0] as { id: string } | undefined)?.id;
+    if (!bookId) {
+      const existing = await db`SELECT id FROM books WHERE slug = ${slug} LIMIT 1`;
+      bookId = (existing[0] as { id: string } | undefined)?.id;
+    }
+    if (!bookId) fail(back, "Could not add that book.");
 
     await db.transaction([
       db`

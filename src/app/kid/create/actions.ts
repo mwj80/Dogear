@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { randomInt } from "crypto";
 import { sql } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { ensureSchema } from "@/lib/ensure-schema";
@@ -9,7 +10,7 @@ import { hashPin, setKidSession } from "@/lib/kid-auth";
 function newClaimCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
-  for (let i = 0; i < 6; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  for (let i = 0; i < 6; i++) code += alphabet[randomInt(alphabet.length)];
   return code;
 }
 
@@ -70,6 +71,15 @@ export async function claimKid(formData: FormData) {
   if (!code) redirect("/parent/kid/new?claim=missing");
 
   const db = sql();
+  const attempts = await db`
+    SELECT count(*)::int AS n FROM kid_sign_in_attempts
+    WHERE key = ${`claim:${userId}`}
+      AND created_at > now() - interval '1 hour'
+  `;
+  if (Number((attempts[0] as { n: number } | undefined)?.n ?? 0) >= 10) {
+    redirect("/parent/kid/new?claim=locked");
+  }
+  await db`INSERT INTO kid_sign_in_attempts (key) VALUES (${`claim:${userId}`})`;
   const kids = await db`
     SELECT id, display_name FROM children
     WHERE claim_code = ${code} AND household_id IS NULL

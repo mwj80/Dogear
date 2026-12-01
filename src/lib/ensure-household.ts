@@ -1,4 +1,12 @@
+import { randomInt } from "crypto";
 import { sql } from "./db";
+
+function familyCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 6; i++) code += alphabet[randomInt(alphabet.length)];
+  return code;
+}
 
 export async function ensureHousehold(opts: {
   clerkUserId: string;
@@ -15,6 +23,12 @@ export async function ensureHousehold(opts: {
   `;
 
   if (found[0]) {
+    await db`
+      UPDATE households
+      SET family_code = ${familyCode()}
+      WHERE id = ${(found[0] as { household_id: string }).household_id}::uuid
+        AND family_code IS NULL
+    `;
     return found[0] as {
       user_id: string;
       household_id: string;
@@ -22,13 +36,26 @@ export async function ensureHousehold(opts: {
     };
   }
 
-  const userRows = await db`
-    INSERT INTO users (email, clerk_user_id, is_parent)
-    VALUES (${opts.email}, ${opts.clerkUserId}, true)
-    ON CONFLICT (clerk_user_id) DO UPDATE SET email = EXCLUDED.email
-    RETURNING id
+  const email = opts.email.toLowerCase();
+  const byEmail = await db`
+    SELECT id FROM users WHERE lower(email) = ${email} LIMIT 1
   `;
-  const userId = userRows[0].id as string;
+  let userId: string;
+  if (byEmail[0]) {
+    userId = (byEmail[0] as { id: string }).id;
+    await db`
+      UPDATE users SET clerk_user_id = ${opts.clerkUserId}
+      WHERE id = ${userId}::uuid
+    `;
+  } else {
+    const userRows = await db`
+      INSERT INTO users (email, clerk_user_id, is_parent)
+      VALUES (${email}, ${opts.clerkUserId}, true)
+      ON CONFLICT (clerk_user_id) DO UPDATE SET email = EXCLUDED.email
+      RETURNING id
+    `;
+    userId = userRows[0].id as string;
+  }
 
   const householdRows = await db`
     SELECT id AS household_id, pot_available_cents
@@ -46,8 +73,8 @@ export async function ensureHousehold(opts: {
   }
 
   const created = await db`
-    INSERT INTO households (parent_user_id)
-    VALUES (${userId}::uuid)
+    INSERT INTO households (parent_user_id, family_code)
+    VALUES (${userId}::uuid, ${familyCode()})
     RETURNING id AS household_id, pot_available_cents
   `;
 

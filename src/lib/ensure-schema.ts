@@ -207,7 +207,31 @@ export async function ensureSchema() {
   await db`
     ALTER TABLE reward_releases
     ADD CONSTRAINT reward_releases_status_check
-    CHECK (status IN ('pending', 'sent', 'unmatched', 'failed', 'awaiting_funds'))
+    CHECK (status IN ('pending', 'sent', 'unmatched', 'failed', 'awaiting_funds', 'ordering'))
+  `;
+  await db`
+    ALTER TABLE reward_releases
+    ADD COLUMN IF NOT EXISTS retry_count integer NOT NULL DEFAULT 0
+  `;
+  await db`
+    ALTER TABLE ledger
+    ADD COLUMN IF NOT EXISTS stripe_session_id text
+  `;
+  await db`
+    CREATE UNIQUE INDEX IF NOT EXISTS ledger_stripe_session_unique
+    ON ledger(stripe_session_id) WHERE stripe_session_id IS NOT NULL
+  `;
+  await db`
+    ALTER TABLE households
+    ADD COLUMN IF NOT EXISTS family_code text
+  `;
+  await db`
+    CREATE UNIQUE INDEX IF NOT EXISTS households_family_code_unique
+    ON households(family_code) WHERE family_code IS NOT NULL
+  `;
+  await db`
+    UPDATE users SET is_admin = false
+    WHERE lower(email) <> 'admin@litloot.net'
   `;
   await db`
     CREATE TABLE IF NOT EXISTS kid_sign_in_attempts (
@@ -224,6 +248,14 @@ export async function ensureSchema() {
   await db`
     ALTER TABLE users
     ADD COLUMN IF NOT EXISTS display_name text
+  `;
+  await db`
+    ALTER TABLE children
+    ADD COLUMN IF NOT EXISTS failed_signins integer NOT NULL DEFAULT 0
+  `;
+  await db`
+    ALTER TABLE children
+    ADD COLUMN IF NOT EXISTS locked_until timestamptz
   `;
   await db`
     ALTER TABLE progress

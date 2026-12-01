@@ -15,7 +15,7 @@ export default async function KidSignInPage({
       : params.error === "no"
         ? "That name and PIN did not match. Check them and try again."
         : params.error === "locked"
-          ? "Too many tries. Wait 15 minutes, or ask a parent to check the PIN."
+          ? "Too many tries. This account is locked for an hour."
           : null;
 
   return (
@@ -24,7 +24,7 @@ export default async function KidSignInPage({
         <Link href="/">✨ LitLoot</Link>
       </header>
       <h1>Kid sign in</h1>
-      <p>Use the name and PIN you set (or a parent set for you).</p>
+      <p>Use your family code, name, and PIN. Teens without a parent can leave the family code blank and use their claim code as the name match.</p>
       {error && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">{error}</p>
@@ -33,6 +33,10 @@ export default async function KidSignInPage({
       <div className="card">
         <form action={signInKid} className="stack">
           <input type="hidden" name="next" value={params.next ?? ""} />
+          <label>
+            Family code
+            <input name="family_code" maxLength={6} autoComplete="off" placeholder="From a parent" style={{ textTransform: "uppercase" }} />
+          </label>
           <label>
             Your name
             <input name="name" required maxLength={40} autoComplete="username" />

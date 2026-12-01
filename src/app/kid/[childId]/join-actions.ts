@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
+import { auth } from "@clerk/nextjs/server";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { sendEmail } from "@/lib/email";
@@ -89,9 +90,17 @@ export async function joinClassAsKid(formData: FormData) {
 export async function dismissNotice(formData: FormData) {
   const noticeId = String(formData.get("notice_id") ?? "");
   if (!noticeId) return;
+  const { userId } = await auth();
+  if (!userId) return;
   const db = sql();
   await db`
-    UPDATE parent_notices SET dismissed = true WHERE id = ${noticeId}::uuid
+    UPDATE parent_notices n
+    SET dismissed = true
+    FROM households h
+    JOIN users u ON u.id = h.parent_user_id
+    WHERE n.id = ${noticeId}::uuid
+      AND n.household_id = h.id
+      AND u.clerk_user_id = ${userId}
   `;
   revalidatePath("/parent");
 }
