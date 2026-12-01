@@ -494,7 +494,7 @@ export default function Reader({
     function accumulate() {
       const now = Date.now();
       const active = now - lastActivityRef.current <= ACTIVITY_MS;
-      const focused = document.visibilityState === "visible" && document.hasFocus() && active;
+      const focused = document.visibilityState === "visible" && (document.hasFocus() || document.activeElement?.tagName === "IFRAME") && active;
       if (focused && visibleFromRef.current) {
         const delta = Math.min(60000, now - visibleFromRef.current);
         readMsRef.current += delta;
@@ -546,7 +546,7 @@ export default function Reader({
     }
 
     creditRef.current = credit;
-    visibleFromRef.current = document.visibilityState === "visible" && document.hasFocus() ? Date.now() : 0;
+    visibleFromRef.current = document.visibilityState === "visible" && (document.hasFocus() || document.activeElement?.tagName === "IFRAME") ? Date.now() : 0;
 
     function onVisibility() {
       if (document.visibilityState === "hidden") flush();

@@ -9,6 +9,7 @@ export async function saveProgressCore(input: {
   totalLocations: number;
   currentCfi?: string;
 }) {
+  if (!Number.isFinite(input.maxLocation)) return [];
   if (!Number.isFinite(input.totalLocations) || input.totalLocations < 10) return [];
 
   const db = sql();
@@ -20,8 +21,7 @@ export async function saveProgressCore(input: {
   `;
   if (!owns[0]) return [];
 
-  const total = Math.max(10, Math.floor(input.totalLocations));
-  const clamped = Math.max(0, Math.min(Math.floor(input.maxLocation), total - 1));
+  const clientTotal = Math.min(5000, Math.max(10, Math.floor(input.totalLocations)));
 
   const prior = await db`
     SELECT max_location, total_locations, max_advanced_at, updated_at
@@ -40,6 +40,9 @@ export async function saveProgressCore(input: {
     | undefined;
   const baseline = row?.max_advanced_at ?? row?.updated_at ?? null;
   const hasPrior = Boolean(prior[0]);
+  // Existing rows keep their stored total; only a new row trusts the client (capped).
+  const total = hasPrior && storedTotal > 0 ? storedTotal : clientTotal;
+  const clamped = Math.max(0, Math.min(Math.floor(input.maxLocation), total - 1));
   const elapsedSec = baseline
     ? Math.max(0, (Date.now() - new Date(baseline).getTime()) / 1000)
     : 0;
@@ -52,40 +55,47 @@ export async function saveProgressCore(input: {
   const capped = Math.min(clamped, previousMax + allowedJump);
   const nextTotal = Math.max(total, storedTotal);
 
-  const result = await db`
-    WITH old AS (
-      SELECT max_location FROM progress
-      WHERE child_id = ${input.childId}::uuid AND book_id = ${input.bookId}::uuid
-      FOR UPDATE
-    ),
-    up AS (
-      INSERT INTO progress (child_id, book_id, max_location, total_locations, current_cfi, max_advanced_at, updated_at)
-      VALUES (
-        ${input.childId}::uuid,
-        ${input.bookId}::uuid,
-        ${capped},
-        ${nextTotal},
-        ${input.currentCfi ?? null},
-        now(),
-        now()
-      )
-      ON CONFLICT (child_id, book_id) DO UPDATE SET
-        max_location = GREATEST(progress.max_location, EXCLUDED.max_location),
-        total_locations = GREATEST(progress.total_locations, EXCLUDED.total_locations),
-        current_cfi = COALESCE(EXCLUDED.current_cfi, progress.current_cfi),
-        max_advanced_at = CASE
-          WHEN EXCLUDED.max_location > progress.max_location THEN now()
-          ELSE progress.max_advanced_at
-        END,
-        updated_at = now()
-      RETURNING max_location
+  const cfi = input.currentCfi ?? null;
+  const ins = await db`
+    INSERT INTO progress (child_id, book_id, max_location, total_locations, current_cfi, max_advanced_at, updated_at)
+    VALUES (
+      ${input.childId}::uuid,
+      ${input.bookId}::uuid,
+      ${capped},
+      ${nextTotal},
+      ${cfi},
+      now(),
+      now()
     )
-    SELECT up.max_location AS new_max,
-           COALESCE((SELECT max_location FROM old), 0) AS old_max
-    FROM up
+    ON CONFLICT (child_id, book_id) DO NOTHING
+    RETURNING max_location
   `;
-  const newMax = Number((result[0] as { new_max?: number } | undefined)?.new_max ?? capped);
-  const oldMax = Number((result[0] as { old_max?: number } | undefined)?.old_max ?? previousMax);
+
+  let oldMax: number;
+  let newMax: number;
+  if (ins[0]) {
+    oldMax = 0;
+    newMax = Number((ins[0] as { max_location?: number }).max_location ?? capped);
+  } else {
+    const upd = await db`
+      UPDATE progress p SET
+        max_location = GREATEST(p.max_location, ${capped}),
+        total_locations = GREATEST(p.total_locations, ${nextTotal}),
+        current_cfi = COALESCE(${cfi}, p.current_cfi),
+        max_advanced_at = CASE WHEN ${capped} > p.max_location THEN now() ELSE p.max_advanced_at END,
+        updated_at = now()
+      FROM (
+        SELECT child_id, book_id, max_location AS old_max
+        FROM progress
+        WHERE child_id = ${input.childId}::uuid AND book_id = ${input.bookId}::uuid
+        FOR UPDATE
+      ) o
+      WHERE p.child_id = o.child_id AND p.book_id = o.book_id
+      RETURNING o.old_max, p.max_location AS new_max
+    `;
+    oldMax = Number((upd[0] as { old_max?: number } | undefined)?.old_max ?? previousMax);
+    newMax = Number((upd[0] as { new_max?: number } | undefined)?.new_max ?? capped);
+  }
 
   await recordPages({
     childId: input.childId,
