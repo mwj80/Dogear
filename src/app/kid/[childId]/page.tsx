@@ -4,6 +4,7 @@ import { joinClassAsKid } from "./join-actions";
 import { signOutKid } from "../sign-in/actions";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
+import { isUuid } from "@/lib/ids";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
@@ -57,6 +58,18 @@ function sourceBadge(source: string | null, drm: boolean) {
   return source;
 }
 
+export async function generateMetadata({
+  params
+}: {
+  params: Promise<{ childId: string }>;
+}) {
+  const { childId } = await params;
+  if (!isUuid(childId)) return { title: "Kid" };
+  const rows = await sql()`SELECT display_name FROM children WHERE id = ${childId}::uuid LIMIT 1`;
+  const name = (rows[0] as { display_name?: string } | undefined)?.display_name;
+  return { title: name ? `${name}'s books` : "Kid" };
+}
+
 export default async function KidHomePage({
   params,
   searchParams
@@ -65,6 +78,7 @@ export default async function KidHomePage({
   searchParams: Promise<{ requested?: string; join?: string; class?: string }>;
 }) {
   const { childId } = await params;
+  if (!isUuid(childId)) notFound();
   const query = await searchParams;
   const session = await readKidSession();
   const isOwnSession = session === childId;

@@ -2,6 +2,7 @@ import Link from "next/link";
 import CoverTile from "@/app/cover-tile";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
+import { isUuid } from "@/lib/ids";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { ensureClassics } from "@/lib/ensure-classics";
 import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
@@ -20,6 +21,7 @@ export default async function KidShopPage({
   searchParams: Promise<{ q?: string; genre?: string; error?: string }>;
 }) {
   const { childId } = await params;
+  if (!isUuid(childId)) notFound();
   const filters = await searchParams;
   const q = String(filters.q ?? "").trim();
   const genre = String(filters.genre ?? "").trim();

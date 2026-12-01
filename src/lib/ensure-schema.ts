@@ -272,10 +272,6 @@ async function apply(db: ReturnType<typeof sql>) {
     ON households(family_code) WHERE family_code IS NOT NULL
   `;
   await db`
-    UPDATE users SET is_admin = false
-    WHERE is_admin AND lower(email) <> 'admin@litloot.net'
-  `;
-  await db`
     CREATE TABLE IF NOT EXISTS kid_sign_in_attempts (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       key text NOT NULL,
@@ -308,22 +304,12 @@ async function apply(db: ReturnType<typeof sql>) {
     ADD COLUMN IF NOT EXISTS max_advanced_at timestamptz
   `;
   await db`
-    UPDATE progress
-    SET max_advanced_at = COALESCE(updated_at, now())
-    WHERE max_advanced_at IS NULL
-  `;
-  await db`
     CREATE TABLE IF NOT EXISTS book_files (
       url text PRIMARY KEY,
       content bytea NOT NULL,
       size_bytes integer NOT NULL,
       stored_at timestamptz NOT NULL DEFAULT now()
     )
-  `;
-  await db`
-    UPDATE reward_releases
-    SET status = 'pending'
-    WHERE status = 'unmatched' AND code LIKE 'http%'
   `;
 }
 

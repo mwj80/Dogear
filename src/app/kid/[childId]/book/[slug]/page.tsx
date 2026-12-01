@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
+import { isUuid } from "@/lib/ids";
 import { localEpubPath } from "@/lib/gutenberg-classics";
 import { ensureClassics } from "@/lib/ensure-classics";
 import { ensurePageLog } from "@/lib/page-log";
@@ -25,6 +26,7 @@ export default async function BookPage({
   params: Promise<{ childId: string; slug: string }>;
 }) {
   const { childId, slug } = await params;
+  if (!isUuid(childId)) notFound();
   const db = sql();
   await ensurePageLog();
   await ensureSchema();

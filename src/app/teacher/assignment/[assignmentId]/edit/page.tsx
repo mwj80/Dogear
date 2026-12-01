@@ -2,18 +2,23 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { isUuid } from "@/lib/ids";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { EditForm } from "./form";
 
 export default async function EditAssignmentPage({
-  params
+  params,
+  searchParams
 }: {
   params: Promise<{ assignmentId: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
+  const formError = String((await searchParams).error ?? "").trim();
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const { assignmentId } = await params;
+  if (!isUuid(assignmentId)) notFound();
   const { email, verified } = await clerkIdentity();
   const teacher = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();

@@ -2,6 +2,7 @@
 
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { fail } from "@/lib/form-error";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { ensureUser } from "@/lib/ensure-user";
@@ -30,7 +31,7 @@ function dueDate(formData: FormData) {
 export async function createClass(formData: FormData) {
   const teacher = await teacherOfUser();
   const name = String(formData.get("name") ?? "").trim();
-  if (!name) throw new Error("Class name is required");
+  if (!name) fail("/teacher", "Class name is required");
   await ensureSchema();
   const db = sql();
   await db`UPDATE users SET is_teacher = true WHERE id = ${teacher.user_id}::uuid`;
@@ -46,7 +47,7 @@ export async function renameClass(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
-  if (!classId || !name) throw new Error("Class and name are required");
+  if (!classId || !name) fail("/teacher", "Class and name are required");
   const db = sql();
   await db`
     UPDATE classes
@@ -60,7 +61,7 @@ export async function renameClass(formData: FormData) {
 export async function removeClass(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
-  if (!classId) throw new Error("Missing class");
+  if (!classId) fail("/teacher", "Missing class");
   const db = sql();
   await db`
     DELETE FROM classes
@@ -76,7 +77,7 @@ export async function enrollKid(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
   const childId = String(formData.get("child_id") ?? "");
-  if (!classId || !childId) throw new Error("Class and kid are required");
+  if (!classId || !childId) fail(classId ? `/teacher/class/${classId}/add` : "/teacher", "Class and kid are required");
   const db = sql();
   const owned = await db`
     SELECT id FROM classes
@@ -104,7 +105,7 @@ export async function removeEnrollment(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
   const childId = String(formData.get("child_id") ?? "");
-  if (!classId || !childId) throw new Error("Class and kid are required");
+  if (!classId || !childId) fail(classId ? `/teacher/class/${classId}/add` : "/teacher", "Class and kid are required");
   const db = sql();
   await db`
     DELETE FROM enrollments e
@@ -127,8 +128,8 @@ export async function createAssignment(formData: FormData) {
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);
-  if (!classId || !bookId || !title) throw new Error("Class, book, and title are required");
-  if (goal === "pages" && (!pages || pages < 1)) throw new Error("Enter a page count");
+  if (!classId || !bookId || !title) fail(classId ? `/teacher/class/${classId}/assign` : "/teacher", "Class, book, and title are required");
+  if (goal === "pages" && (!pages || pages < 1)) fail(classId ? `/teacher/class/${classId}/assign` : "/teacher", "Enter a page count");
   const db = sql();
   const owned = await db`
     SELECT id FROM classes
@@ -182,8 +183,8 @@ export async function updateAssignment(formData: FormData) {
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);
-  if (!assignmentId || !bookId || !title) throw new Error("Assignment, book, and title are required");
-  if (goal === "pages" && (!pages || pages < 1)) throw new Error("Enter a page count");
+  if (!assignmentId || !bookId || !title) fail(assignmentId ? `/teacher/assignment/${assignmentId}/edit` : "/teacher", "Assignment, book, and title are required");
+  if (goal === "pages" && (!pages || pages < 1)) fail(assignmentId ? `/teacher/assignment/${assignmentId}/edit` : "/teacher", "Enter a page count");
   const db = sql();
   const type = goal === "pages" ? "total_pages" : "finish_book";
   const criteria = goal === "pages" ? JSON.stringify({ pages }) : "{}";

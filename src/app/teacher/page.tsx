@@ -30,7 +30,13 @@ function dueLabel(due: string | null, today: string, done: boolean) {
   return `due ${due} · ${days} days left`;
 }
 
-export default async function TeacherPage() {
+export default async function TeacherPage({
+  searchParams
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const params = await searchParams;
+  const formError = String(params.error ?? "").trim();
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const { email, verified } = await clerkIdentity();
@@ -124,6 +130,7 @@ export default async function TeacherPage() {
         <Link href="/role">Change role</Link>
       </header>
       <h1>Teacher</h1>
+      {formError && <div className="warning">{formError}</div>}
       <p>Create a class and share the join code. Parents add their kids.</p>
 
       <div className="card">

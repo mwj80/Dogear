@@ -20,11 +20,12 @@ export const metadata = { title: "Family Administration" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; join?: string; class?: string; codes?: string; claim?: string }>;
+  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; join?: string; class?: string; codes?: string; claim?: string; error?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
+  const formError = String(params.error ?? "").trim();
   const permission = params.permission;
   const changedName = params.name ? decodeURIComponent(params.name) : "";
   const accountNotice = params.account;
@@ -110,6 +111,7 @@ export default async function FamilyAdminPage({
   return (
     <main>
       <ParentHeader back />
+      {formError && <div className="warning">{formError}</div>}
       <h1>Family Administration</h1>
       <p>Add kids, set a PIN so they can sign in on their own device, and control who can buy books.</p>
       {familyCode && (

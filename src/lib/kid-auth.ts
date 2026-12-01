@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { isUuid } from "./ids";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "./db";
 
@@ -64,6 +65,7 @@ export async function readKidSession() {
 
 /** Parent (Clerk) who owns the kid, or a matching kid session. */
 export async function assertKidAccess(childId: string) {
+  if (!isUuid(childId)) notFound();
   const sessionId = await readKidSession();
   if (sessionId === childId) return;
 

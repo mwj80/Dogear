@@ -3,6 +3,7 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { fail } from "@/lib/form-error";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -28,9 +29,7 @@ export async function createChild(formData: FormData) {
   }
 
   const name = String(formData.get("display_name") ?? "").trim();
-  if (!name) {
-    throw new Error("Name is required");
-  }
+  if (!name) fail("/parent/kid/new", "Name is required");
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
@@ -61,26 +60,22 @@ export async function createFinishReward(formData: FormData) {
   let goal = String(formData.get("goal") ?? "reach");
   const pages = Number(formData.get("pages") ?? 0);
   const days = Number(formData.get("days") ?? 0);
-  if (!childId || !faceValue) {
-    throw new Error("Kid and reward value are required");
-  }
+  if (!childId || !faceValue) fail("/parent/reward/new", "Kid and reward value are required");
   if (scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";
-  if (scope === "book" && !bookId) {
-    throw new Error("Pick a book for a this-book reward");
-  }
+  if (scope === "book" && !bookId) fail("/parent/reward/new", "Pick a book for a this-book reward");
   if (scope === "book") {
     const onShelf = await sql()`
       SELECT 1 FROM kid_books
       WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
       LIMIT 1
     `;
-    if (!onShelf[0]) throw new Error("That book is not on this kid's reader yet");
+    if (!onShelf[0]) fail("/parent/reward/new", "That book is not on this kid's reader yet");
   }
   if (goal !== "finish" && (!pages || pages < 1)) {
-    throw new Error("Enter a page count of at least 1");
+    fail("/parent/reward/new", "Enter a page count of at least 1");
   }
   if (goal === "streak" && (!days || days < 1)) {
-    throw new Error("Enter at least 1 day for a streak");
+    fail("/parent/reward/new", "Enter at least 1 day for a streak");
   }
 
   const { email, verified } = await clerkIdentity();
@@ -209,7 +204,7 @@ export async function updateReward(formData: FormData) {
   const faceValue = String(formData.get("face_value") ?? "").trim();
   const pages = Number(formData.get("pages") ?? 0);
   const days = Number(formData.get("days") ?? 0);
-  if (!rewardId || !faceValue) throw new Error("Reward and value are required");
+  if (!rewardId || !faceValue) fail("/parent/reward/new", "Reward and value are required");
 
   const db = sql();
   const rows = await db`
@@ -223,15 +218,15 @@ export async function updateReward(formData: FormData) {
   const current = rows[0] as
     | { reward_type: "robux" | "gift_card" | "pizza" | "custom"; scope: string; criteria_type: string }
     | undefined;
-  if (!current) throw new Error("Active reward not found");
+  if (!current) fail("/parent/reward/new", "Active reward not found");
 
   let goal = String(formData.get("goal") ?? "reach");
   if (current.scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";
   if (goal !== "finish" && (!pages || pages < 1)) {
-    throw new Error("Enter a page count of at least 1");
+    fail("/parent/reward/new", "Enter a page count of at least 1");
   }
   if (goal === "streak" && (!days || days < 1)) {
-    throw new Error("Enter at least 1 day for a streak");
+    fail("/parent/reward/new", "Enter at least 1 day for a streak");
   }
 
   const ratesRows = await db`SELECT * FROM admin_rates LIMIT 1`;
@@ -261,7 +256,7 @@ export async function updateReward(formData: FormData) {
     const existing = await db`SELECT criteria_json FROM rewards WHERE id = ${rewardId}::uuid LIMIT 1`;
     const json = (existing[0] as { criteria_json?: unknown } | undefined)?.criteria_json;
     const parsed = typeof json === "string" ? JSON.parse(json || "{}") : (json || {});
-    if (!parsed.tremendous_product_id) throw new Error("Choose a gift card");
+    if (!parsed.tremendous_product_id) fail("/parent/reward/new", "Choose a gift card");
   }
 
   const type =

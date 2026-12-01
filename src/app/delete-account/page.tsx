@@ -1,0 +1,26 @@
+import Link from "next/link";
+import { auth } from "@clerk/nextjs/server";
+
+export const metadata = { title: "Delete account" };
+
+export default async function DeleteAccountPage() {
+  const { userId } = await auth();
+  return (
+    <main>
+      <header className="top">
+        <Link href="/">Home</Link>
+      </header>
+      <h1>Delete account</h1>
+      <div className="card">
+        <p>Deleting an account removes the household, the kids, reading progress, rewards, and balance records.</p>
+        <p>A remaining pot balance is refunded on request. Email <a href="mailto:admin@litloot.net">admin@litloot.net</a> and we will confirm before anything is removed.</p>
+        {userId && (
+          <p>
+            Signed in? You can also review the in-app delete page: <Link href="/parent/delete">Delete my account</Link>.
+          </p>
+        )}
+        <p className="muted">This page does not delete anything.</p>
+      </div>
+    </main>
+  );
+}

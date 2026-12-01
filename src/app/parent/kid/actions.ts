@@ -3,6 +3,7 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { fail } from "@/lib/form-error";
 import { sql } from "@/lib/db";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { ensureHousehold } from "@/lib/ensure-household";
@@ -19,7 +20,7 @@ export async function renameKid(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
   const name = String(formData.get("display_name") ?? "").trim();
-  if (!childId || !name) throw new Error("Name is required");
+  if (!childId || !name) fail("/parent/kid/new", "Name is required");
   const db = sql();
   await db`
     UPDATE children
@@ -37,7 +38,7 @@ export async function setDailyGoal(formData: FormData) {
   if (!userId) throw new Error("Not signed in");
   const childId = String(formData.get("child_id") ?? "");
   const pages = Number(formData.get("pages") ?? 0);
-  if (!childId || !pages || pages < 1) throw new Error("Enter at least 1 page");
+  if (!childId || !pages || pages < 1) fail("/parent/kid/new", "Enter at least 1 page");
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });

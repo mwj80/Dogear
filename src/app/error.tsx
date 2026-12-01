@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+
 export default function ErrorBoundary({
   error,
   reset
@@ -7,6 +9,9 @@ export default function ErrorBoundary({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    document.title = "Something went wrong · LitLoot";
+  }, []);
   return (
     <main className="center">
       <div className="card" style={{ maxWidth: 420, textAlign: "center" }}>

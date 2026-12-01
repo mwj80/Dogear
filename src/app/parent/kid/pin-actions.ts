@@ -3,6 +3,7 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { fail } from "@/lib/form-error";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -15,7 +16,7 @@ export async function setKidPin(formData: FormData) {
 
   const childId = String(formData.get("child_id") ?? "");
   const pin = String(formData.get("pin") ?? "").trim();
-  if (!childId || !/^\d{4}$/.test(pin)) throw new Error("Enter a 4-digit PIN");
+  if (!childId || !/^\d{4}$/.test(pin)) fail("/parent/kid/new", "PIN must be 4 digits");
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });

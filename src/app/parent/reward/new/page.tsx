@@ -39,10 +39,11 @@ function money(cents: number) {
 export default async function RewardAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ added?: string; status?: string }>;
+  searchParams: Promise<{ added?: string; status?: string; error?: string }>;
 }) {
   const params = await searchParams;
   const added = params.added === "1";
+  const formError = String(params.error ?? "").trim();
   const statusFilter = params.status === "unlocked" ? "unlocked" : params.status === "all" ? "all" : "active";
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -128,6 +129,7 @@ export default async function RewardAdminPage({
   return (
     <main>
       <ParentHeader back />
+      {formError && <div className="warning">{formError}</div>}
       <h1>Reward Administration</h1>
       {added && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { isUuid } from "@/lib/ids";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
@@ -9,13 +10,17 @@ import { newClassCode } from "@/lib/class-code";
 import { enrollKid, removeClass, removeEnrollment, renameClass } from "../../../actions";
 
 export default async function ClassAdminPage({
-  params
+  params,
+  searchParams
 }: {
   params: Promise<{ classId: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
+  const formError = String((await searchParams).error ?? "").trim();
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const { classId } = await params;
+  if (!isUuid(classId)) notFound();
   const { email, verified } = await clerkIdentity();
   const teacher = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
@@ -57,6 +62,7 @@ export default async function ClassAdminPage({
       <header className="top">
         <Link href="/teacher">Back to teacher</Link>
       </header>
+      {formError && <div className="warning">{formError}</div>}
       <h1>Class Administration</h1>
       <p className="muted">{klass.name}</p>
 

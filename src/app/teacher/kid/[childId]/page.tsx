@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { isUuid } from "@/lib/ids";
 import { etDay } from "@/lib/today";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -29,6 +30,18 @@ function lastSevenDays() {
   return Array.from({ length: 7 }, (_, i) => etDay(i - 6));
 }
 
+export async function generateMetadata({
+  params
+}: {
+  params: Promise<{ childId: string }>;
+}) {
+  const { childId } = await params;
+  if (!isUuid(childId)) return { title: "Kid progress" };
+  const rows = await sql()`SELECT display_name FROM children WHERE id = ${childId}::uuid LIMIT 1`;
+  const name = (rows[0] as { display_name?: string } | undefined)?.display_name;
+  return { title: name ? `${name}'s progress` : "Kid progress" };
+}
+
 export default async function TeacherKidPage({
   params
 }: {
@@ -37,6 +50,7 @@ export default async function TeacherKidPage({
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const { childId } = await params;
+  if (!isUuid(childId)) notFound();
   const { email, verified } = await clerkIdentity();
   const teacher = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();

@@ -1,4 +1,6 @@
 import Link from "next/link";
+
+export const metadata = { title: "Reading list" };
 import CoverTile from "@/app/cover-tile";
 import { ParentHeader } from "@/app/parent/header";
 import { auth, currentUser } from "@clerk/nextjs/server";
