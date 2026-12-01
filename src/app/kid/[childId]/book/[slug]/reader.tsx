@@ -169,6 +169,7 @@ export default function Reader({
   today
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const renditionRef = useRef<EpubRendition | null>(null);
   const bookRef = useRef<EpubBook | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -456,6 +457,24 @@ export default function Reader({
     }
   }
 
+  function onTouchStart(e: React.TouchEvent) {
+    const t = e.changedTouches[0];
+    if (!t) return;
+    swipeRef.current = { x: t.clientX, y: t.clientY };
+  }
+
+  function onTouchEnd(e: React.TouchEvent) {
+    const start = swipeRef.current;
+    swipeRef.current = null;
+    if (!start) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;
+    void updateFromRendition(dx < 0 ? "next" : "prev");
+  }
+
   function stepSize(dir: -1 | 1) {
     const idx = SIZES.indexOf(size);
     const next = SIZES[idx + dir];
@@ -618,7 +637,25 @@ export default function Reader({
           {night ? "Light" : "Night"}
         </button>
       </div>
-      <div ref={hostRef} className={night ? "reader night" : "reader"} />
+      <div
+        className="reader-stage"
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+      >
+        <div ref={hostRef} className={night ? "reader night" : "reader"} />
+        <button
+          type="button"
+          className="edge edge-left"
+          aria-label="Previous page"
+          onClick={() => void updateFromRendition("prev")}
+        />
+        <button
+          type="button"
+          className="edge edge-right"
+          aria-label="Next page"
+          onClick={() => void updateFromRendition("next")}
+        />
+      </div>
       <div className="nav">
         <button type="button" className="btn" onClick={() => void updateFromRendition("prev")}>
           Previous
