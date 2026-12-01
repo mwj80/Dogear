@@ -5,12 +5,7 @@ let ready: Promise<void> | null = null;
 
 async function run() {
   const db = sql();
-  await db`SELECT pg_advisory_lock(424242)`;
-  try {
-    await apply(db);
-  } finally {
-    await db`SELECT pg_advisory_unlock(424242)`;
-  }
+  await apply(db);
 }
 
 async function apply(db: ReturnType<typeof sql>) {
@@ -278,7 +273,7 @@ async function apply(db: ReturnType<typeof sql>) {
   `;
   await db`
     UPDATE users SET is_admin = false
-    WHERE lower(email) <> 'admin@litloot.net'
+    WHERE is_admin AND lower(email) <> 'admin@litloot.net'
   `;
   await db`
     CREATE TABLE IF NOT EXISTS kid_sign_in_attempts (
