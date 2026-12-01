@@ -4,6 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { createChild } from "../../actions";
 import { removeKid, addGameAccount, removeGameAccount, approveGameRequest, rejectGameRequest, toggleShowRewardCodes, renameKid, setDailyGoal } from "../actions";
@@ -34,10 +35,8 @@ export default async function FamilyAdminPage({
   const joinedClass = params.class ? decodeURIComponent(params.class) : "";
   const codes = params.codes;
 
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const codeRow = await sql()`SELECT family_code FROM households WHERE id = ${household.household_id}::uuid LIMIT 1`;
   const familyCode = (codeRow[0] as { family_code?: string } | undefined)?.family_code ?? "";
   const db = sql();

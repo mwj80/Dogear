@@ -3,6 +3,7 @@ import { ParentHeader } from "@/app/parent/header";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { AmountForm } from "./amount-form";
 import { hasStripe } from "@/lib/stripe";
 
@@ -27,10 +28,8 @@ export default async function AddFundsPage({
   const error = params.error;
   const canceled = params.canceled === "1";
 
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const available = Number(household.pot_available_cents ?? 0);
   const stripeReady = hasStripe();
 

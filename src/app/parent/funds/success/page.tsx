@@ -3,6 +3,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { stripe } from "@/lib/stripe";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { creditStripeSession } from "@/lib/credit-stripe";
 import { ensureSchema } from "@/lib/ensure-schema";
 
@@ -17,9 +18,8 @@ export default async function FundsSuccessPage({
   const sessionId = params.session_id;
   if (!sessionId) redirect("/parent/funds");
 
-  const user = await currentUser();
-  const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   await ensureSchema();
 
   const session = await stripe().checkout.sessions.retrieve(sessionId);

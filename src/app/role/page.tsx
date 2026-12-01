@@ -1,6 +1,7 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { ensureUser } from "@/lib/ensure-user";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { setRole } from "./actions";
 
 export const metadata = { title: "Choose role" };
@@ -8,10 +9,8 @@ export const metadata = { title: "Choose role" };
 export default async function RolePage() {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in?redirect_url=/role");
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const u = await ensureUser({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const u = await ensureUser({ clerkUserId: userId, email, verified });
 
   return (
     <main>

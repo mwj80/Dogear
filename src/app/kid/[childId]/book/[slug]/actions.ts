@@ -31,7 +31,7 @@ export async function saveProgress(input: {
   const clamped = Math.max(0, Math.min(Math.floor(input.maxLocation), total - 1));
 
   const prior = await db`
-    SELECT max_location, total_locations, max_advanced_at
+    SELECT max_location, total_locations, max_advanced_at, updated_at
     FROM progress
     WHERE child_id = ${input.childId}::uuid AND book_id = ${input.bookId}::uuid
     LIMIT 1
@@ -42,12 +42,16 @@ export async function saveProgress(input: {
   const storedTotal = Number(
     (prior[0] as { total_locations?: number } | undefined)?.total_locations ?? 0
   );
-  const advancedAt = (prior[0] as { max_advanced_at?: Date | string | null } | undefined)?.max_advanced_at;
+  const row = prior[0] as { max_advanced_at?: Date | string | null; updated_at?: Date | string | null } | undefined;
+  const baseline = row?.max_advanced_at ?? row?.updated_at ?? null;
   const hasPrior = Boolean(prior[0]);
-  const elapsedSec = advancedAt
-    ? Math.max(0, (Date.now() - new Date(advancedAt).getTime()) / 1000)
+  const elapsedSec = baseline
+    ? Math.max(0, (Date.now() - new Date(baseline).getTime()) / 1000)
     : 0;
-  const allowedJump = hasPrior ? Math.floor(elapsedSec / 3) : 20;
+  // A missing baseline must never freeze progress at 0.
+  const allowedJump = hasPrior
+    ? (baseline ? Math.floor(elapsedSec / 3) : 20)
+    : 20;
   const capped = Math.min(clamped, previousMax + allowedJump);
   const nextTotal = Math.max(total, storedTotal);
 

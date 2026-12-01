@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { stripe, hasStripe } from "@/lib/stripe";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 
 export async function createCheckoutSession(formData: FormData) {
   if (!hasStripe()) {
@@ -19,9 +20,8 @@ export async function createCheckoutSession(formData: FormData) {
   }
   const cents = Math.round(dollars * 100);
 
-  const user = await currentUser();
-  const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
 
   const h = await headers();
   const host = (h.get("x-forwarded-host") || h.get("host") || "").split(",")[0].trim();

@@ -3,6 +3,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { ensureClassics } from "@/lib/ensure-classics";
 import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
@@ -28,10 +29,8 @@ export default async function ParentShopPage({
   const genre = String(params.genre ?? "").trim();
   const error = String(params.error ?? "").trim();
 
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   await ensureSchema();
   await ensureClassics();

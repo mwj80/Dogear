@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { localEpubPath } from "@/lib/gutenberg-classics";
 import { ensureClassics } from "@/lib/ensure-classics";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import Reader from "../../../kid/[childId]/book/[slug]/reader";
 
@@ -17,9 +18,8 @@ export default async function ParentBookPage({
   if (!userId) redirect("/sign-in");
   const { slug } = await params;
 
-  const user = await currentUser();
-  const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   await ensureSchema();
   await ensureClassics();

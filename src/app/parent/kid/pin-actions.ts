@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { hashPin } from "@/lib/kid-auth";
 
@@ -16,9 +17,8 @@ export async function setKidPin(formData: FormData) {
   const pin = String(formData.get("pin") ?? "").trim();
   if (!childId || !/^\d{4}$/.test(pin)) throw new Error("Enter a 4-digit PIN");
 
-  const user = await currentUser();
-  const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   await ensureSchema();
 

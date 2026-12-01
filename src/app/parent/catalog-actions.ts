@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { requireAdmin } from "@/lib/admin";
 
@@ -13,9 +14,8 @@ export async function addCatalogBook(formData: FormData) {
   if (!userId) redirect("/sign-in");
   await requireAdmin();
 
-  const user = await currentUser();
-  const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   await ensureSchema();
 

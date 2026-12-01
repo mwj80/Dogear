@@ -60,13 +60,13 @@ export async function createKidAccount(formData: FormData) {
 }
 
 export async function claimKid(formData: FormData) {
-  const { auth, currentUser } = await import("@clerk/nextjs/server");
+  const { auth } = await import("@clerk/nextjs/server");
   const { ensureHousehold } = await import("@/lib/ensure-household");
+  const { clerkIdentity } = await import("@/lib/clerk-identity");
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
-  const user = await currentUser();
-  const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const code = String(formData.get("claim_code") ?? "").trim().toUpperCase();
   if (!code) redirect("/parent/kid/new?claim=missing");
 

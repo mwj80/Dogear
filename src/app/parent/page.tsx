@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { dismissNotice } from "@/app/kid/[childId]/join-actions";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { sql } from "@/lib/db";
 import { ensurePageLog } from "@/lib/page-log";
 import { resetDemo, updateParentName } from "./actions";
@@ -87,9 +88,7 @@ export default async function ParentPage({
   const params = await searchParams;
   const fundsAdded = Number(params.funds ?? 0);
 
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
+  const { email, verified } = await clerkIdentity();
 
   let household: {
     household_id: string;
@@ -148,11 +147,7 @@ export default async function ParentPage({
   }[] = [];
 
   try {
-    household = await ensureHousehold({
-      clerkUserId: userId,
-      email,
-      verified: user?.primaryEmailAddress?.verification?.status === "verified"
-    });
+    household = await ensureHousehold({ clerkUserId: userId, email, verified });
     await ensurePageLog();
     await ensureSchema();
     const db = sql();

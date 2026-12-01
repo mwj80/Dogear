@@ -6,14 +6,13 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 
 async function householdOfUser() {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  return ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  return ensureHousehold({ clerkUserId: userId, email, verified });
 }
 
 export async function renameKid(formData: FormData) {
@@ -40,10 +39,8 @@ export async function setDailyGoal(formData: FormData) {
   const pages = Number(formData.get("pages") ?? 0);
   if (!childId || !pages || pages < 1) throw new Error("Enter at least 1 page");
 
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
 
   await db`

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensurePageLog } from "@/lib/page-log";
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -41,10 +42,8 @@ export default async function TeacherKidPage({
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const { childId } = await params;
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const teacher = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const teacher = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   await ensurePageLog();
 

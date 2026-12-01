@@ -4,14 +4,14 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { createTremendousLink } from "@/lib/tremendous";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { revalidatePath } from "next/cache";
 
 export async function retryRelease(releaseId: string) {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
-  const user = await currentUser();
-  const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
 
   const db = sql();
   const claimed = await db`

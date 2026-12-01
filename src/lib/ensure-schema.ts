@@ -1,8 +1,19 @@
 import { sql } from "./db";
 
 /** Idempotent schema additions for the library / purchase feature. */
-export async function ensureSchema() {
+let ready: Promise<void> | null = null;
+
+async function run() {
   const db = sql();
+  await db`SELECT pg_advisory_lock(424242)`;
+  try {
+    await apply(db);
+  } finally {
+    await db`SELECT pg_advisory_unlock(424242)`;
+  }
+}
+
+async function apply(db: ReturnType<typeof sql>) {
   await db`
     ALTER TABLE children
     ADD COLUMN IF NOT EXISTS age integer
@@ -201,13 +212,19 @@ export async function ensureSchema() {
     ADD COLUMN IF NOT EXISTS code text
   `;
   await db`
-    ALTER TABLE reward_releases
-    DROP CONSTRAINT IF EXISTS reward_releases_status_check
-  `;
-  await db`
-    ALTER TABLE reward_releases
-    ADD CONSTRAINT reward_releases_status_check
-    CHECK (status IN ('pending', 'sent', 'unmatched', 'failed', 'awaiting_funds', 'ordering'))
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'reward_releases_status_check'
+          AND pg_get_constraintdef(oid) LIKE '%ordering%'
+      ) THEN
+        ALTER TABLE reward_releases DROP CONSTRAINT IF EXISTS reward_releases_status_check;
+        ALTER TABLE reward_releases
+          ADD CONSTRAINT reward_releases_status_check
+          CHECK (status IN ('pending', 'sent', 'unmatched', 'failed', 'awaiting_funds', 'ordering'));
+      END IF;
+    END $$
   `;
   await db`
     ALTER TABLE reward_releases
@@ -217,17 +234,35 @@ export async function ensureSchema() {
     ALTER TABLE ledger
     ADD COLUMN IF NOT EXISTS stripe_session_id text
   `;
-  await db`ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_kind_check`;
   await db`
-    ALTER TABLE ledger
-    ADD CONSTRAINT ledger_kind_check
-    CHECK (kind IN ('load', 'spend', 'adjust'))
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ledger_kind_check'
+          AND pg_get_constraintdef(oid) LIKE '%adjust%'
+      ) THEN
+        ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_kind_check;
+        ALTER TABLE ledger
+          ADD CONSTRAINT ledger_kind_check
+          CHECK (kind IN ('load', 'spend', 'adjust'));
+      END IF;
+    END $$
   `;
-  await db`ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_reward_id_fkey`;
   await db`
-    ALTER TABLE ledger
-    ADD CONSTRAINT ledger_reward_id_fkey
-    FOREIGN KEY (reward_id) REFERENCES rewards(id) ON DELETE SET NULL
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ledger_reward_id_fkey'
+          AND pg_get_constraintdef(oid) LIKE '%SET NULL%'
+      ) THEN
+        ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_reward_id_fkey;
+        ALTER TABLE ledger
+          ADD CONSTRAINT ledger_reward_id_fkey
+          FOREIGN KEY (reward_id) REFERENCES rewards(id) ON DELETE SET NULL;
+      END IF;
+    END $$
   `;
   await db`
     CREATE UNIQUE INDEX IF NOT EXISTS ledger_stripe_session_unique
@@ -278,6 +313,11 @@ export async function ensureSchema() {
     ADD COLUMN IF NOT EXISTS max_advanced_at timestamptz
   `;
   await db`
+    UPDATE progress
+    SET max_advanced_at = COALESCE(updated_at, now())
+    WHERE max_advanced_at IS NULL
+  `;
+  await db`
     CREATE TABLE IF NOT EXISTS book_files (
       url text PRIMARY KEY,
       content bytea NOT NULL,
@@ -285,4 +325,11 @@ export async function ensureSchema() {
       stored_at timestamptz NOT NULL DEFAULT now()
     )
   `;
+}
+
+export function ensureSchema() {
+  return (ready ??= run().catch((e) => {
+    ready = null;
+    throw e;
+  }));
 }

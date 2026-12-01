@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { gutenbergEpubPath } from "@/lib/gutenberg-classics";
 
@@ -37,9 +38,8 @@ export async function addOrBuyBook(formData: FormData) {
   if (!childId || !bookId) fail(back, "Kid and book are required.");
 
   try {
-    const user = await currentUser();
-    const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-    const household = await ensureHousehold({ clerkUserId: userId, email });
+    const { email, verified } = await clerkIdentity();
+    const household = await ensureHousehold({ clerkUserId: userId, email, verified });
     const db = sql();
     await ensureSchema();
 
@@ -131,9 +131,8 @@ export async function addCatalogBook(formData: FormData) {
   if (!childId || !gutenbergId || !title) fail(back, "Kid and book are required.");
 
   try {
-    const user = await currentUser();
-    const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-    const household = await ensureHousehold({ clerkUserId: userId, email });
+    const { email, verified } = await clerkIdentity();
+    const household = await ensureHousehold({ clerkUserId: userId, email, verified });
     const db = sql();
     await ensureSchema();
 
@@ -195,9 +194,8 @@ export async function toggleFullCatalog(formData: FormData) {
   const can = formData.get("can_browse_adult") === "on";
   if (!childId) throw new Error("Kid is required");
 
-  const user = await currentUser();
-  const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   await ensureSchema();
 
@@ -228,9 +226,8 @@ export async function toggleSelfPurchase(formData: FormData) {
   const can = formData.get("can_self_purchase") === "on";
   if (!childId) throw new Error("Kid is required");
 
-  const user = await currentUser();
-  const email = user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   await ensureSchema();
 

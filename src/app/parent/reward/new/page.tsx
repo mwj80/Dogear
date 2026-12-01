@@ -3,6 +3,7 @@ import { ParentHeader } from "@/app/parent/header";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { sql } from "@/lib/db";
 import RewardForm from "../../reward-form";
 import RewardEditor from "../../reward-editor";
@@ -45,10 +46,8 @@ export default async function RewardAdminPage({
   const statusFilter = params.status === "unlocked" ? "unlocked" : params.status === "all" ? "all" : "active";
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
 
   const kids = (await db`

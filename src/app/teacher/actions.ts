@@ -6,16 +6,15 @@ import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { ensureUser } from "@/lib/ensure-user";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { newClassCode } from "@/lib/class-code";
 
 async function teacherOfUser() {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const u = await ensureUser({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const u = await ensureUser({ clerkUserId: userId, email, verified });
   const db = sql();
   const hh = await db`
     SELECT id FROM households WHERE parent_user_id = ${u.id}::uuid LIMIT 1
@@ -226,10 +225,8 @@ export async function removeAssignment(formData: FormData) {
 export async function joinClassByCode(formData: FormData) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const parent = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const parent = await ensureHousehold({ clerkUserId: userId, email, verified });
   await ensureSchema();
   const code = String(formData.get("code") ?? "").trim().toUpperCase();
   const childId = String(formData.get("child_id") ?? "");

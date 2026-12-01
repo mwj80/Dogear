@@ -5,19 +5,18 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureUser } from "@/lib/ensure-user";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 
 export async function setRole(formData: FormData) {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
+  const { email, verified } = await clerkIdentity();
 
   const role = String(formData.get("role") ?? "");
   const wantParent = role === "parent" || role === "both";
   const wantTeacher = role === "teacher" || role === "both";
 
-  const u = await ensureUser({ clerkUserId: userId, email });
+  const u = await ensureUser({ clerkUserId: userId, email, verified });
   const db = sql();
 
   await db`
@@ -27,7 +26,7 @@ export async function setRole(formData: FormData) {
   `;
 
   if (wantParent) {
-    await ensureHousehold({ clerkUserId: userId, email });
+    await ensureHousehold({ clerkUserId: userId, email, verified });
   }
 
   if (wantTeacher && !wantParent) {

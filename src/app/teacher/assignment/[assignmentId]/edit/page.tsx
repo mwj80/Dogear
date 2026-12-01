@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { EditForm } from "./form";
 
 export default async function EditAssignmentPage({
@@ -13,10 +14,8 @@ export default async function EditAssignmentPage({
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const { assignmentId } = await params;
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const teacher = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const teacher = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
 
   const rows = await db`

@@ -3,6 +3,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureUser } from "@/lib/ensure-user";
+import { clerkIdentity } from "@/lib/clerk-identity";
 
 export const metadata = { title: "Teacher" };
 
@@ -37,10 +38,8 @@ function dueLabel(due: string | null, today: string, done: boolean) {
 export default async function TeacherPage() {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const u = await ensureUser({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const u = await ensureUser({ clerkUserId: userId, email, verified });
   const db = sql();
   // Optional household (only if this user is also a parent)
   const hh = await db`

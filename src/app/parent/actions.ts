@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
 import { requireAdmin } from "@/lib/admin";
 import { ensurePageLog } from "@/lib/page-log";
 import { costCents } from "@/lib/rates";
@@ -15,10 +16,7 @@ import { curatedById } from "@/lib/curated-rewards";
 async function householdOfUser() {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const verified = user?.primaryEmailAddress?.verification?.status === "verified";
+  const { email, verified } = await clerkIdentity();
   return ensureHousehold({ clerkUserId: userId, email, verified });
 }
 
@@ -33,10 +31,8 @@ export async function createChild(formData: FormData) {
     throw new Error("Name is required");
   }
 
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
 
   await sql()`
     INSERT INTO children (household_id, display_name)
@@ -75,10 +71,8 @@ export async function createFinishReward(formData: FormData) {
     throw new Error("Enter at least 1 day for a streak");
   }
 
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
 
   const child = await db`
@@ -258,10 +252,8 @@ export async function resetDemo() {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
 
-  const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ?? `${userId}@users.invalid`;
-  const household = await ensureHousehold({ clerkUserId: userId, email });
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   const hid = household.household_id;
   const uid = household.user_id;
