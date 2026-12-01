@@ -266,11 +266,12 @@ export default async function FamilyAdminPage({
                 {!kid.show_reward_codes && <input type="hidden" name="show_reward_codes" value="on" />}
                 <p className="muted" style={{ margin: "0 0 0.35rem" }}>
                   {kid.show_reward_codes
-                    ? "Reward codes are shown to this kid."
-                    : "Reward codes are not shown to this kid."}
+                    ? "This kid can see gift card links and codes."
+                    : "Gift card links are hidden from this kid."}
+                  {" "}Older kids can open their own gift cards. Leave off for younger kids; you'll see the link on your dashboard.
                 </p>
                 <button type="submit" className="btn secondary">
-                  {kid.show_reward_codes ? "Hide reward codes" : "Show reward codes"}
+                  {kid.show_reward_codes ? "Hide gift card links" : "Let this kid see gift card links and codes"}
                 </button>
               </form>
 

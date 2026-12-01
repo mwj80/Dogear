@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { createFinishReward } from "./actions";
 import { GIFT_OPTIONS } from "@/lib/curated-rewards";
 
 type Kid = { id: string; display_name: string };
 type Book = { id: string; title: string };
 
-export default function RewardForm({ kids, books, markup = 1.1 }: { kids: Kid[]; books: Book[]; markup?: number }) {
+export default function RewardForm({ kids, books, markup = 1.2, availableCents = 0, allocatedCents = 0 }: { kids: Kid[]; books: Book[]; markup?: number; availableCents?: number; allocatedCents?: number }) {
   const [scope, setScope] = useState("book");
   const [goal, setGoal] = useState("reach");
   const [curatedId, setCuratedId] = useState("amazon-5");
@@ -121,11 +122,22 @@ export default function RewardForm({ kids, books, markup = 1.1 }: { kids: Kid[];
           ? "Custom rewards are noted only — no gift card is sent."
           : "The kid sees the selected gift card. A redemption link is created when the reward unlocks."}
       </p>
+      {(() => {
+        const option = GIFT_OPTIONS.find((item) => item.id === curatedId);
+        const cost = curatedId === "custom" ? 0 : Math.round((option?.amount ?? 0) * markup * 100);
+        const over = availableCents - allocatedCents - cost < 0;
+        return over ? (
+          <p className="muted" style={{ color: "#b45309" }}>
+            This costs more than the remaining balance. You can still save it; add funds before it unlocks.{" "}
+            <Link href="/parent/funds">Add funds</Link>
+          </p>
+        ) : null;
+      })()}
       <button type="submit" className="btn">
         Save reward
       </button>
       <p>
-        This book can reach a page, read N pages, finish, or keep a streak. Any book can read N pages or keep a streak (pages add across books). Cost is taken from the available balance (800 Robux → $6.00).
+        This book can reach a page, read N pages, finish, or keep a streak. Any book can read N pages or keep a streak (pages add across books). Gift-card cost is the face value plus the markup shown, taken from the available balance.
       </p>
     </form>
   );

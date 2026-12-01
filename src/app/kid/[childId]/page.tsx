@@ -130,6 +130,8 @@ export default async function KidHomePage({
            (r.criteria_json->>'pages')::int AS pages,
            (r.criteria_json->>'days')::int AS days,
            r.criteria_json->>'mode' AS mode,
+           (r.criteria_json->>'pages_at_create')::int AS pages_at_create,
+           r.created_at::text AS created_at,
            r.unlocked_at::text AS unlocked_at,
            b.title, b.slug,
            rr.code
@@ -148,6 +150,8 @@ export default async function KidHomePage({
     pages: number | null;
     days: number | null;
     mode: string | null;
+    pages_at_create: number | null;
+    created_at: string | null;
     unlocked_at: string | null;
     title: string | null;
     slug: string | null;
@@ -397,6 +401,20 @@ export default async function KidHomePage({
             } else {
               current = Number(progressByBook.get(reward.book_id ?? "")?.max_location ?? 0);
             }
+            if (reward.mode === "read" || reward.scope === "any") {
+              current = Math.max(0, current - Number(reward.pages_at_create ?? 0));
+            }
+            if (reward.criteria_type === "daily_streak" && reward.created_at) {
+              const since = reward.created_at.slice(0, 10);
+              const source = new Map<string, number>();
+              for (const entry of log) {
+                if (entry.day < since) continue;
+                if (reward.scope === "any" || entry.book_id === reward.book_id) {
+                  source.set(entry.day, (source.get(entry.day) ?? 0) + Number(entry.pages));
+                }
+              }
+              current = streakEndingToday(source, today, Number(reward.pages ?? 0));
+            }
             const shown = target > 0 ? Math.min(current, target) : current;
             const fill = target > 0 ? Math.round((shown / target) * 100) : 0;
             const unlocked = reward.status === "unlocked";
@@ -422,10 +440,17 @@ export default async function KidHomePage({
                     <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                   </>
                 )}
-                {unlocked && kid.show_reward_codes && reward.code && (
+                {unlocked && reward.code && kid.show_reward_codes && (
                   <p style={{ margin: "0.45rem 0 0" }}>
-                    <CopyCode code={reward.code} />
+                    {/^https?:\/\//.test(reward.code) ? (
+                      <a className="btn" href={reward.code} target="_blank" rel="noopener noreferrer">Open gift card</a>
+                    ) : (
+                      <CopyCode code={reward.code} />
+                    )}
                   </p>
+                )}
+                {unlocked && !kid.show_reward_codes && (
+                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>Unlocked — ask a parent</p>
                 )}
               </div>
             );

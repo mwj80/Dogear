@@ -90,7 +90,9 @@ export async function createFinishReward(formData: FormData) {
   };
   if (!rates) throw new Error("Admin rates are not configured");
   let cost = 0;
-  if (curated && curated.productId && curated.amount > 0) {
+  if (rewardType === "custom") {
+    cost = 0;
+  } else if (curated && curated.productId && curated.amount > 0) {
     const mult = Number(rates.gift_multiplier || 1);
     cost = Math.round(curated.amount * mult * 100);
   } else {
@@ -106,7 +108,22 @@ export async function createFinishReward(formData: FormData) {
 
   const type =
     goal === "finish" ? "finish_book" : goal === "streak" ? "daily_streak" : "total_pages";
-  const base = goal === "finish" ? {} : goal === "streak" ? { pages, days } : { pages, mode: goal };
+  const base: Record<string, unknown> = goal === "finish" ? {} : goal === "streak" ? { pages, days } : { pages, mode: goal };
+  if (goal === "read") {
+    if (scope === "any") {
+      const total = await db`
+        SELECT COALESCE(SUM(pages), 0)::int AS pages
+        FROM page_log WHERE child_id = ${childId}::uuid
+      `;
+      (base as any).pages_at_create = Number((total[0] as { pages: number } | undefined)?.pages ?? 0);
+    } else if (bookId) {
+      const total = await db`
+        SELECT COALESCE(SUM(pages), 0)::int AS pages
+        FROM page_log WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
+      `;
+      (base as any).pages_at_create = Number((total[0] as { pages: number } | undefined)?.pages ?? 0);
+    }
+  }
   if (curated && curated.productId) {
     (base as any).tremendous_product_id = curated.productId;
     (base as any).tremendous_amount = curated.amount;
@@ -212,30 +229,38 @@ export async function updateReward(formData: FormData) {
     custom_default_dollars: string;
   };
   if (!rates) throw new Error("Admin rates are not configured");
-  const cost = costCents({
-    rewardType: current.reward_type,
-    faceValue,
-    robuxPer100: Number(rates.robux_dollars_per_100),
-    giftMultiplier: Number(rates.gift_multiplier),
-    pizzaFixed: Number(rates.pizza_fixed_dollars),
-    customDefault: Number(rates.custom_default_dollars)
-  });
+  const curatedId = String(formData.get("curated_id") ?? "");
+  const curated = curatedId ? curatedById(curatedId) : undefined;
+  const patch: Record<string, unknown> =
+    goal === "finish" ? {} : goal === "streak" ? { pages, days } : { pages, mode: goal };
+  let costSet = false;
+  let cost = 0;
+  if (current.reward_type === "custom") {
+    cost = 0;
+    costSet = true;
+  } else if (curated && curated.productId) {
+    patch.tremendous_product_id = curated.productId;
+    patch.tremendous_amount = curated.amount;
+    cost = Math.round(curated.amount * Number(rates.gift_multiplier || 1) * 100);
+    costSet = true;
+  }
+  if (current.reward_type === "gift_card" && !curated?.productId) {
+    const existing = await db`SELECT criteria_json FROM rewards WHERE id = ${rewardId}::uuid LIMIT 1`;
+    const json = (existing[0] as { criteria_json?: unknown } | undefined)?.criteria_json;
+    const parsed = typeof json === "string" ? JSON.parse(json || "{}") : (json || {});
+    if (!parsed.tremendous_product_id) throw new Error("Choose a gift card");
+  }
 
   const type =
     goal === "finish" ? "finish_book" : goal === "streak" ? "daily_streak" : "total_pages";
-  const criteriaJson =
-    goal === "finish"
-      ? "{}"
-      : goal === "streak"
-        ? JSON.stringify({ pages, days })
-        : JSON.stringify({ pages, mode: goal });
+  const criteriaJson = JSON.stringify(patch);
 
   await db`
     UPDATE rewards
     SET face_value = ${faceValue},
-        cost_cents = ${cost},
+        cost_cents = CASE WHEN ${costSet} THEN ${cost} ELSE cost_cents END,
         criteria_type = ${type},
-        criteria_json = ${criteriaJson}::jsonb
+        criteria_json = COALESCE(criteria_json, '{}'::jsonb) || ${criteriaJson}::jsonb
     WHERE id = ${rewardId}::uuid
       AND household_id = ${household.household_id}::uuid
       AND status = 'active'

@@ -31,7 +31,7 @@ export default async function AdminPage() {
   const rows = await db`SELECT * FROM admin_rates LIMIT 1`;
   const rates = (rows[0] as Rates | undefined) ?? {
     robux_dollars_per_100: "0.75",
-    gift_multiplier: "1.10",
+    gift_multiplier: "1.20",
     pizza_fixed_dollars: "4.00",
     custom_default_dollars: "5.00",
     updated_at: null

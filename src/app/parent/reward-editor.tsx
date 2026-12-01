@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { removeReward, updateReward } from "./actions";
+import { CURATED_REWARDS, GIFT_OPTIONS } from "@/lib/curated-rewards";
 
 type Reward = {
   id: string;
@@ -12,9 +13,12 @@ type Reward = {
   pages: number | null;
   days: number | null;
   mode: string | null;
+  reward_type?: string;
+  product_id?: string | null;
+  product_amount?: number | null;
 };
 
-export default function RewardEditor({ reward }: { reward: Reward }) {
+export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward; markup?: number }) {
   const [open, setOpen] = useState(false);
   const initialGoal =
     reward.criteria_type === "daily_streak"
@@ -25,6 +29,9 @@ export default function RewardEditor({ reward }: { reward: Reward }) {
           ? "read"
           : "reach";
   const [goal, setGoal] = useState(initialGoal);
+  const currentCard = CURATED_REWARDS.find((item) => item.productId === reward.product_id && item.amount === reward.product_amount)?.id || "";
+  const [cardId, setCardId] = useState(currentCard);
+  const cardLabel = CURATED_REWARDS.find((item) => item.id === cardId)?.label || reward.face_value;
 
   const goals = useMemo(
     () =>
@@ -77,14 +84,29 @@ export default function RewardEditor({ reward }: { reward: Reward }) {
               <input name="days" type="number" min="1" step="1" defaultValue={reward.days ?? 3} required />
             </label>
           )}
-          <label>
-            Value the kid sees
-            <input name="face_value" defaultValue={reward.face_value} required />
-          </label>
+          {reward.reward_type === "gift_card" ? (
+            <label>
+              Gift card
+              <select name="curated_id" value={cardId} onChange={(e) => setCardId(e.target.value)} required={!reward.product_id}>
+                {!reward.product_id && <option value="">Choose a gift card</option>}
+                {GIFT_OPTIONS.map((item) => (
+                  <option key={item.id} value={item.id}>{item.label}</option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label>
+              Value the kid sees
+              <input name="face_value" defaultValue={reward.face_value} required />
+            </label>
+          )}
+          {reward.reward_type === "gift_card" && (
+            <input type="hidden" name="face_value" value={cardLabel} />
+          )}
           <button type="submit" className="btn">
             Save changes
           </button>
-          <p className="muted">Book and scope stay as they are. Cost is recalculated from the value.</p>
+          <p className="muted">Book and scope stay as they are. Cost stays the same unless you change the gift card.</p>
         </form>
         <form action={removeReward} onSubmit={(e) => {
           if (!confirm("Remove this reward?")) e.preventDefault();

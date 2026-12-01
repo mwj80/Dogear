@@ -3,6 +3,7 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { createTremendousLink } from "@/lib/tremendous";
+import { recipientForChild } from "@/lib/check-unlocks";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { revalidatePath } from "next/cache";
@@ -37,7 +38,16 @@ export async function retryRelease(releaseId: string) {
   const productId = json.tremendous_product_id as string | undefined;
   const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(row.cost_cents || 0) / 100 || 5);
   if (!productId) {
-    await db`UPDATE reward_releases SET status = 'failed' WHERE id = ${releaseId}::uuid`;
+    await db`UPDATE reward_releases SET status = 'failed', identifier = 'needs_product' WHERE id = ${releaseId}::uuid`;
+    revalidatePath("/parent");
+    return;
+  }
+  const childRow = await db`SELECT child_id FROM reward_releases WHERE id = ${releaseId}::uuid LIMIT 1`;
+  const childId = String((childRow[0] as { child_id?: string } | undefined)?.child_id || "");
+  const recipient = childId ? await recipientForChild(childId) : { name: "", email: "" };
+  if (!recipient.email || recipient.email.toLowerCase().endsWith(".invalid")) {
+    await db`UPDATE reward_releases SET status = 'failed', identifier = 'needs_email' WHERE id = ${releaseId}::uuid`;
+    revalidatePath("/parent");
     return;
   }
 
@@ -46,8 +56,8 @@ export async function retryRelease(releaseId: string) {
     link = await createTremendousLink({
       amount,
       productId,
-      recipientName: "LitLoot Kid",
-      recipientEmail: "rewards@litloot.invalid",
+      recipientName: recipient.name,
+      recipientEmail: recipient.email,
       externalId: `reward-${row.reward_id}-retry-${row.retry_count}`
     });
   } catch (e) {

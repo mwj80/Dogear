@@ -24,8 +24,8 @@ export async function createTremendousLink(opts: {
       value: { denomination: opts.amount, currency_code: "USD" },
       delivery: { method: "LINK" },
       recipient: {
-        name: opts.recipientName || "LitLoot Kid",
-        email: opts.recipientEmail || "kid@litloot.invalid"
+        name: opts.recipientName,
+        email: opts.recipientEmail
       },
       products: [opts.productId]
     }

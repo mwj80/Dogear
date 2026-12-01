@@ -57,7 +57,7 @@ export default async function RewardAdminPage({
     ORDER BY display_name
   `) as { id: string; display_name: string }[];
   const rates = (await db`SELECT gift_multiplier FROM admin_rates LIMIT 1`) as { gift_multiplier: string }[];
-  const markup = Number(rates[0]?.gift_multiplier || 1.1);
+  const markup = Number(rates[0]?.gift_multiplier || 1.2);
   const books = (await db`SELECT id, title FROM books ORDER BY title`) as {
     id: string;
     title: string;
@@ -70,6 +70,8 @@ export default async function RewardAdminPage({
            (r.criteria_json->>'pages')::int AS pages,
            (r.criteria_json->>'days')::int AS days,
            r.criteria_json->>'mode' AS mode,
+           r.criteria_json->>'tremendous_product_id' AS product_id,
+           (r.criteria_json->>'tremendous_amount')::int AS product_amount,
            c.display_name, b.title,
            COALESCE(p.max_location, 0) AS current_page
     FROM rewards r
@@ -91,12 +93,18 @@ export default async function RewardAdminPage({
     pages: number | null;
     days: number | null;
     mode: string | null;
+    product_id: string | null;
+    product_amount: number | null;
     display_name: string;
     title: string | null;
     book_id: string | null;
     current_page: number;
   }[];
 
+  const availableCents = Number((household as { pot_available_cents?: number }).pot_available_cents ?? 0);
+  const allocatedCents = rewards
+    .filter((r) => r.status === "active")
+    .reduce((n, r) => n + Number(r.cost_cents), 0);
   const filtered = statusFilter === "all" ? rewards : rewards.filter((r) => r.status === statusFilter);
   const byKid = new Map<string, typeof filtered>();
   for (const r of filtered) {
@@ -120,7 +128,7 @@ export default async function RewardAdminPage({
         {kids.length === 0 ? (
           <p>Add a kid first.</p>
         ) : (
-          <RewardForm kids={kids} books={books} markup={markup} />
+          <RewardForm kids={kids} books={books} markup={markup} availableCents={availableCents} allocatedCents={allocatedCents} />
         )}
       </div>
 
@@ -174,7 +182,7 @@ export default async function RewardAdminPage({
                       ? ` · short ${money(Number(reward.shortfall_cents))}`
                       : ""}
                   </div>
-                  <RewardEditor reward={reward} />
+                  <RewardEditor reward={reward} markup={markup} />
                 </div>
               ))}
             </div>

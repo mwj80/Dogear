@@ -11,6 +11,7 @@ import { resetDemo, updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import CopyCode from "@/app/copy-code";
 import { retryRelease } from "./retry-release";
+import { markReleaseSent } from "./kid/actions";
 import { FundsBanner } from "./funds-banner";
 import { ResetDemoForm } from "./reset-demo-form";
 import { ChangeName } from "./change-name";
@@ -321,7 +322,13 @@ export default async function ParentPage({
                 ) : release.status === "failed" ? (
                   <>
                     {" · "}
-                    <span className="muted">Gift card couldn't be created, retry</span>
+                    <span className="muted">
+                      {release.identifier === "needs_product"
+                        ? "This reward needs a gift card choice. Edit it on the Rewards page."
+                        : release.identifier === "needs_email"
+                          ? "A parent email is needed before the gift card can be created."
+                          : "Gift card couldn't be created, retry"}
+                    </span>
                     {" "}
                     <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
                       <button type="submit" className="btn" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Retry</button>
@@ -331,6 +338,12 @@ export default async function ParentPage({
                   <>
                     {" · "}
                     <CopyCode code={release.code} />
+                    {release.status === "pending" && (
+                      <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
+                        <input type="hidden" name="release_id" value={release.id} />
+                        <button type="submit" className="btn secondary" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Mark sent</button>
+                      </form>
+                    )}
                   </>
                 ) : null}
 

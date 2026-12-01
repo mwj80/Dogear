@@ -320,6 +320,11 @@ async function apply(db: ReturnType<typeof sql>) {
       stored_at timestamptz NOT NULL DEFAULT now()
     )
   `;
+  await db`
+    UPDATE reward_releases
+    SET status = 'pending'
+    WHERE status = 'unmatched' AND code LIKE 'http%'
+  `;
 }
 
 export function ensureSchema() {

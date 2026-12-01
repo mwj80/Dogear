@@ -1,4 +1,3 @@
-import { randomBytes } from "crypto";
 import { sql } from "./db";
 import { ensurePageLog } from "./page-log";
 import { createTremendousLink } from "./tremendous";
@@ -111,23 +110,30 @@ function providerFor(rewardType: string) {
   return null;
 }
 
-function mockCode(provider: string) {
-  const bytes = randomBytes(4).toString("hex").toUpperCase();
-  const prefix = provider === "roblox" ? "ROBUX" : provider === "clash_royale" ? "CLASH" : "GIFT";
-  return `${prefix}-${bytes.slice(0, 4)}-${bytes.slice(4)}`;
+export async function recipientForChild(childId: string) {
+  const db = sql();
+  const rows = await db`
+    SELECT c.display_name, u.email
+    FROM children c
+    JOIN households h ON h.id = c.household_id
+    JOIN users u ON u.id = h.parent_user_id
+    WHERE c.id = ${childId}::uuid
+    LIMIT 1
+  `;
+  const row = rows[0] as { display_name?: string; email?: string } | undefined;
+  return { name: row?.display_name || "LitLoot", email: row?.email || "" };
+}
+
+function emailOk(email: string) {
+  return !!email && !email.toLowerCase().endsWith(".invalid");
 }
 
 async function queueRelease(reward: RewardRow, childId: string) {
   const provider = providerFor(reward.reward_type);
   if (!provider) return;
   const db = sql();
-  const accounts = await db`
-    SELECT identifier
-    FROM kid_game_accounts
-    WHERE child_id = ${childId}::uuid AND provider = ${provider}
-    LIMIT 1
-  `;
-  const identifier = (accounts[0] as { identifier: string } | undefined)?.identifier;
+  // Game-account IDs are mothballed for gift cards. Reserved for future direct-to-game transfers.
+  const identifier = "";
 
   const json = typeof reward.criteria_json === "string"
     ? JSON.parse(reward.criteria_json || "{}")
@@ -144,26 +150,33 @@ async function queueRelease(reward: RewardRow, childId: string) {
 
   let code: string | null = null;
   let status: string;
-  if (shortfall > 0 && productId) {
+  let note = "";
+  if (!productId) {
+    status = "failed";
+    note = "needs_product";
+  } else if (shortfall > 0) {
     status = "awaiting_funds";
-  } else if (productId) {
-    const link = await createTremendousLink({
-      amount,
-      productId,
-      recipientName: "LitLoot Kid",
-      recipientEmail: "rewards@litloot.invalid",
-      externalId: `reward-${reward.id}`
-    });
-    if (link) {
-      code = link;
-      status = identifier ? "pending" : "unmatched";
-    } else {
-      console.error("Tremendous order failed for reward", reward.id, productId, amount);
-      status = "failed";
-    }
   } else {
-    code = mockCode(provider);
-    status = identifier ? "pending" : "unmatched";
+    const recipient = await recipientForChild(childId);
+    if (!emailOk(recipient.email)) {
+      status = "failed";
+      note = "needs_email";
+    } else {
+      const link = await createTremendousLink({
+        amount,
+        productId,
+        recipientName: recipient.name,
+        recipientEmail: recipient.email,
+        externalId: `reward-${reward.id}`
+      });
+      if (link) {
+        code = link;
+        status = "pending";
+      } else {
+        console.error("Tremendous order failed for reward", reward.id, productId, amount);
+        status = "failed";
+      }
+    }
   }
 
   await db`
@@ -172,7 +185,7 @@ async function queueRelease(reward: RewardRow, childId: string) {
       ${reward.id}::uuid,
       ${childId}::uuid,
       ${provider},
-      ${identifier ?? ""},
+      ${note || identifier},
       ${reward.face_value},
       ${status},
       ${code}
@@ -235,7 +248,7 @@ export async function checkUnlocks(
   }
 
   const rewards = await db`
-    SELECT id, household_id, child_id, cost_cents, face_value, reward_type, criteria_type, scope, book_id, criteria_json
+    SELECT id, household_id, child_id, cost_cents, face_value, reward_type, criteria_type, scope, book_id, criteria_json, created_at::text AS created_at
     FROM rewards
     WHERE child_id = ${childId}::uuid
       AND status = 'active'
@@ -248,16 +261,25 @@ export async function checkUnlocks(
 
   for (const reward of rewards as RewardRow[]) {
     const { pages, days, mode } = criteriaOf(reward);
+    const json = typeof reward.criteria_json === "string"
+      ? JSON.parse(reward.criteria_json || "{}")
+      : reward.criteria_json || {};
+    const baseline = Number((json as { pages_at_create?: number }).pages_at_create ?? 0) || 0;
+    const created = String((reward as { created_at?: string }).created_at || "").slice(0, 10);
     let met = false;
     if (reward.criteria_type === "daily_streak") {
-      const source = reward.scope === "any" ? anyByDay : thisByDay;
+      const source = new Map<string, number>();
+      const raw = reward.scope === "any" ? anyByDay : thisByDay;
+      for (const [day, n] of raw) {
+        if (!created || day >= created) source.set(day, n);
+      }
       met = pages > 0 && days > 0 && streakEndingToday(source, today, pages) >= days;
     } else if (reward.scope === "any") {
-      met = pages > 0 && readAcross >= pages;
+      met = pages > 0 && Math.max(0, readAcross - baseline) >= pages;
     } else if (reward.criteria_type === "finish_book") {
       met = finished;
     } else if (mode === "read") {
-      met = pages > 0 && readThis >= pages;
+      met = pages > 0 && Math.max(0, readThis - baseline) >= pages;
     } else {
       met = pages > 0 && maxLoc >= pages;
     }
@@ -375,14 +397,30 @@ export async function releaseAwaitingFunds(householdId: string) {
       : (row.criteria_json as Record<string, unknown>) || {};
     const productId = json.tremendous_product_id as string | undefined;
     const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(row.cost_cents || 0) / 100 || 5);
-    if (!productId) continue;
+    if (!productId) {
+      await db`
+        UPDATE reward_releases
+        SET status = 'failed', identifier = 'needs_product'
+        WHERE id = ${row.release_id}::uuid
+      `;
+      continue;
+    }
+    const recipient = await recipientForChild(String(row.child_id));
+    if (!emailOk(recipient.email)) {
+      await db`
+        UPDATE reward_releases
+        SET status = 'failed', identifier = 'needs_email'
+        WHERE id = ${row.release_id}::uuid
+      `;
+      continue;
+    }
     let link: string | null = null;
     try {
       link = await createTremendousLink({
         amount,
         productId,
-        recipientName: "LitLoot Kid",
-        recipientEmail: "rewards@litloot.invalid",
+        recipientName: recipient.name,
+        recipientEmail: recipient.email,
         externalId: `reward-${row.id}`
       });
     } catch (e) {
