@@ -186,6 +186,8 @@ export default function Reader({
   const furthestRef = useRef(startLocation);
   const visibleFromRef = useRef(0);
   const hintShownRef = useRef(false);
+  const lastActivityRef = useRef(Date.now());
+  const newPagesRef = useRef(0);
   const budgetTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const creditRef = useRef<() => void>(() => {});
   const [hint, setHint] = useState(false);
@@ -409,7 +411,11 @@ export default function Reader({
           }
           lastCfiRef.current = cfi;
           lastLocRef.current = safe;
-          if (safe > furthestRef.current) furthestRef.current = safe;
+          if (safe > furthestRef.current) {
+            furthestRef.current = safe;
+            newPagesRef.current = furthestRef.current - startLocation;
+          }
+          lastActivityRef.current = Date.now();
           // Position-only save so reopen resumes here, even if not yet credited.
           if (childId && saveTimer.current) clearTimeout(saveTimer.current);
           if (childId) {
@@ -478,84 +484,96 @@ export default function Reader({
   }, [bookId, childId, epubPath, startLocation]);
 
   useEffect(() => {
-    const MIN_DWELL_MS = 8000;
-    const CAP_MS = 60000;
+    const LOCATION_MS = 24000;
+    const ACTIVITY_MS = 90000;
+
+    function markActivity() {
+      lastActivityRef.current = Date.now();
+    }
 
     function accumulate() {
       const now = Date.now();
-      if (document.visibilityState === "visible" && visibleFromRef.current) {
-        const delta = Math.min(CAP_MS, now - visibleFromRef.current);
+      const active = now - lastActivityRef.current <= ACTIVITY_MS;
+      const focused = document.visibilityState === "visible" && document.hasFocus() && active;
+      if (focused && visibleFromRef.current) {
+        const delta = Math.min(60000, now - visibleFromRef.current);
         readMsRef.current += delta;
       }
-      visibleFromRef.current = document.visibilityState === "visible" ? now : 0;
+      visibleFromRef.current = focused ? now : 0;
+      readMsRef.current = Math.min(readMsRef.current, LOCATION_MS * 2);
+    }
+
+    function payload() {
+      return {
+        childId,
+        bookId,
+        maxLocation: creditedMaxRef.current,
+        totalLocations: bookRef.current?.locations.length() || 1,
+        currentCfi: lastCfiRef.current ?? undefined
+      };
     }
 
     function credit() {
       accumulate();
-      const affordable = Math.floor(readMsRef.current / MIN_DWELL_MS);
+      const affordable = Math.floor(readMsRef.current / LOCATION_MS);
       const gap = furthestRef.current - creditedMaxRef.current;
-      if (gap > 2 && affordable < gap && !hintShownRef.current) {
+      if (newPagesRef.current >= 5 && gap > 0 && affordable < gap && !hintShownRef.current) {
         hintShownRef.current = true;
         setHint(true);
       }
       if (gap > 0 && affordable > 0) {
         const advance = Math.min(gap, affordable);
         creditedMaxRef.current += advance;
-        readMsRef.current -= advance * MIN_DWELL_MS;
+        readMsRef.current -= advance * LOCATION_MS;
+        readMsRef.current = Math.min(readMsRef.current, LOCATION_MS * 2);
         maxRef.current = creditedMaxRef.current;
         setHighest(creditedMaxRef.current);
         if (childId) {
           if (saveTimer.current) clearTimeout(saveTimer.current);
           saveTimer.current = setTimeout(() => {
-            void saveProgress({
-              childId,
-              bookId,
-              maxLocation: creditedMaxRef.current,
-              totalLocations: bookRef.current?.locations.length() || 1,
-              currentCfi: lastCfiRef.current ?? undefined
-            }).then((unlocked) => applyUnlocks(unlocked ?? []));
+            void saveProgress(payload()).then((unlocked) => applyUnlocks(unlocked ?? []));
           }, 1000);
         }
       }
     }
 
+    function flush() {
+      credit();
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (!childId) return;
+      const body = JSON.stringify(payload());
+      navigator.sendBeacon("/api/progress", new Blob([body], { type: "application/json" }));
+    }
+
     creditRef.current = credit;
-    visibleFromRef.current = document.visibilityState === "visible" ? Date.now() : 0;
+    visibleFromRef.current = document.visibilityState === "visible" && document.hasFocus() ? Date.now() : 0;
 
     function onVisibility() {
-      if (document.visibilityState === "hidden") {
-        credit();
-        void saveProgress({
-          childId,
-          bookId,
-          maxLocation: creditedMaxRef.current,
-          totalLocations: bookRef.current?.locations.length() || 1,
-          currentCfi: lastCfiRef.current ?? undefined
-        });
-      } else {
-        visibleFromRef.current = Date.now();
-      }
+      if (document.visibilityState === "hidden") flush();
+      else visibleFromRef.current = Date.now();
     }
     function onPageHide() {
-      credit();
-      void saveProgress({
-        childId,
-        bookId,
-        maxLocation: creditedMaxRef.current,
-        totalLocations: bookRef.current?.locations.length() || 1,
-        currentCfi: lastCfiRef.current ?? undefined
-      });
+      flush();
     }
 
     budgetTimer.current = setInterval(credit, 2000);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("pointerdown", markActivity);
+    document.addEventListener("keydown", markActivity);
+    document.addEventListener("scroll", markActivity, true);
 
     return () => {
       if (budgetTimer.current) clearInterval(budgetTimer.current);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("pointerdown", markActivity);
+      document.removeEventListener("keydown", markActivity);
+      document.removeEventListener("scroll", markActivity, true);
+      // Unmount: credit and save immediately, not on the debounce timer.
       credit();
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (childId) void saveProgress(payload());
     };
   }, [bookId, childId]);
 
