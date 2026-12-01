@@ -181,6 +181,9 @@ export default function Reader({
   const primedRef = useRef(false);
   const pendingDirRef = useRef<1 | -1 | 0>(0);
   const locTotalRef = useRef(0);
+  const dwellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingRef = useRef<{ safe: number; cfi: string } | null>(null);
+  const MIN_DWELL_MS = 8000;
   const [total, setTotal] = useState(0);
   const [locTotal, setLocTotal] = useState(0);
   const [status, setStatus] = useState("Loading book\u2026");
@@ -401,21 +404,34 @@ export default function Reader({
           }
           lastCfiRef.current = cfi;
           lastLocRef.current = safe;
-          if (safe > maxRef.current) {
-            maxRef.current = safe;
-            setHighest(safe);
-          }
+          // Always remember where they are so reopen resumes correctly.
+          // Only raise the high-water mark after the page has been on screen long enough.
+          pendingRef.current = { safe, cfi };
+          if (dwellTimer.current) clearTimeout(dwellTimer.current);
           if (childId && saveTimer.current) clearTimeout(saveTimer.current);
           if (childId) {
             saveTimer.current = setTimeout(() => {
               void saveProgress({
                 childId,
                 bookId,
-                maxLocation: Math.max(safe, maxRef.current),
+                maxLocation: maxRef.current,
                 totalLocations: bookRef.current?.locations.length() || 1,
                 currentCfi: cfi
-              }).then((unlocked) => applyUnlocks(unlocked ?? []));
+              });
             }, 400);
+            dwellTimer.current = setTimeout(() => {
+              const pending = pendingRef.current;
+              if (!pending || pending.safe <= maxRef.current) return;
+              maxRef.current = pending.safe;
+              setHighest(pending.safe);
+              void saveProgress({
+                childId,
+                bookId,
+                maxLocation: pending.safe,
+                totalLocations: bookRef.current?.locations.length() || 1,
+                currentCfi: pending.cfi
+              }).then((unlocked) => applyUnlocks(unlocked ?? []));
+            }, MIN_DWELL_MS);
           }
         });
 
@@ -466,6 +482,7 @@ export default function Reader({
     void boot();
     return () => {
       cancelled = true;
+      if (dwellTimer.current) clearTimeout(dwellTimer.current);
     };
   }, [bookId, childId, epubPath, startLocation]);
 
@@ -489,17 +506,8 @@ export default function Reader({
     if (!cfi) return;
     const idx = book.locations.locationFromCfi(cfi);
     const safe = Number.isFinite(idx) ? Math.max(0, idx) : 0;
-    if (safe > maxRef.current) {
-      maxRef.current = safe;
-      setHighest(safe);
-      const length = book.locations.length() || total;
-      if (childId) void saveProgress({
-        childId,
-        bookId,
-        maxLocation: safe,
-        totalLocations: length
-      }).then((unlocked) => applyUnlocks(unlocked ?? []));
-    }
+    // High-water mark is raised by the dwell timer in the relocated handler.
+    void safe;
   }
 
   turnRef.current = (dir) => void updateFromRendition(dir);
