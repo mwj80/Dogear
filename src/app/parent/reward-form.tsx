@@ -125,7 +125,7 @@ export default function RewardForm({ kids, books, markup = 1.2, availableCents =
       {(() => {
         const option = GIFT_OPTIONS.find((item) => item.id === curatedId);
         const cost = curatedId === "custom" ? 0 : Math.round((option?.amount ?? 0) * markup * 100);
-        const over = availableCents - allocatedCents - cost < 0;
+        const over = cost > 0 && availableCents - allocatedCents - cost < 0;
         return over ? (
           <p className="muted" style={{ color: "#b45309" }}>
             This costs more than the remaining balance. You can still save it; add funds before it unlocks.{" "}

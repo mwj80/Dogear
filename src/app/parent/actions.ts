@@ -172,6 +172,7 @@ export async function createFinishReward(formData: FormData) {
   await recheckHousehold(household.household_id);
   revalidatePath("/parent");
   revalidatePath("/parent/reward/new");
+  revalidatePath("/kid", "layout");
   redirect("/parent/reward/new?added=1");
 }
 
@@ -267,7 +268,8 @@ export async function updateReward(formData: FormData) {
   `;
   await recheckHousehold(household.household_id);
   revalidatePath("/parent");
-  revalidatePath("/kid");
+  revalidatePath("/parent/reward/new");
+  revalidatePath("/kid", "layout");
 }
 
 /** Resets this household to a mid-book test state with a representative reward set and a demo class. */

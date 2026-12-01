@@ -257,6 +257,8 @@ export async function toggleShowRewardCodes(formData: FormData) {
   `;
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
+  revalidatePath("/parent/reward/new");
   revalidatePath(`/kid/${childId}`);
+  revalidatePath("/kid", "layout");
   redirect(`/parent/kid/new?codes=${on ? "on" : "off"}&name=${encodeURIComponent(name)}`);
 }

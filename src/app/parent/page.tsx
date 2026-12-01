@@ -308,6 +308,8 @@ export default async function ParentPage({
                 {decodeEscapes(release.face_value)}
                 {" · "}
                 {release.provider === "roblox" || release.provider === "clash_royale" ? "Gift card" : "Gift card"}
+                {" · "}
+                <span style={{ textTransform: "capitalize" }}>{release.status.replace(/_/g, " ")}</span>
                 {/* Game account identifier mothballed — re-enable when automated third-party redeem is ready
                 {" · "}
                 {release.status === "unmatched"
