@@ -179,7 +179,10 @@ export default function Reader({
   const lastCfiRef = useRef<string | null>(null);
   const lastLocRef = useRef(-1);
   const primedRef = useRef(false);
+  const pendingDirRef = useRef<1 | -1 | 0>(0);
+  const locTotalRef = useRef(0);
   const [total, setTotal] = useState(0);
+  const [locTotal, setLocTotal] = useState(0);
   const [status, setStatus] = useState("Loading book\u2026");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
@@ -388,9 +391,13 @@ export default function Reader({
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const safe = Number.isFinite(idx) ? Math.max(0, idx) : 0;
           if (primedRef.current && cfi !== lastCfiRef.current) {
-            const dir = lastLocRef.current < 0 || safe >= lastLocRef.current ? 1 : -1;
+            let dir: 1 | -1 = 1;
+            if (lastLocRef.current >= 0 && safe < lastLocRef.current) dir = -1;
+            else if (lastLocRef.current >= 0 && safe === lastLocRef.current && pendingDirRef.current) dir = pendingDirRef.current;
+            else if (pendingDirRef.current) dir = pendingDirRef.current;
             viewRef.current = Math.max(1, viewRef.current + dir);
             setPage(viewRef.current);
+            pendingDirRef.current = 0;
           }
           lastCfiRef.current = cfi;
           lastLocRef.current = safe;
@@ -416,7 +423,8 @@ export default function Reader({
           await book.locations.generate(1600);
           if (cancelled) return;
           const length = book.locations.length() || 1;
-          setTotal(length);
+          locTotalRef.current = length;
+          setLocTotal(length);
           // A screen at 100% holds ~500 chars; locations are 1600, so ~3 screens per location.
           const visualTotal = Math.max(1, Math.round(length * 1600 / 500));
           setTotal(visualTotal);
@@ -473,6 +481,7 @@ export default function Reader({
     const rendition = renditionRef.current;
     const book = bookRef.current;
     if (!rendition || !book) return;
+    pendingDirRef.current = direction === "next" ? 1 : -1;
     if (direction === "next") await rendition.next();
     else await rendition.prev();
     const loc = rendition.currentLocation();
@@ -520,7 +529,7 @@ export default function Reader({
     setSize(next);
   }
 
-  const pct = total ? Math.round(((highest + 1) / total) * 100) : 0;
+  const pct = locTotal ? Math.min(100, Math.round(((highest + 1) / locTotal) * 100)) : 0;
   const readDelta = Math.max(0, highest - startLocation);
 
   const active = items.filter((r) => r.status === "active");
