@@ -396,7 +396,11 @@ export default function Reader({
           });
         });
 
-        await rendition.display(startCfi ?? undefined);
+        try {
+          await rendition.display(startCfi ?? undefined);
+        } catch {
+          await rendition.display();
+        }
         if (cancelled) return;
         setStatus("");
 
@@ -465,7 +469,7 @@ export default function Reader({
             unlocked = await saveProgress({
               childId,
               bookId,
-              maxLocation: Math.max(resumeIdx, maxRef.current),
+              maxLocation: creditedMaxRef.current,
               totalLocations: length
             }) ?? [];
           }
@@ -521,9 +525,10 @@ export default function Reader({
       accumulate();
       const affordable = Math.floor(readMsRef.current / LOCATION_MS);
       const gap = furthestRef.current - creditedMaxRef.current;
-      if (affordable >= gap) {
+      const hintGap = furthestRef.current - Math.max(creditedMaxRef.current, sessionStartRef.current);
+      if (hintGap <= affordable) {
         setHint(false);
-      } else if (newPagesRef.current >= 5 && gap > 0 && !hintShownRef.current) {
+      } else if (newPagesRef.current >= 5 && hintGap > affordable + 2 && !hintShownRef.current) {
         hintShownRef.current = true;
         setHint(true);
       }
@@ -603,10 +608,11 @@ export default function Reader({
       const href = anchor.getAttribute("href") ?? "";
       if (href !== `/kid/${childId}`) return;
       e.preventDefault();
+      e.stopPropagation();
       void leave(href);
     }
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
   }, [bookId, childId, initialTotal, router]);
 
   function retry() {
