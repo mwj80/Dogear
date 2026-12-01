@@ -183,6 +183,9 @@ export default function Reader({
   const lastLocRef = useRef(-1);
   const primedRef = useRef(false);
   const movedRef = useRef(false);
+  const dirRef = useRef<1 | -1>(1);
+  const turningRef = useRef(false);
+  const pageRef = useRef(1);
   const pendingDirRef = useRef<1 | -1 | 0>(0);
   const locTotalRef = useRef(0);
   const readMsRef = useRef(0);
@@ -435,18 +438,31 @@ export default function Reader({
           const cfi = loc?.start?.cfi;
           if (!cfi || !bookRef.current) return;
           if (!primedRef.current) return;
+          if (cfi === lastCfiRef.current) return;
           movedRef.current = true;
           const idx = bookRef.current.locations.locationFromCfi(cfi);
-          const safe = Number.isFinite(idx) ? Math.max(0, idx) : 0;
+          const at = Number.isFinite(idx) ? Math.max(0, idx) : 0;
           const length = bookRef.current.locations.length() || 1;
           const visualTotal = Math.max(1, Math.round(length * 1600 / 500));
-          const pageNow = Math.max(1, Math.round((safe / length) * visualTotal));
+          const base = (n: number) => Math.max(1, Math.round((n / length) * visualTotal));
+          const ceilOf = (n: number) => Math.max(base(n), base(n + 1) - 1);
+          let pageNow: number;
+          if (turningRef.current) {
+            pageNow = pageRef.current + dirRef.current;
+            pageNow = Math.max(base(at), Math.min(ceilOf(at), pageNow));
+          } else {
+            pageNow = base(at);
+          }
+          pageNow = Math.max(1, Math.min(visualTotal, pageNow));
+          pageRef.current = pageNow;
           viewRef.current = pageNow;
           setPage(pageNow);
           lastCfiRef.current = cfi;
-          lastLocRef.current = safe;
-          if (safe > furthestRef.current) {
-            furthestRef.current = safe;
+          lastLocRef.current = at;
+          turningRef.current = false;
+          dirRef.current = 1;
+          if (at > furthestRef.current) {
+            furthestRef.current = at;
             newPagesRef.current = furthestRef.current - sessionStartRef.current;
           }
           lastActivityRef.current = Date.now();
@@ -489,6 +505,7 @@ export default function Reader({
           lastCfiRef.current = shown;
           lastLocRef.current = resumeIdx;
           const seed = Math.max(1, Math.round((resumeIdx / length) * visualTotal));
+          pageRef.current = seed;
           viewRef.current = seed;
           setPage(seed);
           primedRef.current = true;
@@ -659,7 +676,9 @@ export default function Reader({
     const rendition = renditionRef.current;
     const book = bookRef.current;
     if (!rendition || !book) return;
-    pendingDirRef.current = direction === "next" ? 1 : -1;
+    dirRef.current = direction === "next" ? 1 : -1;
+    turningRef.current = true;
+    pendingDirRef.current = dirRef.current;
     if (direction === "next") await rendition.next();
     else await rendition.prev();
     const loc = rendition.currentLocation();
