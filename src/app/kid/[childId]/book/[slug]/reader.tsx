@@ -215,6 +215,7 @@ export default function Reader({
   const [highest, setHighest] = useState(startLocation);
   const [size, setSize] = useState(110);
   const [night, setNight] = useState(false);
+  const [focus, setFocus] = useState(false);
   const maxRef = useRef(startLocation);
   const prefs = useRef({ size: 110, night: false });
   const router = useRouter();
@@ -241,6 +242,68 @@ export default function Reader({
     prefs.current.night = savedNight;
     setNight(savedNight);
   }, []);
+
+  function enterFocus() {
+    setFocus(true);
+    try { void document.documentElement.requestFullscreen?.(); } catch { /* iOS Safari */ }
+  }
+  function exitFocus() {
+    setFocus(false);
+    if (document.fullscreenElement) {
+      try { void document.exitFullscreen?.(); } catch { /* already exited */ }
+    }
+  }
+
+  useEffect(() => {
+    function onFullscreen() {
+      if (!document.fullscreenElement) setFocus(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setFocus(false);
+    }
+    document.addEventListener("fullscreenchange", onFullscreen);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      document.removeEventListener("keydown", onKey);
+      if (document.fullscreenElement) {
+        try { void document.exitFullscreen?.(); } catch { /* already exited */ }
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    function fit() {
+      const host = hostRef.current;
+      const rendition = renditionRef.current;
+      if (!host || !rendition) return;
+      const cfi = rendition.currentLocation()?.start?.cfi;
+      const stage = host.parentElement;
+      const h = focus
+        ? (stage?.clientHeight || Math.max(420, Math.floor(window.innerHeight * 0.6)))
+        : Math.max(420, Math.floor(window.innerHeight * 0.6));
+      host.style.height = `${h}px`;
+      rendition.resize(host.clientWidth, h);
+      if (cfi) {
+        try { void rendition.display(cfi); } catch { /* invalid cfi */ }
+      }
+    }
+    const frame = requestAnimationFrame(() => {
+      requestAnimationFrame(() => { if (!cancelled) fit(); });
+    });
+    function onResize() { if (focus) fit(); }
+    if (focus) {
+      window.addEventListener("resize", onResize);
+      window.addEventListener("orientationchange", onResize);
+    }
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
+    };
+  }, [focus]);
 
   useEffect(() => {
     prefs.current = { size, night };
@@ -803,14 +866,14 @@ export default function Reader({
   const sizeIdx = SIZES.indexOf(size);
 
   return (
-    <div>
-      {hint && (
+    <div className={[focus && "reader-focus", night && "night"].filter(Boolean).join(" ") || undefined}>
+      {!focus && hint && (
         <p className="muted" style={{ margin: "0.25rem 0" }}>
           Slow down a little — pages count when you read them
         </p>
       )}
 
-      {(assignments.length > 0 || active.length > 0) && (
+      {!focus && (assignments.length > 0 || active.length > 0) && (
         <p style={{ margin: "0.25rem 0" }}>
           <button type="button" className="btn secondary" style={{ fontSize: "0.85rem", padding: "0.3rem 0.7rem" }}
             onClick={() => setShowDetails((v) => !v)}>
@@ -818,7 +881,7 @@ export default function Reader({
           </button>
         </p>
       )}
-      {showDetails && assignments.length > 0 && (
+      {!focus && showDetails && assignments.length > 0 && (
         <div className="banner">
           <p className="muted">
             {assignments.length} assignments{" · "}
@@ -865,7 +928,7 @@ export default function Reader({
           })}
         </div>
       )}
-      {showDetails && active.length > 0 && (
+      {!focus && showDetails && active.length > 0 && (
         <div className="banner">
           {active.map((r) => {
             const target = targetOf(r, total);
@@ -901,21 +964,21 @@ export default function Reader({
           })}
         </div>
       )}
-      {unlocked.length > 0 && active.length === 0 && (
+      {!focus && unlocked.length > 0 && active.length === 0 && (
         <div className="banner done">
           {unlocked.map((r) => (
             <p key={r.id}>Unlocked: {r.face_value}</p>
           ))}
         </div>
       )}
-      {!locTotal ? (
+      {!focus && !locTotal ? (
         <p>Loading pages…</p>
-      ) : (
+      ) : !focus ? (
         <p className={pageStatus}>
           Page {page}
           {total ? ` of ${total}` : ""} · Highest reached {pct}%
         </p>
-      )}
+      ) : null}
       {loadError ? (
         <div className="banner" style={{ borderColor: "var(--bad)" }}>
           <p>Could not open the book: {loadError}</p>
@@ -929,6 +992,9 @@ export default function Reader({
         </div>
       ) : status ? <p>{status}</p> : null}
       <div className="reader-tools">
+        {focus && (
+          <span className="page-label">Page {page}{total ? ` of ${total}` : ""}</span>
+        )}
         <button type="button" className="btn secondary" onClick={() => stepSize(-1)} disabled={sizeIdx <= 0}>
           A−
         </button>
@@ -939,6 +1005,11 @@ export default function Reader({
         <button type="button" className="btn secondary" onClick={() => setNight((on) => !on)}>
           {night ? "Light" : "Night"}
         </button>
+        {focus ? (
+          <button type="button" className="btn secondary" onClick={exitFocus}>Exit</button>
+        ) : (
+          <button type="button" className="btn secondary" onClick={enterFocus}>Focus</button>
+        )}
       </div>
       <div className="reader-stage">
         <div ref={hostRef} className={night ? "reader night" : "reader"} />
