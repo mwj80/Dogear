@@ -229,8 +229,6 @@ export async function ensureSchema() {
     ALTER TABLE progress
     ADD COLUMN IF NOT EXISTS current_cfi text
   `;
-}
-
   await db`
     CREATE TABLE IF NOT EXISTS book_files (
       url text PRIMARY KEY,
@@ -239,3 +237,4 @@ export async function ensureSchema() {
       stored_at timestamptz NOT NULL DEFAULT now()
     )
   `;
+}
