@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { saveProgress } from "./actions";
 
 type RewardInfo = {
@@ -33,6 +34,7 @@ type Props = {
   epubPath: string;
   startLocation: number;
   startCfi?: string | null;
+  initialTotal?: number;
   readThis: number;
   readAcross: number;
   rewards: RewardInfo[];
@@ -162,6 +164,7 @@ export default function Reader({
   epubPath,
   startLocation,
   startCfi,
+  initialTotal = 0,
   readThis,
   readAcross,
   rewards,
@@ -184,6 +187,7 @@ export default function Reader({
   const readMsRef = useRef(0);
   const creditedMaxRef = useRef(startLocation);
   const furthestRef = useRef(startLocation);
+  const sessionStartRef = useRef(startLocation);
   const visibleFromRef = useRef(0);
   const hintShownRef = useRef(false);
   const lastActivityRef = useRef(Date.now());
@@ -203,6 +207,7 @@ export default function Reader({
   const [night, setNight] = useState(false);
   const maxRef = useRef(startLocation);
   const prefs = useRef({ size: 110, night: false });
+  const router = useRouter();
 
   function applyUnlocks(unlocked: { id: string; face_value: string }[]) {
     if (!unlocked?.length) return;
@@ -391,32 +396,31 @@ export default function Reader({
           });
         });
 
-        await rendition.display();
+        await rendition.display(startCfi ?? undefined);
         if (cancelled) return;
         setStatus("");
 
         rendition.on("relocated", (loc: { start?: { cfi?: string } }) => {
           const cfi = loc?.start?.cfi;
           if (!cfi || !bookRef.current) return;
+          // Ignore the opening relocation and any repeat of the same spot.
+          if (!primedRef.current || cfi === lastCfiRef.current) return;
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const safe = Number.isFinite(idx) ? Math.max(0, idx) : 0;
-          if (primedRef.current && cfi !== lastCfiRef.current) {
-            let dir: 1 | -1 = 1;
-            if (lastLocRef.current >= 0 && safe < lastLocRef.current) dir = -1;
-            else if (lastLocRef.current >= 0 && safe === lastLocRef.current && pendingDirRef.current) dir = pendingDirRef.current;
-            else if (pendingDirRef.current) dir = pendingDirRef.current;
-            viewRef.current = Math.max(1, viewRef.current + dir);
-            setPage(viewRef.current);
-            pendingDirRef.current = 0;
-          }
+          let dir: 1 | -1 = 1;
+          if (lastLocRef.current >= 0 && safe < lastLocRef.current) dir = -1;
+          else if (lastLocRef.current >= 0 && safe === lastLocRef.current && pendingDirRef.current) dir = pendingDirRef.current;
+          else if (pendingDirRef.current) dir = pendingDirRef.current;
+          viewRef.current = Math.max(1, viewRef.current + dir);
+          setPage(viewRef.current);
+          pendingDirRef.current = 0;
           lastCfiRef.current = cfi;
           lastLocRef.current = safe;
           if (safe > furthestRef.current) {
             furthestRef.current = safe;
-            newPagesRef.current = furthestRef.current - startLocation;
+            newPagesRef.current = furthestRef.current - sessionStartRef.current;
           }
           lastActivityRef.current = Date.now();
-          // Position-only save so reopen resumes here, even if not yet credited.
           if (childId && saveTimer.current) clearTimeout(saveTimer.current);
           if (childId) {
             saveTimer.current = setTimeout(() => {
@@ -441,27 +445,27 @@ export default function Reader({
           // A screen at 100% holds ~500 chars; locations are 1600, so ~3 screens per location.
           const visualTotal = Math.max(1, Math.round(length * 1600 / 500));
           setTotal(visualTotal);
-          const seed = startLocation > 0
-            ? Math.max(1, Math.round((startLocation / length) * visualTotal))
-            : 1;
+          const shown = rendition.currentLocation()?.start?.cfi
+            ?? startCfi
+            ?? null;
+          const fromCfi = shown ? book.locations.locationFromCfi(shown) : startLocation;
+          const resumeIdx = Number.isFinite(fromCfi) ? Math.max(0, fromCfi) : startLocation;
+          sessionStartRef.current = resumeIdx;
+          furthestRef.current = Math.max(startLocation, resumeIdx);
+          creditedMaxRef.current = startLocation;
+          newPagesRef.current = 0;
+          lastCfiRef.current = shown;
+          lastLocRef.current = resumeIdx;
+          const seed = Math.max(1, Math.round((resumeIdx / length) * visualTotal));
           viewRef.current = seed;
           setPage(seed);
-          const start = Math.min(Math.max(startLocation, 0), length - 1);
-          if (startCfi) {
-            await rendition.display(startCfi);
-          } else if (start > 0) {
-            const cfi = book.locations.cfiFromLocation(start);
-            await rendition.display(cfi);
-            setPage(start + 1);
-            setHighest(Math.max(start, maxRef.current));
-          }
           primedRef.current = true;
           let unlocked: { id: string; face_value: string }[] = [];
           if (childId) {
             unlocked = await saveProgress({
               childId,
               bookId,
-              maxLocation: Math.max(start, maxRef.current),
+              maxLocation: Math.max(resumeIdx, maxRef.current),
               totalLocations: length
             }) ?? [];
           }
@@ -517,7 +521,9 @@ export default function Reader({
       accumulate();
       const affordable = Math.floor(readMsRef.current / LOCATION_MS);
       const gap = furthestRef.current - creditedMaxRef.current;
-      if (newPagesRef.current >= 5 && gap > 0 && affordable < gap && !hintShownRef.current) {
+      if (affordable >= gap) {
+        setHint(false);
+      } else if (newPagesRef.current >= 5 && gap > 0 && !hintShownRef.current) {
         hintShownRef.current = true;
         setHint(true);
       }
@@ -577,6 +583,32 @@ export default function Reader({
     };
   }, [bookId, childId]);
 
+  useEffect(() => {
+    async function leave(href: string) {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (childId) {
+        await saveProgress({
+          childId,
+          bookId,
+          maxLocation: creditedMaxRef.current,
+          totalLocations: bookRef.current?.locations.length() || initialTotal || 1,
+          currentCfi: lastCfiRef.current ?? undefined
+        });
+      }
+      router.push(href);
+    }
+    function onClick(e: MouseEvent) {
+      const anchor = (e.target as HTMLElement | null)?.closest?.("a");
+      if (!anchor) return;
+      const href = anchor.getAttribute("href") ?? "";
+      if (href !== `/kid/${childId}`) return;
+      e.preventDefault();
+      void leave(href);
+    }
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [bookId, childId, initialTotal, router]);
+
   function retry() {
     setLoadError(null);
     setStatus("Loading book…");
@@ -628,7 +660,8 @@ export default function Reader({
     setSize(next);
   }
 
-  const pct = locTotal ? Math.min(100, Math.round(((highest + 1) / locTotal) * 100)) : 0;
+  const pctBase = locTotal || initialTotal;
+  const pct = pctBase ? Math.min(100, Math.round(((highest + 1) / pctBase) * 100)) : 0;
   const readDelta = Math.max(0, highest - startLocation);
 
   const active = items.filter((r) => r.status === "active");
@@ -760,10 +793,14 @@ export default function Reader({
           ))}
         </div>
       )}
-      <p className={pageStatus}>
-        Page {page}
-        {total ? ` of ${total}` : ""} · Highest reached {pct}%
-      </p>
+      {!locTotal ? (
+        <p>Loading pages…</p>
+      ) : (
+        <p className={pageStatus}>
+          Page {page}
+          {total ? ` of ${total}` : ""} · Highest reached {pct}%
+        </p>
+      )}
       {loadError ? (
         <div className="banner" style={{ borderColor: "var(--bad)" }}>
           <p>Could not open the book: {loadError}</p>

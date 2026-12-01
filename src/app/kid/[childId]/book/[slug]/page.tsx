@@ -161,6 +161,7 @@ export default async function BookPage({
         epubPath={localEpubPath(slug) || book.epub_path}
         startLocation={startLocation}
         startCfi={(progress[0] as { current_cfi?: string } | undefined)?.current_cfi ?? null}
+        initialTotal={Number((progress[0] as { total_locations?: number } | undefined)?.total_locations ?? 0)}
         readThis={readThis}
         readAcross={readAcross}
         title={book.title}
