@@ -1,38 +1,30 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { sql } from "@/lib/db";
+import { redirect } from "next/navigation";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
+import { markRewardUsed, restoreReward } from "@/lib/reward-used";
 
 async function check(childId: string, rewardId: string) {
   await assertKidAccess(childId);
-  if (!isUuid(rewardId)) return false;
-  return true;
+  return isUuid(rewardId);
 }
 
 export async function hideReward(childId: string, rewardId: string) {
   if (!(await check(childId, rewardId))) return;
-  const db = sql();
-  await db`
-    UPDATE rewards
-    SET kid_hidden_at = now()
-    WHERE id = ${rewardId}::uuid
-      AND child_id = ${childId}::uuid
-      AND status = 'unlocked'
-      AND kid_hidden_at IS NULL
-  `;
+  await markRewardUsed(rewardId, { childId });
+  revalidatePath("/parent");
+  revalidatePath(`/parent/kid/${childId}`);
   revalidatePath(`/kid/${childId}`);
+  redirect(`/kid/${childId}`);
 }
 
 export async function unhideReward(childId: string, rewardId: string) {
   if (!(await check(childId, rewardId))) return;
-  const db = sql();
-  await db`
-    UPDATE rewards
-    SET kid_hidden_at = NULL
-    WHERE id = ${rewardId}::uuid
-      AND child_id = ${childId}::uuid
-  `;
+  await restoreReward(rewardId, { childId });
+  revalidatePath("/parent");
+  revalidatePath(`/parent/kid/${childId}`);
   revalidatePath(`/kid/${childId}`);
+  redirect(`/kid/${childId}`);
 }

@@ -159,6 +159,7 @@ export default async function KidProgressPage({
            r.criteria_json->>'mode' AS mode,
            r.unlocked_at::text AS unlocked_at,
            r.kid_hidden_at::text AS kid_hidden_at,
+           r.used_at::text AS used_at,
            b.title,
            rr.code
     FROM rewards r
@@ -178,6 +179,7 @@ export default async function KidProgressPage({
     mode: string | null;
     unlocked_at: string | null;
     kid_hidden_at: string | null;
+    used_at: string | null;
     title: string | null;
     code: string | null;
   }[];
@@ -425,7 +427,7 @@ export default async function KidProgressPage({
                 </p>
                 <p className={unlocked ? "unlocked" : "muted"} style={{ margin: "0 0 0.2rem", fontSize: "0.85rem" }}>
                   {unlocked
-                    ? `Unlocked ${reward.unlocked_at?.slice(0, 10) ?? ""}${reward.kid_hidden_at ? " (hidden by kid)" : ""}`
+                    ? `Unlocked ${reward.unlocked_at?.slice(0, 10) ?? ""}${(reward.used_at || reward.kid_hidden_at) ? ` · Used ${(reward.used_at ?? reward.kid_hidden_at)?.slice(0, 10) ?? ""}` : ""}`
                     : `${shown} / ${target || "?"}`}
                 </p>
                 {!unlocked && target > 0 && (

@@ -11,7 +11,7 @@ import { resetDemo, updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import CopyCode from "@/app/copy-code";
 import { retryRelease } from "./retry-release";
-import { markReleaseSent } from "./kid/actions";
+import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
 import { FundsBanner } from "./funds-banner";
 import { ResetDemoForm } from "./reset-demo-form";
 import { ChangeName } from "./change-name";
@@ -131,7 +131,8 @@ export default async function ParentPage({
   let dueToday = etDay();
   let dbError: string | null = null;
   let parentName: string | null = null;
-  let recentUnlocks: { face_value: string; display_name: string; unlocked_at: string }[] = [];
+  let recentUnlocks: { id: string; face_value: string; display_name: string; unlocked_at: string; cost_cents: number; has_release: boolean }[] = [];
+  let usedRewards: { id: string; face_value: string; display_name: string; unlocked_at: string; used_at: string | null; code: string | null }[] = [];
   let releases: {
     id: string;
     display_name: string;
@@ -207,15 +208,29 @@ export default async function ParentPage({
       ORDER BY a.due_date NULLS LAST, a.created_at
     `) as typeof classes;
     recentUnlocks = (await db`
-      SELECT r.face_value, c.display_name, r.unlocked_at::text AS unlocked_at
+      SELECT r.id::text AS id, r.face_value, c.display_name, r.unlocked_at::text AS unlocked_at,
+             r.cost_cents, EXISTS (SELECT 1 FROM reward_releases rr WHERE rr.reward_id = r.id) AS has_release
       FROM rewards r
       JOIN children c ON c.id = r.child_id
       WHERE r.household_id = ${household.household_id}::uuid
         AND r.status = 'unlocked'
+        AND r.used_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM reward_releases rr WHERE rr.reward_id = r.id AND rr.status = 'sent')
         AND r.unlocked_at >= ((now() AT TIME ZONE 'America/New_York')::date - 7) AT TIME ZONE 'America/New_York'
       ORDER BY r.unlocked_at DESC
       LIMIT 8
     `) as typeof recentUnlocks;
+    usedRewards = (await db`
+      SELECT r.id::text AS id, r.face_value, c.display_name,
+             r.unlocked_at::text AS unlocked_at, r.used_at::text AS used_at, rr.code
+      FROM rewards r
+      JOIN children c ON c.id = r.child_id
+      LEFT JOIN reward_releases rr ON rr.reward_id = r.id
+      WHERE r.household_id = ${household.household_id}::uuid
+        AND r.status = 'unlocked'
+        AND (r.used_at IS NOT NULL OR rr.status = 'sent')
+      ORDER BY COALESCE(r.used_at, rr.sent_at, r.unlocked_at) DESC
+    `) as typeof usedRewards;
     releases = (await db`
       SELECT rr.id::text AS id, c.display_name, rr.provider, rr.identifier,
              rr.face_value, rr.status, rr.code
@@ -338,7 +353,7 @@ export default async function ParentPage({
                     {release.status === "pending" && (
                       <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
                         <input type="hidden" name="release_id" value={release.id} />
-                        <button type="submit" className="btn secondary" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Mark sent</button>
+                        <button type="submit" className="btn secondary" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Reward used</button>
                       </form>
                     )}
                   </>
@@ -349,15 +364,47 @@ export default async function ParentPage({
           </ul>
         </div>
       )}
+      {!dbError && usedRewards.length > 0 && (
+        <div className="card">
+          <details>
+            <summary>Used rewards ({usedRewards.length})</summary>
+            <ul className="reward-list">
+              {usedRewards.map((item) => (
+                <li key={item.id}>
+                  {item.display_name} · {decodeEscapes(item.face_value)}
+                  {" · unlocked "}{item.unlocked_at?.slice(0, 10) ?? ""}
+                  {item.used_at ? ` · used ${item.used_at.slice(0, 10)}` : ""}
+                  {item.code && (
+                    <>
+                      {" · "}
+                      <CopyCode code={item.code} />
+                    </>
+                  )}
+                  <form action={restoreRewardUsed} style={{ display: "inline", marginLeft: "0.4rem" }}>
+                    <input type="hidden" name="reward_id" value={item.id} />
+                    <button type="submit" className="btn secondary" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Move back</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      )}
       {!dbError && recentUnlocks.length > 0 && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           <p className="unlocked" style={{ margin: "0 0 0.35rem" }}>Recent unlocks</p>
           <ul className="reward-list">
             {recentUnlocks.map((item) => (
-              <li key={`${item.display_name}-${item.unlocked_at}`} className="unlocked">
+              <li key={item.id} className="unlocked">
                 {item.display_name} unlocked {decodeEscapes(item.face_value)}
                 {" · "}
                 {item.unlocked_at.slice(0, 10)}
+                {item.cost_cents === 0 && !item.has_release && (
+                  <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
+                    <input type="hidden" name="reward_id" value={item.id} />
+                    <button type="submit" className="btn secondary" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Reward used</button>
+                  </form>
+                )}
               </li>
             ))}
           </ul>

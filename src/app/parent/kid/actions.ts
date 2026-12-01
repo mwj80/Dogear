@@ -8,6 +8,7 @@ import { sql } from "@/lib/db";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
+import { markRewardUsed, restoreReward } from "@/lib/reward-used";
 
 async function householdOfUser() {
   const { userId } = await auth();
@@ -222,19 +223,36 @@ export async function rejectGameRequest(formData: FormData) {
 
 export async function markReleaseSent(formData: FormData) {
   const household = await householdOfUser();
-  const releaseId = String(formData.get("release_id") ?? "");
-  if (!releaseId) throw new Error("Missing release");
   const db = sql();
-  await db`
-    UPDATE reward_releases rr
-    SET status = 'sent', sent_at = now()
-    FROM children c
-    WHERE rr.id = ${releaseId}::uuid
-      AND rr.child_id = c.id
-      AND c.household_id = ${household.household_id}::uuid
-      AND rr.status = 'pending'
-  `;
+  let rewardId = String(formData.get("reward_id") ?? "");
+  const releaseId = String(formData.get("release_id") ?? "");
+  if (!rewardId && releaseId) {
+    const rows = await db`
+      SELECT rr.reward_id::text AS reward_id
+      FROM reward_releases rr
+      JOIN children c ON c.id = rr.child_id
+      WHERE rr.id = ${releaseId}::uuid
+        AND c.household_id = ${household.household_id}::uuid
+      LIMIT 1
+    `;
+    rewardId = String((rows[0] as { reward_id?: string } | undefined)?.reward_id ?? "");
+  }
+  if (!rewardId) throw new Error("Missing reward");
+  await markRewardUsed(rewardId, { householdId: household.household_id });
   revalidatePath("/parent");
+  revalidatePath("/parent/kid");
+  revalidatePath("/kid");
+  redirect("/parent");
+}
+
+export async function restoreRewardUsed(formData: FormData) {
+  const household = await householdOfUser();
+  const rewardId = String(formData.get("reward_id") ?? "");
+  if (!rewardId) throw new Error("Missing reward");
+  await restoreReward(rewardId, { householdId: household.household_id });
+  revalidatePath("/parent");
+  revalidatePath("/parent/kid");
+  revalidatePath("/kid");
   redirect("/parent");
 }
 
