@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import { sql } from "@/lib/db";
+import { releaseAwaitingFunds } from "@/lib/check-unlocks";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { sendEmail } from "@/lib/email";
 
@@ -73,6 +74,11 @@ export async function POST(req: NextRequest) {
         }
       } catch (e) {
         console.error("funds email failed", e);
+      }
+      try {
+        await releaseAwaitingFunds(householdId);
+      } catch (e) {
+        console.error("release awaiting funds failed", e);
       }
     }
   }

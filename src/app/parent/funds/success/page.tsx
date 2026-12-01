@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { stripe } from "@/lib/stripe";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { sql } from "@/lib/db";
+import { releaseAwaitingFunds } from "@/lib/check-unlocks";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { sendEmail } from "@/lib/email";
 
@@ -73,5 +74,10 @@ export default async function FundsSuccessPage({
     });
   }
 
+  try {
+    await releaseAwaitingFunds(household.household_id);
+  } catch (e) {
+    console.error("release awaiting funds failed", e);
+  }
   redirect(`/parent?funds=${cents}`);
 }

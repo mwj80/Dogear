@@ -134,9 +134,18 @@ async function queueRelease(reward: RewardRow, childId: string) {
   const productId = json.tremendous_product_id as string | undefined;
   const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(reward.cost_cents || 0) / 100 || 5);
 
+  const shortRow = await db`
+    SELECT shortfall_cents FROM rewards WHERE id = ${reward.id}::uuid LIMIT 1
+  `;
+  const shortfall = Number(
+    (shortRow[0] as { shortfall_cents?: number } | undefined)?.shortfall_cents ?? 0
+  );
+
   let code: string | null = null;
   let status: string;
-  if (productId) {
+  if (shortfall > 0 && productId) {
+    status = "awaiting_funds";
+  } else if (productId) {
     const link = await createTremendousLink({
       amount,
       productId,
@@ -309,3 +318,74 @@ export async function recheckHousehold(householdId: string) {
 
 /** @deprecated use checkUnlocks */
 export const checkFinishBookUnlocks = checkUnlocks;
+
+/** Spend newly available balance against shortfalls and create gift cards. */
+export async function releaseAwaitingFunds(householdId: string) {
+  const db = sql();
+  const waiting = await db`
+    SELECT r.id, r.child_id, r.cost_cents, r.shortfall_cents, r.criteria_json, r.face_value,
+           rr.id AS release_id
+    FROM rewards r
+    JOIN reward_releases rr ON rr.reward_id = r.id
+    WHERE r.household_id = ${householdId}::uuid
+      AND r.status = 'unlocked'
+      AND r.shortfall_cents > 0
+      AND rr.status = 'awaiting_funds'
+    ORDER BY r.unlocked_at ASC
+  `;
+  for (const row of waiting as {
+    id: string;
+    child_id: string;
+    cost_cents: number;
+    shortfall_cents: number;
+    criteria_json: unknown;
+    face_value: string;
+    release_id: string;
+  }[]) {
+    const house = await db`
+      SELECT pot_available_cents FROM households WHERE id = ${householdId}::uuid
+    `;
+    const available = Number(
+      (house[0] as { pot_available_cents: number } | undefined)?.pot_available_cents ?? 0
+    );
+    const short = Number(row.shortfall_cents);
+    if (available < short) continue;
+    await db`
+      UPDATE households
+      SET pot_available_cents = pot_available_cents - ${short}
+      WHERE id = ${householdId}::uuid
+    `;
+    await db`
+      INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
+      VALUES (${householdId}::uuid, 'spend', ${short}, ${row.id}::uuid, 'Cover shortfall')
+    `;
+    await db`
+      UPDATE rewards SET shortfall_cents = 0 WHERE id = ${row.id}::uuid
+    `;
+    const json = typeof row.criteria_json === "string"
+      ? JSON.parse(row.criteria_json || "{}")
+      : (row.criteria_json as Record<string, unknown>) || {};
+    const productId = json.tremendous_product_id as string | undefined;
+    const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(row.cost_cents || 0) / 100 || 5);
+    if (!productId) continue;
+    const link = await createTremendousLink({
+      amount,
+      productId,
+      recipientName: "LitLoot Kid",
+      recipientEmail: "rewards@litloot.invalid",
+      externalId: `reward-${row.id}`
+    });
+    if (link) {
+      await db`
+        UPDATE reward_releases
+        SET status = 'pending', code = ${link}
+        WHERE id = ${row.release_id}::uuid
+      `;
+    } else {
+      console.error("Tremendous order failed after funding", row.id);
+      await db`
+        UPDATE reward_releases SET status = 'failed' WHERE id = ${row.release_id}::uuid
+      `;
+    }
+  }
+}

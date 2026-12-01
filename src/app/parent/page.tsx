@@ -229,7 +229,7 @@ export default async function ParentPage({
       FROM reward_releases rr
       JOIN children c ON c.id = rr.child_id
       WHERE c.household_id = ${household.household_id}::uuid
-        AND rr.status IN ('pending', 'unmatched', 'failed')
+        AND rr.status IN ('pending', 'unmatched', 'failed', 'awaiting_funds')
       ORDER BY rr.created_at DESC
     `) as typeof releases;
   } catch (err) {
@@ -315,7 +315,12 @@ export default async function ParentPage({
                   ? "no account saved"
                   : release.identifier}
                 */}
-                {release.status === "failed" ? (
+                {release.status === "awaiting_funds" ? (
+                  <>
+                    {" · "}
+                    <span className="muted">Reward unlocked — needs more funds. Add funds to release the gift card.</span>
+                  </>
+                ) : release.status === "failed" ? (
                   <>
                     {" · "}
                     <span className="muted">Gift card couldn't be created, retry</span>

@@ -190,7 +190,7 @@ export async function ensureSchema() {
       provider text NOT NULL,
       identifier text NOT NULL,
       face_value text NOT NULL,
-      status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'unmatched', 'failed')),
+      status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'unmatched', 'failed', 'awaiting_funds')),
       created_at timestamptz DEFAULT now(),
       sent_at timestamptz,
       UNIQUE (reward_id)
@@ -207,7 +207,7 @@ export async function ensureSchema() {
   await db`
     ALTER TABLE reward_releases
     ADD CONSTRAINT reward_releases_status_check
-    CHECK (status IN ('pending', 'sent', 'unmatched', 'failed'))
+    CHECK (status IN ('pending', 'sent', 'unmatched', 'failed', 'awaiting_funds'))
   `;
   await db`
     CREATE TABLE IF NOT EXISTS kid_sign_in_attempts (
