@@ -170,6 +170,7 @@ export default function Reader({
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
+  const turnRef = useRef<(dir: "next" | "prev") => void>(() => {});
   const renditionRef = useRef<EpubRendition | null>(null);
   const bookRef = useRef<EpubBook | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -327,6 +328,23 @@ export default function Reader({
             doc.querySelectorAll(sel).forEach((el) => el.remove());
           };
           remove("#pg-header, #pg-footer, .pg-boilerplate, .pgheader");
+          // Swipe inside the iframe (touches here do not reach the outer stage)
+          let sx = 0, sy = 0;
+          doc.addEventListener("touchstart", (ev: TouchEvent) => {
+            const t = ev.changedTouches[0];
+            if (!t) return;
+            sx = t.clientX;
+            sy = t.clientY;
+          }, { passive: true });
+          doc.addEventListener("touchend", (ev: TouchEvent) => {
+            const t = ev.changedTouches[0];
+            if (!t) return;
+            const dx = t.clientX - sx;
+            const dy = t.clientY - sy;
+            if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+            turnRef.current(dx < 0 ? "next" : "prev");
+          }, { passive: true });
+
           // Disable internal links so chapter jumps don't break the reader
           doc.querySelectorAll("a").forEach((a) => {
             a.removeAttribute("href");
@@ -457,6 +475,8 @@ export default function Reader({
     }
   }
 
+  turnRef.current = (dir) => void updateFromRendition(dir);
+
   function onTouchStart(e: React.TouchEvent) {
     const t = e.changedTouches[0];
     if (!t) return;
@@ -471,7 +491,7 @@ export default function Reader({
     if (!t) return;
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
-    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
     void updateFromRendition(dx < 0 ? "next" : "prev");
   }
 
