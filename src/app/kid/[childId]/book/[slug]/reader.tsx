@@ -185,6 +185,7 @@ export default function Reader({
   const pendingDirRef = useRef<1 | -1 | 0>(0);
   const locTotalRef = useRef(0);
   const readMsRef = useRef(0);
+  const sessionMsRef = useRef(0);
   const creditedMaxRef = useRef(startLocation);
   const furthestRef = useRef(startLocation);
   const sessionStartRef = useRef(startLocation);
@@ -407,17 +408,14 @@ export default function Reader({
         rendition.on("relocated", (loc: { start?: { cfi?: string } }) => {
           const cfi = loc?.start?.cfi;
           if (!cfi || !bookRef.current) return;
-          // Ignore the opening relocation and any repeat of the same spot.
-          if (!primedRef.current || cfi === lastCfiRef.current) return;
+          if (!primedRef.current) return;
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const safe = Number.isFinite(idx) ? Math.max(0, idx) : 0;
-          let dir: 1 | -1 = 1;
-          if (lastLocRef.current >= 0 && safe < lastLocRef.current) dir = -1;
-          else if (lastLocRef.current >= 0 && safe === lastLocRef.current && pendingDirRef.current) dir = pendingDirRef.current;
-          else if (pendingDirRef.current) dir = pendingDirRef.current;
-          viewRef.current = Math.max(1, viewRef.current + dir);
-          setPage(viewRef.current);
-          pendingDirRef.current = 0;
+          const length = bookRef.current.locations.length() || 1;
+          const visualTotal = Math.max(1, Math.round(length * 1600 / 500));
+          const pageNow = Math.max(1, Math.round((safe / length) * visualTotal));
+          viewRef.current = pageNow;
+          setPage(pageNow);
           lastCfiRef.current = cfi;
           lastLocRef.current = safe;
           if (safe > furthestRef.current) {
@@ -506,6 +504,7 @@ export default function Reader({
       if (focused && visibleFromRef.current) {
         const delta = Math.min(60000, now - visibleFromRef.current);
         readMsRef.current += delta;
+        sessionMsRef.current += delta;
       }
       visibleFromRef.current = focused ? now : 0;
       readMsRef.current = Math.min(readMsRef.current, LOCATION_MS * 2);
@@ -525,10 +524,10 @@ export default function Reader({
       accumulate();
       const affordable = Math.floor(readMsRef.current / LOCATION_MS);
       const gap = furthestRef.current - creditedMaxRef.current;
-      const hintGap = furthestRef.current - Math.max(creditedMaxRef.current, sessionStartRef.current);
-      if (hintGap <= affordable) {
+      const sessionAffordable = sessionMsRef.current / LOCATION_MS;
+      if (newPagesRef.current <= sessionAffordable) {
         setHint(false);
-      } else if (newPagesRef.current >= 5 && hintGap > affordable + 2 && !hintShownRef.current) {
+      } else if (newPagesRef.current >= 5 && newPagesRef.current > sessionAffordable + 2 && !hintShownRef.current) {
         hintShownRef.current = true;
         setHint(true);
       }
@@ -591,16 +590,19 @@ export default function Reader({
   useEffect(() => {
     async function leave(href: string) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      if (childId) {
-        await saveProgress({
-          childId,
-          bookId,
-          maxLocation: creditedMaxRef.current,
-          totalLocations: bookRef.current?.locations.length() || initialTotal || 1,
-          currentCfi: lastCfiRef.current ?? undefined
-        });
+      try {
+        if (childId) {
+          await saveProgress({
+            childId,
+            bookId,
+            maxLocation: creditedMaxRef.current,
+            totalLocations: bookRef.current?.locations.length() || initialTotal || 1,
+            currentCfi: lastCfiRef.current ?? undefined
+          });
+        }
+      } finally {
+        router.push(href);
       }
-      router.push(href);
     }
     function onClick(e: MouseEvent) {
       const anchor = (e.target as HTMLElement | null)?.closest?.("a");
