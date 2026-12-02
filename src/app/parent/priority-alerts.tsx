@@ -69,15 +69,14 @@ export async function missingBookAlerts(householdId: string, childId?: string): 
 export function bookAlert(row: Missing, today: string): Alert {
   const overdue = !!row.due_date && row.due_date < today;
   const due = row.due_date ? ` (due ${row.due_date})` : "";
-  const paidAndAvailable =
-    Number(row.price_cents) > 0 && !row.drm_required && row.license_status === "available";
-  if (paidAndAvailable) {
-    const price = (Number(row.price_cents) / 100).toFixed(2);
+  const available = !row.drm_required && row.license_status === "available";
+  if (available) {
+    const cents = Number(row.price_cents);
     return {
       id: `book-${row.display_name}-${row.book_title}`,
       text: `${row.display_name} needs ${row.book_title} for ${row.class_name}${due}.`,
       href: `/parent/shop?q=${encodeURIComponent(row.book_title)}`,
-      linkLabel: `Add for $${price}`,
+      linkLabel: cents > 0 ? `Add for $${(cents / 100).toFixed(2)}` : "Add for free",
       overdue
     };
   }

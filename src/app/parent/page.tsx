@@ -251,21 +251,30 @@ export default async function ParentPage({
     .reduce((n, r) => n + Number(r.cost_cents), 0);
   let notices: { id: string; message: string }[] = [];
   if (household) {
-    const db2 = sql();
-    notices = (await db2`
-      SELECT id::text AS id, message
-      FROM parent_notices
-      WHERE household_id = ${household.household_id}::uuid AND dismissed = false
-      ORDER BY created_at DESC
-      LIMIT 5
-    `) as { id: string; message: string }[];
+    try {
+      const db2 = sql();
+      notices = (await db2`
+        SELECT id::text AS id, message
+        FROM parent_notices
+        WHERE household_id = ${household.household_id}::uuid AND dismissed = false
+        ORDER BY created_at DESC
+        LIMIT 5
+      `) as { id: string; message: string }[];
+    } catch {
+      notices = [];
+    }
   }
 
   const remainingCents = availableCents - allocatedCents;
   const overdrawn = remainingCents < 0;
   const alerts: Alert[] = [];
-  if (household) {
-    const missing = await missingBookAlerts(household.household_id);
+  if (household && !dbError) {
+    let missing: Awaited<ReturnType<typeof missingBookAlerts>> = [];
+    try {
+      missing = await missingBookAlerts(household.household_id);
+    } catch {
+      missing = [];
+    }
     const bookAlerts = missing.map((row) => bookAlert(row, dueToday));
     bookAlerts.sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.text.localeCompare(b.text));
     alerts.push(...bookAlerts);
