@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
+import { readKidSession } from "@/lib/kid-auth";
+import { signOutKid } from "../../../sign-in/actions";
 import { isUuid } from "@/lib/ids";
 import { localEpubPath } from "@/lib/gutenberg-classics";
 import { ensureClassics } from "@/lib/ensure-classics";
@@ -164,6 +166,11 @@ export default async function BookPage({
     <main>
       <header className="top">
         <Link href={`/kid/${kid.id}`}>Kid Home</Link>
+        {(await readKidSession()) === kid.id && (
+          <form action={signOutKid}>
+            <button type="submit" style={{ background: "none", border: "none", color: "#fff", cursor: "pointer", font: "inherit", padding: "0 0.4rem", minHeight: "44px" }}>Sign out</button>
+          </form>
+        )}
       </header>
       <h1>{book.title}</h1>
       <p>

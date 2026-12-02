@@ -262,7 +262,16 @@ export default async function KidHomePage({
   return (
     <main>
       <header className="top">
-        {isOwnSession ? <Link href="/">✨ LitLoot</Link> : <Link href="/parent">Back to parent</Link>}
+        {isOwnSession ? (
+          <>
+            <Link href="/">✨ LitLoot</Link>
+            <form action={signOutKid}>
+              <button type="submit" style={{ background: "none", border: "none", color: "#fff", cursor: "pointer", font: "inherit", padding: "0 0.4rem", minHeight: "44px" }}>Sign out</button>
+            </form>
+          </>
+        ) : (
+          <Link href="/parent">Back to parent</Link>
+        )}
       </header>
       <h1 style={{ fontStyle: "italic", textDecoration: "underline", color: "var(--ink)" }}>
         Hi, {kid.display_name}

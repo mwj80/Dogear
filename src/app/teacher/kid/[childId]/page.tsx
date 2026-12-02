@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { TeacherHeader } from "../../header";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
@@ -152,9 +153,7 @@ export default async function TeacherKidPage({
 
   return (
     <main>
-      <header className="top">
-        <Link href="/teacher">Back to teacher</Link>
-      </header>
+      <TeacherHeader dual={teacher.dual} />
       <h1 style={{ color: "var(--ink)" }}>
         {kid.display_name}
       </h1>

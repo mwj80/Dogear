@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
+import { TeacherHeader } from "./header";
 import { etDay } from "@/lib/today";
 import { requireTeacher } from "@/lib/teacher-access";
 
@@ -116,9 +117,7 @@ export default async function TeacherPage({
 
   return (
     <main>
-      <header className="top">
-        {teacher.dual ? <Link href="/parent">Back to parent</Link> : null}
-      </header>
+      <TeacherHeader dual={teacher.dual} />
       <h1>Teacher</h1>
       {formError && <div className="warning">{formError}</div>}
       <p>Create a class and share the join code. Parents add their kids.</p>

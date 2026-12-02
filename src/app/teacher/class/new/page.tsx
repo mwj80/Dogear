@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
+import { TeacherHeader } from "../../header";
 import { requireTeacher } from "@/lib/teacher-access";
 import { createClass } from "../../actions";
 import { SubmitButton } from "../../../submit-button";
@@ -11,9 +12,7 @@ export default async function NewClassPage() {
 
   return (
     <main>
-      <header className="top">
-        <Link href="/teacher">Back to teacher</Link>
-      </header>
+      <TeacherHeader dual={teacher.dual} />
       <h1>New class</h1>
 
       <div className="card">

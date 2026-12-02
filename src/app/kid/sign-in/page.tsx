@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { signInKid } from "./actions";
+import { readKidSession } from "@/lib/kid-auth";
 
 export const metadata = { title: "Kid sign in" };
 
@@ -8,6 +10,8 @@ export default async function KidSignInPage({
 }: {
   searchParams: Promise<{ error?: string; next?: string }>;
 }) {
+  const session = await readKidSession();
+  if (session) redirect(`/kid/${session}`);
   const params = await searchParams;
   const error =
     params.error === "missing"

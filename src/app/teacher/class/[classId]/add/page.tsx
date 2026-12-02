@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TeacherHeader } from "../../../header";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { requireTeacher } from "@/lib/teacher-access";
@@ -51,9 +52,7 @@ export default async function ClassAdminPage({
 
   return (
     <main>
-      <header className="top">
-        <Link href="/teacher">Back to teacher</Link>
-      </header>
+      <TeacherHeader dual={teacher.dual} />
       {formError && <div className="warning">{formError}</div>}
       <h1>Class Administration</h1>
       <p className="muted">{klass.name}</p>

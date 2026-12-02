@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TeacherHeader } from "../../../header";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { requireTeacher } from "@/lib/teacher-access";
@@ -59,9 +60,7 @@ export default async function EditAssignmentPage({
 
   return (
     <main>
-      <header className="top">
-        <Link href="/teacher">Back to teacher</Link>
-      </header>
+      <TeacherHeader dual={teacher.dual} />
       {saved && !formError && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           <p className="unlocked">Assignment saved.</p>

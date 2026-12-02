@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TeacherHeader } from "../../../header";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { requireTeacher } from "@/lib/teacher-access";
@@ -34,9 +35,7 @@ export default async function AssignPage({
 
   return (
     <main>
-      <header className="top">
-        <Link href="/teacher">Back to teacher</Link>
-      </header>
+      <TeacherHeader dual={teacher.dual} />
       {formError && <div className="warning">{formError}</div>}
       <h1>Assign to {klass.name}</h1>
 
