@@ -7,6 +7,7 @@ import { auth } from "@clerk/nextjs/server";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { sendEmail } from "@/lib/email";
+import { grantFreeAssignmentBooks } from "@/lib/assignment-books";
 
 export async function joinClassAsKid(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
@@ -41,17 +42,7 @@ export async function joinClassAsKid(formData: FormData) {
     ON CONFLICT DO NOTHING
   `;
 
-  // Give the kid the assignment books so they can read them
-  const books = await db`
-    SELECT DISTINCT book_id FROM assignments WHERE class_id = ${klass.id}::uuid
-  `;
-  for (const b of books as { book_id: string }[]) {
-    await db`
-      INSERT INTO kid_books (child_id, book_id, purchased_by)
-      VALUES (${kid.id}::uuid, ${b.book_id}::uuid, 'self')
-      ON CONFLICT DO NOTHING
-    `;
-  }
+  await grantFreeAssignmentBooks(kid.id, klass.id);
 
   if (kid.household_id) {
     await db`

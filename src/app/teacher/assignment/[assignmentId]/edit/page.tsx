@@ -49,6 +49,16 @@ export default async function EditAssignmentPage({
     id: string;
     title: string;
   }[];
+  const started = await db`
+    SELECT 1
+    FROM progress p
+    JOIN enrollments e ON e.child_id = p.child_id
+    JOIN assignments a ON a.class_id = e.class_id AND a.book_id = p.book_id
+    WHERE a.id = ${assignmentId}::uuid
+      AND p.max_location > 0
+    LIMIT 1
+  `;
+  const hasProgress = Boolean(started[0]);
 
   return (
     <main>
@@ -61,7 +71,7 @@ export default async function EditAssignmentPage({
 
       <div className="card">
         <h2 style={{ textDecoration: "underline" }}>Details</h2>
-        <EditForm assignment={assignment} books={books} />
+        <EditForm assignment={assignment} books={books} hasProgress={hasProgress} />
       </div>
     </main>
   );

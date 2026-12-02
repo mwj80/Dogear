@@ -10,6 +10,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { newClassCode } from "@/lib/class-code";
+import { grantFreeAssignmentBooks, grantFreeBookToClass } from "@/lib/assignment-books";
 
 async function teacherOfUser() {
   const { userId } = await auth();
@@ -96,6 +97,7 @@ export async function enrollKid(formData: FormData) {
     VALUES (${classId}::uuid, ${childId}::uuid)
     ON CONFLICT DO NOTHING
   `;
+  await grantFreeAssignmentBooks(childId, classId);
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");
@@ -151,24 +153,7 @@ export async function createAssignment(formData: FormData) {
     )
   `;
 
-  // Grant free non-DRM books to enrolled kids who don't have them
-  const bookRows = await db`
-    SELECT price_cents, COALESCE(drm_required, false) AS drm_required
-    FROM books WHERE id = ${bookId}::uuid LIMIT 1
-  `;
-  const book = bookRows[0] as { price_cents: number; drm_required: boolean } | undefined;
-  if (book && book.price_cents === 0 && !book.drm_required) {
-    const kids = await db`
-      SELECT child_id FROM enrollments WHERE class_id = ${classId}::uuid
-    `;
-    for (const k of kids as { child_id: string }[]) {
-      await db`
-        INSERT INTO kid_books (child_id, book_id, purchased_by)
-        VALUES (${k.child_id}::uuid, ${bookId}::uuid, 'self')
-        ON CONFLICT DO NOTHING
-      `;
-    }
-  }
+  await grantFreeBookToClass(classId, bookId);
 
   revalidatePath("/teacher");
   revalidatePath("/kid");
@@ -186,6 +171,15 @@ export async function updateAssignment(formData: FormData) {
   if (!assignmentId || !bookId || !title) fail(assignmentId ? `/teacher/assignment/${assignmentId}/edit` : "/teacher", "Assignment, book, and title are required");
   if (goal === "pages" && (!pages || pages < 1)) fail(assignmentId ? `/teacher/assignment/${assignmentId}/edit` : "/teacher", "Enter a page count");
   const db = sql();
+  const before = await db`
+    SELECT a.book_id::text AS book_id, a.class_id::text AS class_id
+    FROM assignments a
+    JOIN classes cl ON cl.id = a.class_id
+    WHERE a.id = ${assignmentId}::uuid
+      AND cl.teacher_user_id = ${teacher.user_id}::uuid
+    LIMIT 1
+  `;
+  const prior = before[0] as { book_id: string; class_id: string } | undefined;
   const type = goal === "pages" ? "total_pages" : "finish_book";
   const criteria = goal === "pages" ? JSON.stringify({ pages }) : "{}";
   await db`
@@ -200,6 +194,9 @@ export async function updateAssignment(formData: FormData) {
       AND a.class_id = cl.id
       AND cl.teacher_user_id = ${teacher.user_id}::uuid
   `;
+  if (prior && prior.book_id !== bookId) {
+    await grantFreeBookToClass(prior.class_id, bookId);
+  }
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");
@@ -256,6 +253,7 @@ export async function joinClassByCode(formData: FormData) {
     VALUES (${klass.id}::uuid, ${kid.id}::uuid)
     ON CONFLICT DO NOTHING
   `;
+  await grantFreeAssignmentBooks(kid.id, klass.id);
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");

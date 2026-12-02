@@ -5,7 +5,8 @@ import { removeAssignment, updateAssignment } from "../../../actions";
 
 export function EditForm({
   assignment,
-  books
+  books,
+  hasProgress
 }: {
   assignment: {
     id: string;
@@ -16,6 +17,7 @@ export function EditForm({
     due_date: string | null;
   };
   books: { id: string; title: string }[];
+  hasProgress?: boolean;
 }) {
   const [goal, setGoal] = useState(
     assignment.criteria_type === "finish_book" ? "finish" : "pages"
@@ -79,6 +81,11 @@ export function EditForm({
           Due date
           <input name="due_date" type="date" defaultValue={assignment.due_date ?? ""} />
         </label>
+        {hasProgress && (
+          <div className="warning">
+            Students already have reading progress on this book. Changing the book or the goal keeps their reading history, but whether the assignment is done will be recomputed, and a new paid book will not be added to their reader.
+          </div>
+        )}
         <button type="submit" className="btn">
           Save assignment
         </button>

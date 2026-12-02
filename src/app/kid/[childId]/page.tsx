@@ -182,7 +182,11 @@ export default async function KidHomePage({
     SELECT cl.name AS class_name, a.title, a.criteria_type,
            (a.criteria_json->>'pages')::int AS pages,
            a.due_date::text AS due_date,
-           b.title AS book_title, b.slug,
+           b.title AS book_title, b.slug, b.price_cents,
+           EXISTS (
+             SELECT 1 FROM kid_books kb
+             WHERE kb.child_id = e.child_id AND kb.book_id = a.book_id
+           ) AS owned,
            COALESCE(p.max_location, 0) AS max_location,
            COALESCE(p.total_locations, 0) AS total_locations
     FROM enrollments e
@@ -200,6 +204,8 @@ export default async function KidHomePage({
     due_date: string | null;
     book_title: string;
     slug: string;
+    price_cents: number;
+    owned: boolean;
     max_location: number;
     total_locations: number;
   }[];
@@ -360,9 +366,25 @@ export default async function KidHomePage({
                     const fill = target > 0 ? Math.round((Math.min(max, target) / target) * 100) : 0;
                     return (
                       <li key={`${assignment.slug}-${assignment.title}`}>
-                        <Link href={`/kid/${kid.id}/book/${assignment.slug}`}>{assignment.title}</Link>
+                        {assignment.owned ? (
+                          <Link href={`/kid/${kid.id}/book/${assignment.slug}`}>{assignment.title}</Link>
+                        ) : (
+                          <span>{assignment.title}</span>
+                        )}
                         {" · "}
                         {goalText}
+                        {!assignment.owned && (
+                          Number(assignment.price_cents) > 0 && kid.can_self_purchase ? (
+                            <>
+                              {" · "}
+                              <Link href={`/kid/${kid.id}/shop?q=${encodeURIComponent(assignment.book_title)}`}>
+                                Get this book (${(Number(assignment.price_cents) / 100).toFixed(2)})
+                              </Link>
+                            </>
+                          ) : (
+                            <span className="muted"> · Not on your reader — ask a parent to add this book.</span>
+                          )
+                        )}
                         {due ? ` · ${due}` : ""}
                         {" — "}
                         <span className={done ? "unlocked" : overdue ? "overdue" : ""}>
