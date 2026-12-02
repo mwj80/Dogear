@@ -77,11 +77,12 @@ function criteriaLabel(
 export default async function ParentPage({
   searchParams
 }: {
-  searchParams: Promise<{ funds?: string; error?: string }>;
+  searchParams: Promise<{ funds?: string; error?: string; updated?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
+  void params.updated;
   const fundsAdded = Number(params.funds ?? 0);
   const formError = String(params.error ?? "").trim();
 

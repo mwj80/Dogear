@@ -17,7 +17,7 @@ export async function hideReward(childId: string, rewardId: string) {
   revalidatePath("/parent");
   revalidatePath(`/parent/kid/${childId}`);
   revalidatePath(`/kid/${childId}`);
-  redirect(`/kid/${childId}`);
+  redirect(`/kid/${childId}?updated=${Date.now()}`);
 }
 
 export async function unhideReward(childId: string, rewardId: string) {
@@ -26,5 +26,5 @@ export async function unhideReward(childId: string, rewardId: string) {
   revalidatePath("/parent");
   revalidatePath(`/parent/kid/${childId}`);
   revalidatePath(`/kid/${childId}`);
-  redirect(`/kid/${childId}`);
+  redirect(`/kid/${childId}?updated=${Date.now()}`);
 }

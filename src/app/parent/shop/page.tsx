@@ -21,7 +21,7 @@ function money(cents: number) {
 export default async function ParentShopPage({
   searchParams
 }: {
-  searchParams: Promise<{ q?: string; genre?: string; error?: string }>;
+  searchParams: Promise<{ q?: string; genre?: string; error?: string; added?: string; title?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -29,6 +29,7 @@ export default async function ParentShopPage({
   const q = String(params.q ?? "").trim();
   const genre = String(params.genre ?? "").trim();
   const error = String(params.error ?? "").trim();
+  const addedTitle = params.added === "1" ? decodeURIComponent(String(params.title ?? "")).trim() : "";
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
@@ -77,6 +78,9 @@ export default async function ParentShopPage({
 
       {error && (
         <div className="warning">{error}</div>
+      )}
+      {addedTitle && (
+        <div className="warning" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>Added {addedTitle} to your library.</div>
       )}
 
       <form key={`${q}|${genre}`} method="get" className="card" style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>

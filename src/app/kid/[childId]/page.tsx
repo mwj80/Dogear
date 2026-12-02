@@ -77,11 +77,12 @@ export default async function KidHomePage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ requested?: string; join?: string; class?: string }>;
+  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string }>;
 }) {
   const { childId } = await params;
   if (!isUuid(childId)) notFound();
   const query = await searchParams;
+  void query.updated;
   const session = await readKidSession();
   const isOwnSession = session === childId;
   const requested = query.requested === "1";

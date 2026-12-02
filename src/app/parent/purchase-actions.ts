@@ -174,6 +174,8 @@ export async function addOrBuyBook(formData: FormData) {
     revalidatePath("/kid");
     revalidatePath(`/kid/${childId}/shop`);
     revalidatePath(`/parent/kid/${childId}`);
+    const sep = back.includes("?") ? "&" : "?";
+    redirect(`${back}${sep}added=1&title=${encodeURIComponent(book.title)}`);
   } catch (err) {
     if (isRedirect(err)) throw err;
     const message = err instanceof Error ? err.message : "Could not add that book.";
@@ -227,6 +229,8 @@ export async function addCatalogBook(formData: FormData) {
     revalidatePath("/parent/shop");
     revalidatePath("/kid");
     revalidatePath(`/kid/${childId}/shop`);
+    const sep = back.includes("?") ? "&" : "?";
+    redirect(`${back}${sep}added=1&title=${encodeURIComponent(title)}`);
   } catch (err) {
     if (isRedirect(err)) throw err;
     const message = err instanceof Error ? err.message : "Could not add that book.";

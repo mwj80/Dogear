@@ -18,7 +18,7 @@ export default async function KidShopPage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ q?: string; genre?: string; error?: string }>;
+  searchParams: Promise<{ q?: string; genre?: string; error?: string; added?: string; title?: string }>;
 }) {
   const { childId } = await params;
   if (!isUuid(childId)) notFound();
@@ -26,6 +26,7 @@ export default async function KidShopPage({
   const q = String(filters.q ?? "").trim();
   const genre = String(filters.genre ?? "").trim();
   const error = String(filters.error ?? "").trim();
+  const addedTitle = filters.added === "1" ? decodeURIComponent(String(filters.title ?? "")).trim() : "";
   const db = sql();
   await ensureSchema();
   await ensureClassics();
@@ -99,6 +100,9 @@ export default async function KidShopPage({
 
       {error && (
         <div className="warning">{error}</div>
+      )}
+      {addedTitle && (
+        <div className="warning" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>Added {addedTitle} to your library.</div>
       )}
 
       <form key={`${q}|${genre}`} method="get" className="card" style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
