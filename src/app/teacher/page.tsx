@@ -66,7 +66,7 @@ export default async function TeacherPage({
     title: string;
   }[];
   const classes = (await db`
-    SELECT id, name
+    SELECT id, name, code
     FROM classes
     WHERE teacher_user_id = ${teacher.user_id}::uuid
     ORDER BY created_at

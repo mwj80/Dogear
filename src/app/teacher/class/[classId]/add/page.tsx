@@ -82,7 +82,7 @@ export default async function ClassAdminPage({
           <input type="hidden" name="class_id" value={klass.id} />
           <label>
             Name
-            <input name="name" required maxLength={40} defaultValue={klass.name} style={{ width: "100%", minWidth: "16rem" }} />
+            <input name="name" required maxLength={40} defaultValue={klass.name} style={{ width: "100%", minWidth: "16rem", maxWidth: "none" }} />
           </label>
           <button type="submit" className="btn">
             Rename
