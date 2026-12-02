@@ -1,0 +1,4 @@
+// The reader's default screens-per-location is 3.2. Copy rounds that to about 3.
+// Do not show 3.2, and do not multiply any displayed number by it.
+export const GOAL_PAGES_NOTE =
+  "Goal pages are bigger than e-reader pages: 1 goal page ≈ 3 pages in the reader.";

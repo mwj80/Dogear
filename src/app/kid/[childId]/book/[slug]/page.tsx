@@ -8,6 +8,7 @@ import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
 import Reader from "./reader";
+import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 
 export async function generateMetadata({
   params
@@ -185,6 +186,7 @@ export default async function BookPage({
         assignments={assignments}
         today={today}
       />
+      <p className="muted">{GOAL_PAGES_NOTE}</p>
     </main>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 import { removeAssignment, updateAssignment } from "../../../actions";
 
 export function EditForm({
@@ -54,7 +55,7 @@ export function EditForm({
         </label>
         {goal === "pages" && (
           <label>
-            Pages
+            Goal pages
             <input
               name="pages"
               type="number"
@@ -63,6 +64,7 @@ export function EditForm({
               defaultValue={assignment.pages ?? 20}
               required
             />
+            <span className="muted" style={{ display: "block", marginTop: "0.25rem" }}>{GOAL_PAGES_NOTE}</span>
           </label>
         )}
         <label>

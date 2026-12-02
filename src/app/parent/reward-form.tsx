@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { createFinishReward } from "./actions";
 import { GIFT_OPTIONS } from "@/lib/curated-rewards";
+import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 
 type Kid = { id: string; display_name: string };
 type Book = { id: string; title: string };
@@ -91,11 +92,12 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
       {showPages && (
         <label>
           {goal === "reach"
-            ? "Page to reach"
+            ? "Goal page to reach"
             : goal === "streak"
-              ? "Pages per day"
-              : "Pages to read"}
+              ? "Goal pages per day"
+              : "Goal pages to read"}
           <input name="pages" type="number" min="1" step="1" defaultValue="10" required />
+          <span className="muted" style={{ display: "block", marginTop: "0.25rem" }}>{GOAL_PAGES_NOTE}</span>
         </label>
       )}
       {showDays && (
@@ -144,7 +146,7 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
         Save reward
       </button>
       <p>
-        This book can reach a page, read N pages, finish, or keep a streak. Any book can read N pages or keep a streak (pages add across books). Gift-card cost is the face value plus the markup shown, taken from the available balance.
+        {GOAL_PAGES_NOTE} This book can reach a page, read N pages, finish, or keep a streak. Any book can read N pages or keep a streak (pages add across books). Gift-card cost is the face value plus the markup shown, taken from the available balance.
       </p>
     </form>
   );

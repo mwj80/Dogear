@@ -9,6 +9,7 @@ import { isUuid } from "@/lib/ids";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
+import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 import { etDay, weekdayOf } from "@/lib/today";
 import { readKidSession } from "@/lib/kid-auth";
 import CopyCode from "@/app/copy-code";
@@ -299,6 +300,7 @@ export default async function KidHomePage({
           Today: {pagesToday} / {goal} pages
           {goalMet ? " · Goal met!" : ` · ${goal - pagesToday} left`}
         </p>
+        <p className="muted">{GOAL_PAGES_NOTE}</p>
         <p className={streak > 0 ? "unlocked" : "muted"} style={{ margin: 0 }}>
           {streak > 0
             ? `${streak}-day streak`
