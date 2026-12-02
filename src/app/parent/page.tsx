@@ -78,12 +78,13 @@ function criteriaLabel(
 export default async function ParentPage({
   searchParams
 }: {
-  searchParams: Promise<{ funds?: string }>;
+  searchParams: Promise<{ funds?: string; error?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
   const fundsAdded = Number(params.funds ?? 0);
+  const formError = String(params.error ?? "").trim();
 
   const { email, verified } = await clerkIdentity();
 
@@ -275,7 +276,7 @@ export default async function ParentPage({
     } catch {
       missing = [];
     }
-    const bookAlerts = missing.map((row) => bookAlert(row, dueToday));
+    const bookAlerts = missing.map((row) => bookAlert(row, dueToday, availableCents, "/parent"));
     bookAlerts.sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.text.localeCompare(b.text));
     alerts.push(...bookAlerts);
     for (const release of releases) {
@@ -356,6 +357,11 @@ export default async function ParentPage({
       </p>
       <ChangeName current={parentName || ""} />
       <FundsBanner cents={fundsAdded} />
+      {formError && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p className="overdue">{formError}</p>
+        </div>
+      )}
       <PriorityAlerts alerts={alerts} />
       {!dbError && releases.length > 0 && (
         <div className="card" id="reward-releases" style={{ borderColor: "#d32f2f" }}>

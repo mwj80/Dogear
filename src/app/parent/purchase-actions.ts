@@ -83,7 +83,12 @@ async function resolveBuyer(childId: string, by: "parent" | "self", back: string
 export async function addOrBuyBook(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
   const by = String(formData.get("by") ?? "parent") === "self" ? "self" : "parent";
-  const back = shopPath(childId, by);
+  const returnTo = String(formData.get("return_to") ?? "");
+  const allowedReturn =
+    by === "parent" && (returnTo === "/parent" || returnTo === `/parent/kid/${childId}`)
+      ? returnTo
+      : null;
+  const back = allowedReturn ?? shopPath(childId, by);
   const bookId = String(formData.get("book_id") ?? "");
 
   if (!isUuid(childId) || !isUuid(bookId)) fail(back, "Kid and book are required.");
@@ -168,6 +173,7 @@ export async function addOrBuyBook(formData: FormData) {
     revalidatePath("/parent/shop");
     revalidatePath("/kid");
     revalidatePath(`/kid/${childId}/shop`);
+    revalidatePath(`/parent/kid/${childId}`);
   } catch (err) {
     if (isRedirect(err)) throw err;
     const message = err instanceof Error ? err.message : "Could not add that book.";

@@ -1,5 +1,15 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
+import { AlertBookButton } from "./alert-book-button";
+
+export type BookAction = {
+  childId: string;
+  bookId: string;
+  priceCents: number;
+  kidName: string;
+  bookTitle: string;
+  returnTo: string;
+};
 
 export type Alert = {
   id: string;
@@ -7,6 +17,7 @@ export type Alert = {
   href?: string;
   linkLabel?: string;
   overdue?: boolean;
+  book?: BookAction;
 };
 
 export function PriorityAlerts({ alerts }: { alerts: Alert[] }) {
@@ -18,7 +29,12 @@ export function PriorityAlerts({ alerts }: { alerts: Alert[] }) {
         {alerts.map((alert) => (
           <li key={alert.id} className={alert.overdue ? "overdue" : undefined}>
             {alert.text}
-            {alert.href ? (
+            {alert.book ? (
+              <>
+                {" "}
+                <AlertBookButton {...alert.book} />
+              </>
+            ) : alert.href ? (
               <>
                 {" "}
                 <Link href={alert.href}>{alert.linkLabel}</Link>
@@ -32,6 +48,8 @@ export function PriorityAlerts({ alerts }: { alerts: Alert[] }) {
 }
 
 type Missing = {
+  child_id: string;
+  book_id: string;
   display_name: string;
   class_name: string;
   book_title: string;
@@ -46,6 +64,7 @@ export async function missingBookAlerts(householdId: string, childId?: string): 
   const db = sql();
   return (await db`
     SELECT DISTINCT ON (c.id, b.id)
+           c.id::text AS child_id, b.id::text AS book_id,
            c.display_name, cl.name AS class_name,
            b.title AS book_title, b.price_cents,
            COALESCE(b.drm_required, false) AS drm_required,
@@ -66,18 +85,34 @@ export async function missingBookAlerts(householdId: string, childId?: string): 
   `) as Missing[];
 }
 
-export function bookAlert(row: Missing, today: string): Alert {
+export function bookAlert(row: Missing, today: string, potCents: number, returnTo: string): Alert {
   const overdue = !!row.due_date && row.due_date < today;
   const due = row.due_date ? ` (due ${row.due_date})` : "";
   const available = !row.drm_required && row.license_status === "available";
   if (available) {
     const cents = Number(row.price_cents);
-    return {
+    const base = {
       id: `book-${row.display_name}-${row.book_title}`,
       text: `${row.display_name} needs ${row.book_title} for ${row.class_name}${due}.`,
-      href: `/parent/shop?q=${encodeURIComponent(row.book_title)}`,
-      linkLabel: cents > 0 ? `Add for $${(cents / 100).toFixed(2)}` : "Add for free",
       overdue
+    };
+    if (cents > 0 && potCents < cents) {
+      return {
+        ...base,
+        href: "/parent/funds",
+        linkLabel: `Add funds to buy ($${(cents / 100).toFixed(2)})`
+      };
+    }
+    return {
+      ...base,
+      book: {
+        childId: row.child_id,
+        bookId: row.book_id,
+        priceCents: cents,
+        kidName: row.display_name,
+        bookTitle: row.book_title,
+        returnTo
+      }
     };
   }
   return {

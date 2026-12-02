@@ -65,10 +65,13 @@ export async function generateMetadata({
 }
 
 export default async function KidProgressPage({
-  params
+  params,
+  searchParams
 }: {
   params: Promise<{ childId: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
+  const formError = String((await searchParams).error ?? "").trim();
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const { childId } = await params;
@@ -265,7 +268,7 @@ export default async function KidProgressPage({
 
   const missing = await missingBookAlerts(household.household_id, kid.id);
   const alerts = missing
-    .map((row) => bookAlert(row, today))
+    .map((row) => bookAlert(row, today, Number(household.pot_available_cents), `/parent/kid/${kid.id}`))
     .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.text.localeCompare(b.text));
 
   return (
@@ -277,6 +280,11 @@ export default async function KidProgressPage({
       <h1 style={{ fontStyle: "italic", textDecoration: "underline", color: "var(--ink)" }}>
         {kid.display_name}
       </h1>
+      {formError && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p className="overdue">{formError}</p>
+        </div>
+      )}
       <PriorityAlerts alerts={alerts} />
       <p>Colored days met the goal. A green dot is finished. A red dot is overdue.</p>
 
