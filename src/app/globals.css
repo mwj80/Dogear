@@ -123,6 +123,7 @@ input, select {
 }
 .reader-focus.night { background: #1c1916; color: #f5f0e8; }
 .reader-focus .reader-stage { flex: 1; min-height: 0; }
+.exit-focus-spacer { flex-shrink: 0; height: 48px; }
 .exit-focus {
   position: absolute;
   top: calc(env(safe-area-inset-top) + 8px);

@@ -1007,9 +1007,12 @@ export default function Reader({
       </div>
       )}
       {focus && (
-        <button type="button" className="exit-focus" onClick={(e) => { e.stopPropagation(); exitFocus(); }}>
-          Exit focus
-        </button>
+        <>
+          <div className="exit-focus-spacer" />
+          <button type="button" className="exit-focus" onClick={(e) => { e.stopPropagation(); exitFocus(); }}>
+            Exit focus
+          </button>
+        </>
       )}
       <div className="reader-stage">
         <div ref={hostRef} className={night ? "reader night" : "reader"} />
