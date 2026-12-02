@@ -1,6 +1,6 @@
 import { UserButton } from "@clerk/nextjs";
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import Link from "next/link";
 import { dismissNotice } from "@/app/kid/[childId]/join-actions";
 import { ensureHousehold } from "@/lib/ensure-household";
@@ -242,6 +242,7 @@ export default async function ParentPage({
       ORDER BY rr.created_at DESC
     `) as typeof releases;
   } catch (err) {
+    unstable_rethrow(err);
     dbError = err instanceof Error ? err.message : "Database error";
   }
 
