@@ -144,8 +144,15 @@ export async function addOrBuyBook(formData: FormData) {
       `;
       const row = result[0] as { added: boolean; owned: boolean; can_afford: boolean } | undefined;
       if (!row?.added) {
-        if (row?.owned) fail(back, "Already on this kid’s reader.");
-        fail(back, `Not enough balance (need $${(price / 100).toFixed(2)}).`);
+        // A double-tap (or a same-instant race) can land here after the first
+        // statement already put the book on the shelf. Re-check now; if it is
+        // there, treat it as success — no debit happened on this statement.
+        const onShelf = await db`
+          SELECT 1 FROM kid_books
+          WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
+          LIMIT 1
+        `;
+        if (!onShelf[0]) fail(back, `Not enough balance (need $${(price / 100).toFixed(2)}).`);
       }
     } else {
       const inserted = await db`
@@ -154,7 +161,7 @@ export async function addOrBuyBook(formData: FormData) {
         ON CONFLICT DO NOTHING
         RETURNING child_id
       `;
-      if (!inserted[0]) fail(back, "Already on this kid’s reader.");
+      // Already on the shelf (double-tap): fall through, no error banner.
     }
 
     revalidatePath("/parent");
