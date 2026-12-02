@@ -1,10 +1,8 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
-import { ensureHousehold } from "@/lib/ensure-household";
-import { clerkIdentity } from "@/lib/clerk-identity";
+import { requireTeacher } from "@/lib/teacher-access";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { enrollKid, removeClass, removeEnrollment, renameClass, createJoinCode } from "../../../actions";
 import { ConfirmButton } from "../../../confirm-button";
@@ -17,12 +15,9 @@ export default async function ClassAdminPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const formError = String((await searchParams).error ?? "").trim();
-  const { userId } = await auth();
-  if (!userId) redirect("/sign-in");
   const { classId } = await params;
   if (!isUuid(classId)) notFound();
-  const { email, verified } = await clerkIdentity();
-  const teacher = await ensureHousehold({ clerkUserId: userId, email, verified });
+  const teacher = await requireTeacher();
   const db = sql();
   await ensureSchema();
 
@@ -44,12 +39,14 @@ export default async function ClassAdminPage({
   `) as { child_id: string; display_name: string }[];
   const enrolledIds = new Set(enrolled.map((e) => e.child_id));
 
-  const kids = (await db`
-    SELECT id, display_name
-    FROM children
-    WHERE household_id = ${teacher.household_id}::uuid
-    ORDER BY display_name
-  `) as { id: string; display_name: string }[];
+  const kids = teacher.household_id
+    ? ((await db`
+        SELECT id, display_name
+        FROM children
+        WHERE household_id = ${teacher.household_id}::uuid
+        ORDER BY display_name
+      `) as { id: string; display_name: string }[])
+    : [];
   const available = kids.filter((kid) => !enrolledIds.has(kid.id));
 
   return (
@@ -108,29 +105,31 @@ export default async function ClassAdminPage({
         )}
       </div>
 
-      <div className="card">
-        <h2>Add kid from this household</h2>
-        {available.length === 0 ? (
-          <p>No kids available to add. Every kid in the household is already enrolled.</p>
-        ) : (
-          <form action={enrollKid} className="stack">
-            <input type="hidden" name="class_id" value={klass.id} />
-            <label>
-              Kid
-              <select name="child_id" required>
-                {available.map((kid) => (
-                  <option key={kid.id} value={kid.id}>
-                    {kid.display_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className="btn">
-              Add
-            </button>
-          </form>
-        )}
-      </div>
+      {teacher.household_id && kids.length > 0 ? (
+        <div className="card">
+          <h2>Add kid from this household</h2>
+          {available.length === 0 ? (
+            <p>No kids available to add. Every kid in the household is already enrolled.</p>
+          ) : (
+            <form action={enrollKid} className="stack">
+              <input type="hidden" name="class_id" value={klass.id} />
+              <label>
+                Kid
+                <select name="child_id" required>
+                  {available.map((kid) => (
+                    <option key={kid.id} value={kid.id}>
+                      {kid.display_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" className="btn">
+                Add
+              </button>
+            </form>
+          )}
+        </div>
+      ) : null}
 
       <div className="card">
         <h2>Remove class</h2>

@@ -1,10 +1,8 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
-import { ensureHousehold } from "@/lib/ensure-household";
-import { clerkIdentity } from "@/lib/clerk-identity";
+import { requireTeacher } from "@/lib/teacher-access";
 import { AssignForm } from "./form";
 
 export default async function AssignPage({
@@ -15,12 +13,9 @@ export default async function AssignPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const formError = String((await searchParams).error ?? "").trim();
-  const { userId } = await auth();
-  if (!userId) redirect("/sign-in");
   const { classId } = await params;
   if (!isUuid(classId)) notFound();
-  const { email, verified } = await clerkIdentity();
-  const teacher = await ensureHousehold({ clerkUserId: userId, email, verified });
+  const teacher = await requireTeacher();
   const db = sql();
 
   const classes = await db`

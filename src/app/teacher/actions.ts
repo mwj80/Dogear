@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { ensureUser } from "@/lib/ensure-user";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { requireTeacher } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { newClassCode } from "@/lib/class-code";
@@ -22,15 +23,7 @@ function validDate(value: string | null) {
 }
 
 async function teacherOfUser() {
-  const { userId } = await auth();
-  if (!userId) redirect("/sign-in");
-  const { email, verified } = await clerkIdentity();
-  const u = await ensureUser({ clerkUserId: userId, email, verified });
-  const db = sql();
-  const hh = await db`
-    SELECT id FROM households WHERE parent_user_id = ${u.id}::uuid LIMIT 1
-  `;
-  return { user_id: u.id, household_id: hh[0]?.id as string | undefined };
+  return requireTeacher();
 }
 
 function dueDate(formData: FormData) {
@@ -44,7 +37,6 @@ export async function createClass(formData: FormData) {
   if (!name) fail("/teacher/class/new", "Class name is required");
   await ensureSchema();
   const db = sql();
-  await db`UPDATE users SET is_teacher = true WHERE id = ${teacher.user_id}::uuid`;
   let inserted = false;
   for (let attempt = 0; attempt < 5 && !inserted; attempt++) {
     const code = newClassCode();

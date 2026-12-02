@@ -1,10 +1,7 @@
 import Link from "next/link";
-import { auth, currentUser } from "@clerk/nextjs/server";
-import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { etDay } from "@/lib/today";
-import { ensureUser } from "@/lib/ensure-user";
-import { clerkIdentity } from "@/lib/clerk-identity";
+import { requireTeacher } from "@/lib/teacher-access";
 
 export const metadata = { title: "Teacher" };
 
@@ -37,17 +34,9 @@ export default async function TeacherPage({
 }) {
   const params = await searchParams;
   const formError = String(params.error ?? "").trim();
-  const { userId } = await auth();
-  if (!userId) redirect("/sign-in");
-  const { email, verified } = await clerkIdentity();
-  const u = await ensureUser({ clerkUserId: userId, email, verified });
+  const teacher = await requireTeacher();
   const db = sql();
-  // Optional household (only if this user is also a parent)
-  const hh = await db`
-    SELECT id FROM households WHERE parent_user_id = ${u.id}::uuid LIMIT 1
-  `;
-  const householdId = hh[0]?.id as string | undefined;
-  const teacher = { user_id: u.id, household_id: householdId };
+  const householdId = teacher.household_id;
 
   const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
@@ -128,8 +117,7 @@ export default async function TeacherPage({
   return (
     <main>
       <header className="top">
-        {u.is_parent ? <Link href="/parent">Back to parent</Link> : null}
-        <Link href="/role">Change role</Link>
+        {teacher.dual ? <Link href="/parent">Back to parent</Link> : null}
       </header>
       <h1>Teacher</h1>
       {formError && <div className="warning">{formError}</div>}

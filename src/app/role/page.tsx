@@ -1,7 +1,8 @@
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { ensureUser } from "@/lib/ensure-user";
 import { clerkIdentity } from "@/lib/clerk-identity";
+import { isLegacyDual } from "@/lib/teacher-access";
 import { setRole } from "./actions";
 
 export const metadata = { title: "Choose role" };
@@ -11,6 +12,8 @@ export default async function RolePage() {
   if (!userId) redirect("/sign-in?redirect_url=/role");
   const { email, verified } = await clerkIdentity();
   const u = await ensureUser({ clerkUserId: userId, email, verified });
+  const dual = await isLegacyDual(u.id);
+  const hasRole = u.is_parent || u.is_teacher || dual;
 
   return (
     <main>
@@ -21,35 +24,34 @@ export default async function RolePage() {
         </div>
       </header>
       <h1>How will you use LitLoot?</h1>
-      <p className="muted">
-        You can change this later.
-      </p>
-      <div className="card">
-        <form action={setRole}>
-          <input type="hidden" name="role" value="parent" />
-          <button type="submit" className="btn" style={{ marginRight: "0.5rem" }}>
-            I'm a parent
-          </button>
-        </form>
-        <p className="muted">Fund rewards, manage kids, buy books.</p>
-      </div>
-      <div className="card">
-        <form action={setRole}>
-          <input type="hidden" name="role" value="teacher" />
-          <button type="submit" className="btn" style={{ marginRight: "0.5rem" }}>
-            I'm a teacher
-          </button>
-        </form>
-        <p className="muted">Create classes, give a join code, assign books.</p>
-      </div>
-
-      {u.is_parent || u.is_teacher ? (
+      {!hasRole ? (
+        <>
+          <div className="card">
+            <form action={setRole}>
+              <input type="hidden" name="role" value="parent" />
+              <button type="submit" className="btn" style={{ marginRight: "0.5rem" }}>
+                I'm a parent
+              </button>
+            </form>
+            <p className="muted">Fund rewards, manage kids, buy books.</p>
+          </div>
+          <div className="card">
+            <form action={setRole}>
+              <input type="hidden" name="role" value="teacher" />
+              <button type="submit" className="btn" style={{ marginRight: "0.5rem" }}>
+                I'm a teacher
+              </button>
+            </form>
+            <p className="muted">Create classes, give a join code, assign books.</p>
+          </div>
+        </>
+      ) : dual ? (
+        <p className="muted">This account currently has both a parent and a teacher role.</p>
+      ) : (
         <p className="muted">
-          Current: {u.is_parent ? "parent" : ""}
-          {u.is_parent && u.is_teacher ? " + " : ""}
-          {u.is_teacher ? "teacher" : ""}
+          This account is a {u.is_teacher ? "teacher" : "parent"}. The other role needs a different account.
         </p>
-      ) : null}
+      )}
     </main>
   );
 }

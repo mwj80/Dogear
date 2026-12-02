@@ -1,7 +1,31 @@
 import { SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
+import { clerkIdentity } from "@/lib/clerk-identity";
+import { ensureUser } from "@/lib/ensure-user";
+import { isLegacyDual } from "@/lib/teacher-access";
 
 export const metadata = { title: { absolute: "LitLoot" } };
+
+async function RoleLinks({ compact = false }: { compact?: boolean }) {
+  const { userId } = await auth();
+  if (!userId) return null;
+  const { email, verified } = await clerkIdentity();
+  const u = await ensureUser({ clerkUserId: userId, email, verified });
+  const dual = await isLegacyDual(u.id);
+  if (dual) {
+    return (
+      <>
+        <Link href="/parent">{compact ? "Parent" : "Parent dashboard"}</Link>
+        {" · "}
+        <Link href="/teacher">{compact ? "Teacher" : "Teacher dashboard"}</Link>
+      </>
+    );
+  }
+  if (u.is_teacher) return <Link href="/teacher">{compact ? "Teacher" : "Teacher"}</Link>;
+  if (u.is_parent) return <Link href="/parent">{compact ? "Parent" : "Parent"}</Link>;
+  return <Link href="/role">Choose your role</Link>;
+}
 
 export default function HomePage() {
   return (
@@ -23,9 +47,7 @@ export default function HomePage() {
             </SignInButton>
           </SignedOut>
           <SignedIn>
-            <Link href="/parent">Parent</Link>
-            {" · "}
-            <Link href="/teacher">Teacher</Link>
+            <RoleLinks compact />
             <UserButton />
           </SignedIn>
         </span>
@@ -53,11 +75,7 @@ export default function HomePage() {
         <SignedIn>
           <p>You are signed in.</p>
           <p>
-            <Link href="/parent">Parent dashboard</Link>
-            {" · "}
-            <Link href="/teacher">Teacher dashboard</Link>
-            {" · "}
-            <Link href="/role">Change role</Link>
+            <RoleLinks />
           </p>
         </SignedIn>
       </div>

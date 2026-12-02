@@ -37,8 +37,8 @@ export async function ensureUser(opts: {
   }
 
   const created = await db`
-    INSERT INTO users (email, clerk_user_id)
-    VALUES (${email}, ${opts.clerkUserId})
+    INSERT INTO users (email, clerk_user_id, is_parent, is_teacher)
+    VALUES (${email}, ${opts.clerkUserId}, false, false)
     ON CONFLICT (clerk_user_id) DO UPDATE SET email = EXCLUDED.email
     RETURNING id, is_parent, is_teacher
   `;

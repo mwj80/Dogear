@@ -1,18 +1,12 @@
 import Link from "next/link";
-import { auth } from "@clerk/nextjs/server";
-import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { clerkIdentity } from "@/lib/clerk-identity";
-import { ensureUser } from "@/lib/ensure-user";
+import { requireTeacher } from "@/lib/teacher-access";
 import { createClass } from "../../actions";
 import { SubmitButton } from "../../../submit-button";
 
 export default async function NewClassPage() {
-  const { userId } = await auth();
-  if (!userId) redirect("/sign-in");
-  const { email, verified } = await clerkIdentity();
-  const u = await ensureUser({ clerkUserId: userId, email, verified });
-  const rows = await sql()`SELECT name FROM classes WHERE teacher_user_id = ${u.id}::uuid`;
+  const teacher = await requireTeacher();
+  const rows = await sql()`SELECT name FROM classes WHERE teacher_user_id = ${teacher.user_id}::uuid`;
   const names = rows.map((row) => String((row as { name: string }).name));
 
   return (

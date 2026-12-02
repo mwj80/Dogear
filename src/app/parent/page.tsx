@@ -319,14 +319,14 @@ export default async function ParentPage({
   if (userId) {
     const dbT = sql();
     const trows = await dbT`
-      SELECT u.is_teacher OR EXISTS (
+      SELECT EXISTS (
         SELECT 1 FROM classes c WHERE c.teacher_user_id = u.id
-      ) AS is_teacher
+      ) AS owns
       FROM users u
       WHERE u.clerk_user_id = ${userId}
       LIMIT 1
     `;
-    isTeacher = Boolean((trows[0] as { is_teacher?: boolean } | undefined)?.is_teacher);
+    isTeacher = Boolean((trows[0] as { owns?: boolean } | undefined)?.owns);
   }
 
 
