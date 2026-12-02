@@ -9,6 +9,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensurePageLog } from "@/lib/page-log";
 import { streakEndingToday } from "@/lib/check-unlocks";
 import CopyCode from "@/app/copy-code";
+import { PriorityAlerts, missingBookAlerts, bookAlert } from "../../priority-alerts";
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
@@ -262,6 +263,11 @@ export default async function KidProgressPage({
     return { name, status, overdue: classOverdue, assignments: rows.length };
   });
 
+  const missing = await missingBookAlerts(household.household_id, kid.id);
+  const alerts = missing
+    .map((row) => bookAlert(row, today))
+    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.text.localeCompare(b.text));
+
   return (
     <main>
       <header className="top">
@@ -271,6 +277,7 @@ export default async function KidProgressPage({
       <h1 style={{ fontStyle: "italic", textDecoration: "underline", color: "var(--ink)" }}>
         {kid.display_name}
       </h1>
+      <PriorityAlerts alerts={alerts} />
       <p>Colored days met the goal. A green dot is finished. A red dot is overdue.</p>
 
       {assignments.length > 0 && (

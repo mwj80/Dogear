@@ -18,6 +18,7 @@ import { ChangeName } from "./change-name";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 import { etDay } from "@/lib/today";
+import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 
 export const metadata = { title: "Parent" };
 
@@ -262,6 +263,46 @@ export default async function ParentPage({
 
   const remainingCents = availableCents - allocatedCents;
   const overdrawn = remainingCents < 0;
+  const alerts: Alert[] = [];
+  if (household) {
+    const missing = await missingBookAlerts(household.household_id);
+    const bookAlerts = missing.map((row) => bookAlert(row, dueToday));
+    bookAlerts.sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.text.localeCompare(b.text));
+    alerts.push(...bookAlerts);
+    for (const release of releases) {
+      if (release.status === "awaiting_funds") {
+        alerts.push({
+          id: `funds-${release.id}`,
+          text: `${release.display_name}'s ${decodeEscapes(release.face_value)} reward is unlocked but waiting for funds.`,
+          href: "/parent/funds",
+          linkLabel: "Add Funds"
+        });
+      }
+    }
+    for (const release of releases) {
+      if (release.status !== "failed") continue;
+      const reason =
+        release.identifier === "needs_product"
+          ? "needs a gift card choice"
+          : release.identifier === "needs_email"
+            ? "needs a parent email"
+            : "couldn't be created";
+      alerts.push({
+        id: `failed-${release.id}`,
+        text: `${release.display_name}'s ${decodeEscapes(release.face_value)} reward: ${reason}.`,
+        href: "#reward-releases",
+        linkLabel: "See below"
+      });
+    }
+    if (overdrawn) {
+      alerts.push({
+        id: "overdrawn",
+        text: `Active rewards are promised ${money(Math.abs(remainingCents))} more than your available balance. A reward may unlock short.`,
+        href: "/parent/funds",
+        linkLabel: "Add Funds"
+      });
+    }
+  }
   const days = lastSevenDays();
 
   const admin = await isAdmin();
@@ -306,8 +347,9 @@ export default async function ParentPage({
       </p>
       <ChangeName current={parentName || ""} />
       <FundsBanner cents={fundsAdded} />
+      <PriorityAlerts alerts={alerts} />
       {!dbError && releases.length > 0 && (
-        <div className="card" style={{ borderColor: "#d32f2f" }}>
+        <div className="card" id="reward-releases" style={{ borderColor: "#d32f2f" }}>
           <h2 style={{ textDecoration: "underline" }}>Reward releases</h2>
           <p className="muted">Copy Code copies the code or link. Open opens the gift-card page when there is a link.</p>
           <ul className="reward-list">
