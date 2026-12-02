@@ -990,11 +990,9 @@ export default function Reader({
             <a href={`/kid/${childId}`} className="btn secondary">Try a different book</a>
           </div>
         </div>
-      ) : status ? <p>{status}</p> : null}
+      ) : !focus && status ? <p>{status}</p> : null}
+      {!focus && (
       <div className="reader-tools">
-        {focus && (
-          <span className="page-label">Page {page}{total ? ` of ${total}` : ""}</span>
-        )}
         <button type="button" className="btn secondary" onClick={() => stepSize(-1)} disabled={sizeIdx <= 0}>
           A−
         </button>
@@ -1005,12 +1003,14 @@ export default function Reader({
         <button type="button" className="btn secondary" onClick={() => setNight((on) => !on)}>
           {night ? "Light" : "Night"}
         </button>
-        {focus ? (
-          <button type="button" className="btn secondary" onClick={exitFocus}>Exit</button>
-        ) : (
-          <button type="button" className="btn secondary" onClick={enterFocus}>Focus</button>
-        )}
+        <button type="button" className="btn secondary" onClick={enterFocus}>Focus</button>
       </div>
+      )}
+      {focus && (
+        <button type="button" className="exit-focus" onClick={(e) => { e.stopPropagation(); exitFocus(); }}>
+          Exit focus
+        </button>
+      )}
       <div className="reader-stage">
         <div ref={hostRef} className={night ? "reader night" : "reader"} />
         <div
@@ -1026,6 +1026,7 @@ export default function Reader({
           aria-hidden="true"
         />
       </div>
+      {!focus && (
       <div className="nav">
         <button type="button" className="btn" onClick={() => void updateFromRendition("prev")}>
           Previous
@@ -1034,6 +1035,7 @@ export default function Reader({
           Next
         </button>
       </div>
+      )}
       {justUnlocked.length > 0 && (
         <div className="modal" onClick={() => setJustUnlocked([])}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
