@@ -108,7 +108,7 @@ export default async function ParentShopPage({
       </form>
 
 
-      {catalogResult.error && (
+      {catalogResult.error && books.length === 0 && freshCatalog.length === 0 && (
         <div className="card">
           <p className="muted">{catalogResult.error}</p>
         </div>

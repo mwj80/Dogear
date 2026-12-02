@@ -364,7 +364,7 @@ export default function Reader({
 
     async function boot() {
       try {
-        const stored = Number(localStorage.getItem(`ll-spl:${bookId}`));
+        const stored = Number(localStorage.getItem(`ll-spl:${childId || "parent"}:${bookId}`));
         if (Number.isFinite(stored) && stored > 0.5 && stored < 20) splRef.current = stored;
         displaySplRef.current = splRef.current;
         await loadScript(
@@ -581,7 +581,7 @@ export default function Reader({
           lastCfiRef.current = cfi;
           lastLocRef.current = at;
           try {
-            localStorage.setItem(`ll-pos:${bookId}`, JSON.stringify({ cfi, loc: at, page: pageRef.current, total: totalRef.current }));
+            localStorage.setItem(`ll-pos:${childId || "parent"}:${bookId}`, JSON.stringify({ cfi, loc: at, page: pageRef.current, total: totalRef.current }));
           } catch { /* private mode */ }
           turningRef.current = false;
           dirRef.current = 1;
@@ -614,6 +614,12 @@ export default function Reader({
           if (startCfi) {
             try { await rendition.display(startCfi); } catch { /* keep current spot */ }
           }
+          try {
+            const savedPos = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
+            if (typeof savedPos?.cfi === "string" && savedPos.cfi) {
+              try { await rendition.display(savedPos.cfi); } catch { /* fall back to current spot */ }
+            }
+          } catch { /* private mode */ }
           const shown = rendition.currentLocation()?.start?.cfi
             ?? startCfi
             ?? null;
@@ -628,7 +634,7 @@ export default function Reader({
           let seed = Math.max(1, Math.round(resumeIdx * displaySplRef.current));
           let restored = false;
           try {
-            const saved = JSON.parse(localStorage.getItem(`ll-pos:${bookId}`) || "null");
+            const saved = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
             if (saved && Number.isFinite(saved.page) && Number.isFinite(saved.total)) {
               const storedLoc = Number.isFinite(saved.loc)
                 ? saved.loc
@@ -755,7 +761,7 @@ export default function Reader({
     }
     function persistSpl() {
       if (locsFwdRef.current >= 2) {
-        try { localStorage.setItem(`ll-spl:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
+        try { localStorage.setItem(`ll-spl:${childId || "parent"}:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
       }
     }
     function onPageHide() {
@@ -785,7 +791,7 @@ export default function Reader({
       document.removeEventListener("scroll", markActivity, true);
       // Unmount: credit and save immediately, not on the debounce timer.
       if (locsFwdRef.current >= 2) {
-        try { localStorage.setItem(`ll-spl:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
+        try { localStorage.setItem(`ll-spl:${childId || "parent"}:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
       }
       credit();
       if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -797,7 +803,7 @@ export default function Reader({
     async function leave(href: string) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       if (locsFwdRef.current >= 2) {
-        try { localStorage.setItem(`ll-spl:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
+        try { localStorage.setItem(`ll-spl:${childId || "parent"}:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
       }
       try {
         if (childId) {

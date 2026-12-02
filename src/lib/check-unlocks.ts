@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { sql } from "./db";
 import { ensurePageLog } from "./page-log";
 import { createTremendousLink } from "./tremendous";
@@ -316,6 +317,10 @@ export async function checkUnlocks(
     if (!claimed) continue;
     await queueRelease(reward, childId);
     unlocked.push({ id: reward.id, face_value: reward.face_value });
+  }
+  if (unlocked.length > 0) {
+    revalidatePath("/parent/reward/new");
+    revalidatePath("/parent");
   }
   return unlocked;
 }

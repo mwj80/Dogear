@@ -132,7 +132,7 @@ export default async function KidShopPage({
         </div>
       )}
 
-      {catalogResult.error && (
+      {catalogResult.error && books.length === 0 && freshCatalog.length === 0 && (
         <div className="card">
           <p className="muted">{catalogResult.error}</p>
         </div>
