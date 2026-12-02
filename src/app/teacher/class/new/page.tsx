@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureUser } from "@/lib/ensure-user";
 import { createClass } from "../../actions";
+import { SubmitButton } from "../../../submit-button";
 
 export default async function NewClassPage() {
   const { userId } = await auth();
@@ -30,9 +31,7 @@ export default async function NewClassPage() {
           {names.length > 0 && (
             <p className="muted">You already have: {names.join(", ")}. A matching name still works.</p>
           )}
-          <button type="submit" className="btn">
-            Create class
-          </button>
+          <SubmitButton>Create class</SubmitButton>
         </form>
       </div>
     </main>

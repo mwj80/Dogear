@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 import { createAssignment } from "../../../actions";
+import { SubmitButton } from "../../../../submit-button";
 
 export function AssignForm({
   classId,
@@ -63,9 +64,7 @@ export function AssignForm({
           Due date
           <input name="due_date" type="date" />
         </label>
-        <button type="submit" className="btn">
-          Assign
-        </button>
+        <SubmitButton>Assign</SubmitButton>
       </form>
     </>
   );

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { createFinishReward } from "./actions";
+import { SubmitButton } from "../submit-button";
 import { GIFT_OPTIONS } from "@/lib/curated-rewards";
 import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 
@@ -142,9 +143,7 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
           </p>
         ) : null;
       })()}
-      <button type="submit" className="btn" disabled={shelfEmpty}>
-        Save reward
-      </button>
+      <SubmitButton disabled={shelfEmpty}>Save reward</SubmitButton>
       <p>
         {GOAL_PAGES_NOTE} This book can reach a page, read N pages, finish, or keep a streak. Any book can read N pages or keep a streak (pages add across books). Gift-card cost is the face value plus the markup shown, taken from the available balance.
       </p>

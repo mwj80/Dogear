@@ -88,6 +88,7 @@ export async function createFinishReward(formData: FormData) {
   const child = await db`
     SELECT id FROM children
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
+    FOR UPDATE
   `;
   if (!child[0]) fail("/parent/reward/new", "Kid not in this household");
 
@@ -140,46 +141,49 @@ export async function createFinishReward(formData: FormData) {
   }
   const criteriaJson = JSON.stringify(base);
 
-  if (scope === "any") {
-    await db`
-      INSERT INTO rewards (
-        household_id, child_id, reward_type, face_value, cost_cents,
-        scope, book_id, criteria_type, criteria_json, status
-      )
-      VALUES (
-        ${household.household_id}::uuid,
-        ${childId}::uuid,
-        ${rewardType},
-        ${faceValue},
-        ${cost},
-        'any',
-        NULL,
-        ${type},
-        ${criteriaJson}::jsonb,
-        'active'
-      )
-    `;
-  } else {
-    await db`
-      INSERT INTO rewards (
-        household_id, child_id, reward_type, face_value, cost_cents,
-        scope, book_id, criteria_type, criteria_json, status
-      )
-      VALUES (
-        ${household.household_id}::uuid,
-        ${childId}::uuid,
-        ${rewardType},
-        ${faceValue},
-        ${cost},
-        'book',
-        ${bookId}::uuid,
-        ${type},
-        ${criteriaJson}::jsonb,
-        'active'
-      )
-    `;
+  const bookRef = scope === "any" ? null : bookId;
+  const mode = base.mode == null ? null : String(base.mode);
+  const pagesText = base.pages == null ? null : String(base.pages);
+  const daysText = base.days == null ? null : String(base.days);
+  const productId = base.tremendous_product_id == null ? null : String(base.tremendous_product_id);
+  const amountText = base.tremendous_amount == null ? null : String(base.tremendous_amount);
+  const inserted = await db`
+    INSERT INTO rewards (
+      household_id, child_id, reward_type, face_value, cost_cents,
+      scope, book_id, criteria_type, criteria_json, status
+    )
+    SELECT
+      ${household.household_id}::uuid,
+      ${childId}::uuid,
+      ${rewardType},
+      ${faceValue},
+      ${cost},
+      ${scope},
+      ${bookRef}::uuid,
+      ${type},
+      ${criteriaJson}::jsonb,
+      'active'
+    WHERE NOT EXISTS (
+      SELECT 1 FROM rewards r
+      WHERE r.child_id = ${childId}::uuid
+        AND r.status = 'active'
+        AND r.created_at > now() - interval '10 seconds'
+        AND r.criteria_type = ${type}
+        AND r.scope = ${scope}
+        AND r.book_id IS NOT DISTINCT FROM ${bookRef}::uuid
+        AND r.reward_type = ${rewardType}
+        AND r.face_value = ${faceValue}
+        AND r.criteria_json->>'mode' IS NOT DISTINCT FROM ${mode}
+        AND r.criteria_json->>'pages' IS NOT DISTINCT FROM ${pagesText}
+        AND r.criteria_json->>'days' IS NOT DISTINCT FROM ${daysText}
+        AND r.criteria_json->>'tremendous_product_id' IS NOT DISTINCT FROM ${productId}
+        AND r.criteria_json->>'tremendous_amount' IS NOT DISTINCT FROM ${amountText}
+    )
+    RETURNING id
+  `;
+  if (inserted[0]) {
+    await recheckHousehold(household.household_id);
   }
-  await recheckHousehold(household.household_id);
   revalidatePath("/parent");
   revalidatePath("/parent/reward/new");
   revalidatePath("/kid", "layout");

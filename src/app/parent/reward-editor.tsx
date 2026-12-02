@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { removeReward, updateReward } from "./actions";
+import { SubmitButton } from "../submit-button";
 import { CURATED_REWARDS, GIFT_OPTIONS } from "@/lib/curated-rewards";
 import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 
@@ -105,9 +106,7 @@ export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward;
           {reward.reward_type === "gift_card" && (
             <input type="hidden" name="face_value" value={cardLabel} />
           )}
-          <button type="submit" className="btn">
-            Save changes
-          </button>
+          <SubmitButton>Save changes</SubmitButton>
           <p className="muted">Book and scope stay as they are. Cost stays the same unless you change the gift card.</p>
         </form>
         <form action={removeReward} onSubmit={(e) => {

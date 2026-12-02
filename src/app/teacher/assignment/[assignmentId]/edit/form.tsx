@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 import { removeAssignment, updateAssignment } from "../../../actions";
+import { SubmitButton } from "../../../../submit-button";
 
 export function EditForm({
   assignment,
@@ -76,9 +77,7 @@ export function EditForm({
             Students already have reading progress on this book. Changing the book or the goal keeps their reading history, but whether the assignment is done will be recomputed, and a new paid book will not be added to their reader.
           </div>
         )}
-        <button type="submit" className="btn">
-          Save assignment
-        </button>
+        <SubmitButton>Save assignment</SubmitButton>
       </form>
 
       <form action={removeAssignment} onSubmit={confirmRemove} style={{ marginTop: "1.5rem" }}>
