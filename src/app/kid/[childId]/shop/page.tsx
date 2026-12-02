@@ -26,7 +26,7 @@ export default async function KidShopPage({
   const q = String(filters.q ?? "").trim();
   const genre = String(filters.genre ?? "").trim();
   const error = String(filters.error ?? "").trim();
-  const addedTitle = filters.added === "1" ? decodeURIComponent(String(filters.title ?? "")).trim() : "";
+  const addedTitle = filters.added === "1" ? String(filters.title ?? "").trim() : "";
   const db = sql();
   await ensureSchema();
   await ensureClassics();

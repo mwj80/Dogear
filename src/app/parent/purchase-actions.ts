@@ -175,7 +175,13 @@ export async function addOrBuyBook(formData: FormData) {
     revalidatePath(`/kid/${childId}/shop`);
     revalidatePath(`/parent/kid/${childId}`);
     const sep = back.includes("?") ? "&" : "?";
-    redirect(`${back}${sep}added=1&title=${encodeURIComponent(book.title)}`);
+    let success = `${back}${sep}added=1&title=${encodeURIComponent(book.title)}`;
+    if (by === "parent") {
+      const nameRows = await db`SELECT display_name FROM children WHERE id = ${childId}::uuid LIMIT 1`;
+      const kidName = String((nameRows[0] as { display_name?: string } | undefined)?.display_name ?? "").trim();
+      if (kidName) success += `&for=${encodeURIComponent(kidName)}`;
+    }
+    redirect(success);
   } catch (err) {
     if (isRedirect(err)) throw err;
     const message = err instanceof Error ? err.message : "Could not add that book.";
@@ -230,7 +236,13 @@ export async function addCatalogBook(formData: FormData) {
     revalidatePath("/kid");
     revalidatePath(`/kid/${childId}/shop`);
     const sep = back.includes("?") ? "&" : "?";
-    redirect(`${back}${sep}added=1&title=${encodeURIComponent(title)}`);
+    let success = `${back}${sep}added=1&title=${encodeURIComponent(title)}`;
+    if (by === "parent") {
+      const nameRows = await db`SELECT display_name FROM children WHERE id = ${childId}::uuid LIMIT 1`;
+      const kidName = String((nameRows[0] as { display_name?: string } | undefined)?.display_name ?? "").trim();
+      if (kidName) success += `&for=${encodeURIComponent(kidName)}`;
+    }
+    redirect(success);
   } catch (err) {
     if (isRedirect(err)) throw err;
     const message = err instanceof Error ? err.message : "Could not add that book.";

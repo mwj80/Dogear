@@ -383,7 +383,7 @@ export default async function ParentPage({
                 {" · "}
                 {release.provider === "roblox" || release.provider === "clash_royale" ? "Gift card" : "Gift card"}
                 {" · "}
-                <span style={{ textTransform: "capitalize" }}>{release.status.replace(/_/g, " ")}</span>
+                <span style={{ textTransform: "capitalize" }}>{release.status === "pending" ? "Ready" : release.status.replace(/_/g, " ")}</span>
                 {/* Game account identifier mothballed — re-enable when automated third-party redeem is ready
                 {" · "}
                 {release.status === "unmatched"
