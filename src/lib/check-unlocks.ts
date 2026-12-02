@@ -319,8 +319,12 @@ export async function checkUnlocks(
     unlocked.push({ id: reward.id, face_value: reward.face_value });
   }
   if (unlocked.length > 0) {
-    revalidatePath("/parent/reward/new");
-    revalidatePath("/parent");
+    try {
+      revalidatePath("/parent/reward/new");
+      revalidatePath("/parent");
+    } catch (err) {
+      console.error("revalidatePath after unlock failed", err instanceof Error ? err.message : err);
+    }
   }
   return unlocked;
 }

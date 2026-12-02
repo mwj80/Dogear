@@ -20,7 +20,16 @@ function tagText(entry: string, tag: string) {
   return match ? match[1].replace(/<[^>]+>/g, "").trim() : "";
 }
 
-/** Search Project Gutenberg's OPDS catalog. Gutendex was timing out. */
+type GutendexBook = {
+  id: number;
+  title: string;
+  authors?: { name: string }[];
+  subjects?: string[];
+  languages?: string[];
+  copyright?: boolean | null;
+};
+
+/** Search the public-domain catalog. Gutendex first (fast when cached); OPDS fallback. */
 export async function searchGutendex(opts: {
   q: string;
   allowAdult: boolean;
@@ -28,16 +37,57 @@ export async function searchGutendex(opts: {
   const q = opts.q.trim();
   if (!q) return { hits: [] };
 
-  const params = new URLSearchParams({ query: q });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
 
   try {
+    // Simple ?search= only — copyright/languages filters timed out past 20s.
+    const res = await fetch(
+      `https://gutendex.com/books/?search=${encodeURIComponent(q)}`,
+      { signal: controller.signal, cache: "no-store" }
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { results?: GutendexBook[] };
+      const hits: CatalogHit[] = [];
+      for (const book of data.results ?? []) {
+        if (book.copyright === true) continue;
+        if (book.languages?.length && !book.languages.includes("en")) continue;
+        const title = (book.title || "").trim();
+        if (!title) continue;
+        const gutenbergId = book.id;
+        hits.push({
+          gutenbergId,
+          title,
+          author: book.authors?.[0]?.name || "Unknown",
+          subjects: book.subjects ?? [],
+          epubUrl: `https://www.gutenberg.org/cache/epub/${gutenbergId}/pg${gutenbergId}.epub`,
+          coverUrl: gutenbergCoverUrl(gutenbergId),
+          teaser: "A public-domain book from Project Gutenberg."
+        });
+        if (hits.length >= 20) break;
+      }
+      return { hits };
+    }
+    console.error("Gutendex search failed", res.status);
+  } catch (err) {
+    console.error("Gutendex search error", err instanceof Error ? err.message : err);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  // Fallback: Project Gutenberg OPDS (also under maintenance today).
+  const opdsController = new AbortController();
+  const opdsTimer = setTimeout(() => opdsController.abort(), 8000);
+  try {
+    const params = new URLSearchParams({ query: q });
     const res = await fetch(
       `https://www.gutenberg.org/ebooks/search.opds/?${params}`,
-      { signal: controller.signal, next: { revalidate: 300 } }
+      { signal: opdsController.signal, cache: "no-store" }
     );
-    if (!res.ok) return { hits: [], error: "Catalog search is unavailable right now." };
+    if (!res.ok) {
+      console.error("OPDS search failed", res.status);
+      return { hits: [], error: "Catalog search is unavailable right now." };
+    }
     const xml = await res.text();
     const entries = xml.match(/<entry>[\s\S]*?<\/entry>/g) ?? [];
 
@@ -62,11 +112,11 @@ export async function searchGutendex(opts: {
       });
       if (hits.length >= 20) break;
     }
-
     return { hits };
-  } catch {
+  } catch (err) {
+    console.error("OPDS search error", err instanceof Error ? err.message : err);
     return { hits: [], error: "Catalog search is unavailable right now." };
   } finally {
-    clearTimeout(timer);
+    clearTimeout(opdsTimer);
   }
 }
