@@ -44,7 +44,14 @@ export async function searchGutendex(opts: {
     // Simple ?search= only — copyright/languages filters timed out past 20s.
     const res = await fetch(
       `https://gutendex.com/books/?search=${encodeURIComponent(q)}`,
-      { signal: controller.signal, cache: "no-store" }
+      {
+        signal: controller.signal,
+        cache: "no-store",
+        headers: {
+          "User-Agent": "LitLoot/1.0 (https://app.litloot.us)",
+          Accept: "application/json"
+        }
+      }
     );
     if (res.ok) {
       const data = (await res.json()) as { results?: GutendexBook[] };
@@ -68,7 +75,8 @@ export async function searchGutendex(opts: {
       }
       return { hits };
     }
-    console.error("Gutendex search failed", res.status);
+    const body = await res.text().catch(() => "");
+    console.error("Gutendex search failed", res.status, body.slice(0, 120));
   } catch (err) {
     console.error("Gutendex search error", err instanceof Error ? err.message : err);
   } finally {
@@ -82,10 +90,18 @@ export async function searchGutendex(opts: {
     const params = new URLSearchParams({ query: q });
     const res = await fetch(
       `https://www.gutenberg.org/ebooks/search.opds/?${params}`,
-      { signal: opdsController.signal, cache: "no-store" }
+      {
+        signal: opdsController.signal,
+        cache: "no-store",
+        headers: {
+          "User-Agent": "LitLoot/1.0 (https://app.litloot.us)",
+          Accept: "application/atom+xml, application/xml, text/xml, */*"
+        }
+      }
     );
     if (!res.ok) {
-      console.error("OPDS search failed", res.status);
+      const body = await res.text().catch(() => "");
+      console.error("OPDS search failed", res.status, body.slice(0, 120));
       return { hits: [], error: "Catalog search is unavailable right now." };
     }
     const xml = await res.text();
