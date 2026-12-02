@@ -99,28 +99,30 @@ export default async function TeacherPage({
     book_title: string;
     due_date: string | null;
   }[];
-  const progress = householdId
-    ? ((await db`
-        SELECT p.child_id::text AS child_id, p.book_id::text AS book_id,
-               p.max_location, p.total_locations
-        FROM progress p
-        JOIN children c ON c.id = p.child_id
-        WHERE c.household_id = ${householdId}::uuid
-      `) as {
-        child_id: string;
-        book_id: string;
-        max_location: number;
-        total_locations: number;
-      }[])
-    : [];
-  const owned = householdId
-    ? ((await db`
-        SELECT kb.child_id::text AS child_id, kb.book_id::text AS book_id
-        FROM kid_books kb
-        JOIN children c ON c.id = kb.child_id
-        WHERE c.household_id = ${householdId}::uuid
-      `) as { child_id: string; book_id: string }[])
-    : [];
+  // Progress and shelf status for enrolled kids, even from other families.
+  // Scoped to books assigned in this teacher's classes — no other reading.
+  const progress = (await db`
+    SELECT DISTINCT p.child_id::text AS child_id, p.book_id::text AS book_id,
+           p.max_location, p.total_locations
+    FROM progress p
+    JOIN enrollments e ON e.child_id = p.child_id
+    JOIN classes cl ON cl.id = e.class_id
+    JOIN assignments a ON a.class_id = cl.id AND a.book_id = p.book_id
+    WHERE cl.teacher_user_id = ${teacher.user_id}::uuid
+  `) as {
+    child_id: string;
+    book_id: string;
+    max_location: number;
+    total_locations: number;
+  }[];
+  const owned = (await db`
+    SELECT DISTINCT kb.child_id::text AS child_id, kb.book_id::text AS book_id
+    FROM kid_books kb
+    JOIN enrollments e ON e.child_id = kb.child_id
+    JOIN classes cl ON cl.id = e.class_id
+    JOIN assignments a ON a.class_id = cl.id AND a.book_id = kb.book_id
+    WHERE cl.teacher_user_id = ${teacher.user_id}::uuid
+  `) as { child_id: string; book_id: string }[];
   const ownedSet = new Set(owned.map((o) => `${o.child_id}:${o.book_id}`));
 
   return (

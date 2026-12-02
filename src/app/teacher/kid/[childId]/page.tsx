@@ -4,8 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { etDay } from "@/lib/today";
-import { ensureHousehold } from "@/lib/ensure-household";
-import { clerkIdentity } from "@/lib/clerk-identity";
+import { enrolledKid, teacherUser } from "@/lib/teacher-access";
 import { ensurePageLog } from "@/lib/page-log";
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -37,9 +36,12 @@ export async function generateMetadata({
 }) {
   const { childId } = await params;
   if (!isUuid(childId)) return { title: "Kid progress" };
-  const rows = await sql()`SELECT display_name FROM children WHERE id = ${childId}::uuid LIMIT 1`;
-  const name = (rows[0] as { display_name?: string } | undefined)?.display_name;
-  return { title: name ? `${name}'s progress` : "Kid progress" };
+  const { userId } = await auth();
+  if (!userId) return { title: "Kid progress" };
+  const teacher = await teacherUser();
+  const kid = await enrolledKid(teacher.id, childId);
+  if (!kid) return { title: "Kid progress" };
+  return { title: `${kid.display_name}'s progress` };
 }
 
 export default async function TeacherKidPage({
@@ -51,23 +53,12 @@ export default async function TeacherKidPage({
   if (!userId) redirect("/sign-in");
   const { childId } = await params;
   if (!isUuid(childId)) notFound();
-  const { email, verified } = await clerkIdentity();
-  const teacher = await ensureHousehold({ clerkUserId: userId, email, verified });
+  const teacher = await teacherUser();
   const db = sql();
   await ensurePageLog();
 
-  const kids = await db`
-    SELECT id, display_name, daily_goal_pages
-    FROM children
-    WHERE id = ${childId}::uuid AND household_id = ${teacher.household_id}::uuid
-    LIMIT 1
-  `;
-  if (!kids[0]) notFound();
-  const kid = kids[0] as {
-    id: string;
-    display_name: string;
-    daily_goal_pages: number;
-  };
+  const kid = await enrolledKid(teacher.id, childId);
+  if (!kid) notFound();
   const goal = Number(kid.daily_goal_pages) || 5;
 
   const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
@@ -87,7 +78,7 @@ export default async function TeacherKidPage({
     JOIN books b ON b.id = a.book_id
     LEFT JOIN progress p ON p.child_id = e.child_id AND p.book_id = a.book_id
     WHERE e.child_id = ${kid.id}::uuid
-      AND cl.teacher_user_id = ${teacher.user_id}::uuid
+      AND cl.teacher_user_id = ${teacher.id}::uuid
     ORDER BY a.due_date NULLS LAST, a.created_at
   `) as {
     class_name: string;
@@ -112,7 +103,13 @@ export default async function TeacherKidPage({
   const todayPages = byDay.get(today) ?? 0;
 
   const ownedRows = (await db`
-    SELECT book_id::text AS book_id FROM kid_books WHERE child_id = ${kid.id}::uuid
+    SELECT DISTINCT kb.book_id::text AS book_id
+    FROM kid_books kb
+    JOIN assignments a ON a.book_id = kb.book_id
+    JOIN classes cl ON cl.id = a.class_id
+    JOIN enrollments e ON e.class_id = cl.id AND e.child_id = kb.child_id
+    WHERE kb.child_id = ${kid.id}::uuid
+      AND cl.teacher_user_id = ${teacher.id}::uuid
   `) as { book_id: string }[];
   const ownedSet = new Set(ownedRows.map((r) => r.book_id));
 
