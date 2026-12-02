@@ -274,6 +274,7 @@ export default function Reader({
 
   useEffect(() => {
     let cancelled = false;
+    let lastWidth = 0;
     function fit() {
       const host = hostRef.current;
       const rendition = renditionRef.current;
@@ -285,6 +286,7 @@ export default function Reader({
         : Math.max(420, Math.floor(window.innerHeight * 0.6));
       host.style.height = `${h}px`;
       rendition.resize(host.clientWidth, h);
+      if (!focus) lastWidth = host.clientWidth;
       if (cfi) {
         try { void rendition.display(cfi); } catch { /* invalid cfi */ }
       }
@@ -297,9 +299,50 @@ export default function Reader({
       window.addEventListener("resize", onResize);
       window.addEventListener("orientationchange", onResize);
     }
+    // After Exit focus, the overlay may still be closing, so re-measure once.
+    let settled = false;
+    let settleTimer: number | undefined;
+    let hardStop: number | undefined;
+    const settleFrames: number[] = [];
+    function remeasure() {
+      if (cancelled || settled) return;
+      settled = true;
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      if (settleTimer) clearTimeout(settleTimer);
+      if (hardStop) clearTimeout(hardStop);
+      const a = requestAnimationFrame(() => {
+        const b = requestAnimationFrame(() => {
+          if (cancelled) return;
+          const host = hostRef.current;
+          const rendition = renditionRef.current;
+          if (!host || !rendition) return;
+          const w = host.clientWidth;
+          if (Math.abs(w - lastWidth) >= 2) {
+            const h = Math.max(420, Math.floor(window.innerHeight * 0.6));
+            host.style.height = `${h}px`;
+            rendition.resize(w, h);
+            lastWidth = w;
+          }
+        });
+        settleFrames.push(b);
+      });
+      settleFrames.push(a);
+    }
+    function onFullscreen() {
+      if (!document.fullscreenElement) remeasure();
+    }
+    if (!focus) {
+      document.addEventListener("fullscreenchange", onFullscreen);
+      settleTimer = window.setTimeout(remeasure, 300);
+      hardStop = window.setTimeout(() => { settled = true; }, 1000);
+    }
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
+      settleFrames.forEach((id) => cancelAnimationFrame(id));
+      if (settleTimer) clearTimeout(settleTimer);
+      if (hardStop) clearTimeout(hardStop);
+      document.removeEventListener("fullscreenchange", onFullscreen);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", onResize);
     };
