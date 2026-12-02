@@ -1,6 +1,6 @@
 "use server";
 
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -8,6 +8,8 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { gutenbergEpubPath } from "@/lib/gutenberg-classics";
+import { assertKidAccess } from "@/lib/kid-auth";
+import { isUuid } from "@/lib/ids";
 
 function shopPath(childId: string, by: "parent" | "self") {
   return by === "self" ? `/kid/${childId}/shop` : "/parent/shop";
@@ -26,32 +28,70 @@ function isRedirect(err: unknown) {
   );
 }
 
-export async function addOrBuyBook(formData: FormData) {
+type Buyer = {
+  householdId: string;
+  canSelfPurchase: boolean;
+  canBrowseAdult: boolean;
+};
+
+/** Resolve who is buying. Self uses the kid session; parent uses Clerk. */
+async function resolveBuyer(childId: string, by: "parent" | "self", back: string): Promise<Buyer> {
+  const db = sql();
+  if (by === "self") {
+    await assertKidAccess(childId);
+    const rows = await db`
+      SELECT household_id::text AS household_id,
+             COALESCE(can_self_purchase, false) AS can_self_purchase,
+             COALESCE(can_browse_adult, false) AS can_browse_adult
+      FROM children
+      WHERE id = ${childId}::uuid
+      LIMIT 1
+    `;
+    const kid = rows[0] as
+      | { household_id: string | null; can_self_purchase: boolean; can_browse_adult: boolean }
+      | undefined;
+    if (!kid) fail(back, "Kid not found.");
+    if (!kid.can_self_purchase) fail(back, "This kid is not authorized to buy books.");
+    if (!kid.household_id) fail(back, "Not enough balance.");
+    return {
+      householdId: kid.household_id,
+      canSelfPurchase: true,
+      canBrowseAdult: kid.can_browse_adult
+    };
+  }
+
   const { userId } = await auth();
+  if (!userId) fail(back, "Please sign in again.");
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
+  const rows = await db`
+    SELECT COALESCE(can_self_purchase, false) AS can_self_purchase,
+           COALESCE(can_browse_adult, false) AS can_browse_adult
+    FROM children
+    WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
+    LIMIT 1
+  `;
+  const kid = rows[0] as { can_self_purchase: boolean; can_browse_adult: boolean } | undefined;
+  if (!kid) fail(back, "Kid not found.");
+  return {
+    householdId: household.household_id,
+    canSelfPurchase: kid.can_self_purchase,
+    canBrowseAdult: kid.can_browse_adult
+  };
+}
+
+export async function addOrBuyBook(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
   const by = String(formData.get("by") ?? "parent") === "self" ? "self" : "parent";
   const back = shopPath(childId, by);
-
-  if (!userId) fail(back, "Please sign in again.");
-
   const bookId = String(formData.get("book_id") ?? "");
-  if (!childId || !bookId) fail(back, "Kid and book are required.");
+
+  if (!isUuid(childId) || !isUuid(bookId)) fail(back, "Kid and book are required.");
 
   try {
-    const { email, verified } = await clerkIdentity();
-    const household = await ensureHousehold({ clerkUserId: userId, email, verified });
-    const db = sql();
     await ensureSchema();
-
-    const kidRows = await db`
-      SELECT id, can_self_purchase, household_id
-      FROM children
-      WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
-      LIMIT 1
-    `;
-    const kid = kidRows[0] as { id: string; can_self_purchase: boolean; household_id: string } | undefined;
-    if (!kid) fail(back, "Kid not found.");
-    if (by === "self" && !kid.can_self_purchase) fail(back, "This kid is not authorized to buy books.");
+    const buyer = await resolveBuyer(childId, by, back);
+    const db = sql();
 
     const bookRows = await db`
       SELECT id, title, price_cents FROM books WHERE id = ${bookId}::uuid LIMIT 1
@@ -59,50 +99,62 @@ export async function addOrBuyBook(formData: FormData) {
     const book = bookRows[0] as { id: string; title: string; price_cents: number } | undefined;
     if (!book) fail(back, "Book not found.");
 
-    const owned = await db`
-      SELECT 1 FROM kid_books WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid LIMIT 1
-    `;
-    if (owned[0]) fail(back, "Already on this kid’s reader.");
-
     const price = Number(book.price_cents || 0);
     const note = `Purchase: ${book.title}`;
 
     if (price > 0) {
-      const debit = await db`
-        UPDATE households
-        SET pot_available_cents = pot_available_cents - ${price}
-        WHERE id = ${household.household_id}::uuid AND pot_available_cents >= ${price}
-        RETURNING id
-      `;
-      if (!debit[0]) fail(back, `Not enough balance (need $${(price / 100).toFixed(2)}).`);
-
-      await db.transaction([
-        db`
+      // Lock the pot, add the shelf row, then debit — all in one statement so a
+      // second click cannot take money without the book, or take it twice.
+      const result = await db`
+        WITH lock_house AS (
+          SELECT id, pot_available_cents
+          FROM households
+          WHERE id = ${buyer.householdId}::uuid
+          FOR UPDATE
+        ),
+        ins AS (
+          INSERT INTO kid_books (child_id, book_id, purchased_by)
+          SELECT ${childId}::uuid, ${bookId}::uuid, ${by}
+          WHERE EXISTS (
+            SELECT 1 FROM lock_house WHERE pot_available_cents >= ${price}
+          )
+          ON CONFLICT DO NOTHING
+          RETURNING child_id
+        ),
+        debit AS (
+          UPDATE households h
+          SET pot_available_cents = h.pot_available_cents - ${price}
+          FROM ins
+          WHERE h.id = ${buyer.householdId}::uuid
+          RETURNING h.id
+        ),
+        led AS (
           INSERT INTO ledger (household_id, kind, amount_cents, note)
-          VALUES (${household.household_id}::uuid, 'spend', ${price}, ${note})
-        `,
-        db`
-          INSERT INTO kid_books (child_id, book_id, purchased_by)
-          VALUES (${childId}::uuid, ${bookId}::uuid, ${by})
-        `,
-        db`
-          INSERT INTO progress (child_id, book_id, max_location, total_locations)
-          VALUES (${childId}::uuid, ${bookId}::uuid, 0, 0)
-          ON CONFLICT (child_id, book_id) DO NOTHING
-        `
-      ]);
+          SELECT ${buyer.householdId}::uuid, 'spend', ${price}, ${note}
+          FROM debit
+          RETURNING id
+        )
+        SELECT
+          EXISTS (SELECT 1 FROM ins) AS added,
+          EXISTS (
+            SELECT 1 FROM kid_books
+            WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
+          ) AS owned,
+          COALESCE((SELECT pot_available_cents >= ${price} FROM lock_house), false) AS can_afford
+      `;
+      const row = result[0] as { added: boolean; owned: boolean; can_afford: boolean } | undefined;
+      if (!row?.added) {
+        if (row?.owned) fail(back, "Already on this kid’s reader.");
+        fail(back, `Not enough balance (need $${(price / 100).toFixed(2)}).`);
+      }
     } else {
-      await db.transaction([
-        db`
-          INSERT INTO kid_books (child_id, book_id, purchased_by)
-          VALUES (${childId}::uuid, ${bookId}::uuid, ${by})
-        `,
-        db`
-          INSERT INTO progress (child_id, book_id, max_location, total_locations)
-          VALUES (${childId}::uuid, ${bookId}::uuid, 0, 0)
-          ON CONFLICT (child_id, book_id) DO NOTHING
-        `
-      ]);
+      const inserted = await db`
+        INSERT INTO kid_books (child_id, book_id, purchased_by)
+        VALUES (${childId}::uuid, ${bookId}::uuid, ${by})
+        ON CONFLICT DO NOTHING
+        RETURNING child_id
+      `;
+      if (!inserted[0]) fail(back, "Already on this kid’s reader.");
     }
 
     revalidatePath("/parent");
@@ -117,35 +169,25 @@ export async function addOrBuyBook(formData: FormData) {
 }
 
 export async function addCatalogBook(formData: FormData) {
-  const { userId } = await auth();
   const childId = String(formData.get("child_id") ?? "");
   const by = String(formData.get("by") ?? "parent") === "self" ? "self" : "parent";
   const back = shopPath(childId, by);
 
-  if (!userId) fail(back, "Please sign in again.");
+  if (!isUuid(childId)) fail(back, "Kid and book are required.");
 
   const gutenbergId = Number(formData.get("gutenberg_id") ?? 0);
   const title = String(formData.get("title") ?? "").trim();
   const author = String(formData.get("author") ?? "").trim();
   const genre = String(formData.get("genre") ?? "").trim();
-  if (!childId || !gutenbergId || !title) fail(back, "Kid and book are required.");
+  if (!gutenbergId || !title) fail(back, "Kid and book are required.");
 
   try {
-    const { email, verified } = await clerkIdentity();
-    const household = await ensureHousehold({ clerkUserId: userId, email, verified });
-    const db = sql();
     await ensureSchema();
-
-    const kidRows = await db`
-      SELECT id, can_self_purchase, COALESCE(can_browse_adult, false) AS can_browse_adult
-      FROM children
-      WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
-      LIMIT 1
-    `;
-    const kid = kidRows[0] as { id: string; can_self_purchase: boolean; can_browse_adult: boolean } | undefined;
-    if (!kid) fail(back, "Kid not found.");
-    if (by === "self" && !kid.can_self_purchase) fail(back, "This kid is not authorized to buy books.");
-    if (by === "self" && !kid.can_browse_adult) fail(back, "This kid is not allowed to search the full catalog.");
+    const buyer = await resolveBuyer(childId, by, back);
+    if (by === "self" && !buyer.canBrowseAdult) {
+      fail(back, "This kid is not allowed to search the full catalog.");
+    }
+    const db = sql();
 
     const slug = `gutenberg-${gutenbergId}`;
     const path = gutenbergEpubPath(gutenbergId);
@@ -162,18 +204,11 @@ export async function addCatalogBook(formData: FormData) {
     }
     if (!bookId) fail(back, "Could not add that book.");
 
-    await db.transaction([
-      db`
-        INSERT INTO kid_books (child_id, book_id, purchased_by)
-        VALUES (${childId}::uuid, ${bookId}::uuid, ${by})
-        ON CONFLICT DO NOTHING
-      `,
-      db`
-        INSERT INTO progress (child_id, book_id, max_location, total_locations)
-        VALUES (${childId}::uuid, ${bookId}::uuid, 0, 0)
-        ON CONFLICT (child_id, book_id) DO NOTHING
-      `
-    ]);
+    await db`
+      INSERT INTO kid_books (child_id, book_id, purchased_by)
+      VALUES (${childId}::uuid, ${bookId}::uuid, ${by})
+      ON CONFLICT DO NOTHING
+    `;
 
     revalidatePath("/parent");
     revalidatePath("/parent/shop");
@@ -192,7 +227,7 @@ export async function toggleFullCatalog(formData: FormData) {
 
   const childId = String(formData.get("child_id") ?? "");
   const can = formData.get("can_browse_adult") === "on";
-  if (!childId) throw new Error("Kid is required");
+  if (!isUuid(childId)) fail("/parent/kid/new", "Kid is required");
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
@@ -224,7 +259,7 @@ export async function toggleSelfPurchase(formData: FormData) {
 
   const childId = String(formData.get("child_id") ?? "");
   const can = formData.get("can_self_purchase") === "on";
-  if (!childId) throw new Error("Kid is required");
+  if (!isUuid(childId)) fail("/parent/kid/new", "Kid is required");
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
