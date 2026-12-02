@@ -7,13 +7,12 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { sql } from "@/lib/db";
 import { ensurePageLog } from "@/lib/page-log";
-import { resetDemo, updateParentName } from "./actions";
+import { updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import CopyCode from "@/app/copy-code";
 import { retryRelease } from "./retry-release";
 import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
 import { FundsBanner } from "./funds-banner";
-import { ResetDemoForm } from "./reset-demo-form";
 import { ChangeName } from "./change-name";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
@@ -316,7 +315,6 @@ export default async function ParentPage({
   const days = lastSevenDays();
 
   const admin = await isAdmin();
-  const demoEnabled = process.env.LITLOOT_DEMO === "1";
   let isTeacher = false;
   if (userId) {
     const dbT = sql();
@@ -791,7 +789,6 @@ export default async function ParentPage({
         </>
       )}
 
-      {admin && demoEnabled && <ResetDemoForm />}
     </main>
   );
 }

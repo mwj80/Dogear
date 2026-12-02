@@ -29,7 +29,7 @@ export async function createChild(formData: FormData) {
     throw new Error("Not signed in");
   }
 
-  const name = String(formData.get("display_name") ?? "").trim();
+  const name = String(formData.get("display_name") ?? "").trim().slice(0, 40);
   if (!name) fail("/parent/kid/new", "Name is required");
 
   const { email, verified } = await clerkIdentity();
@@ -56,7 +56,7 @@ export async function createFinishReward(formData: FormData) {
   const curatedId = String(formData.get("curated_id") ?? "amazon-5");
   const curated = curatedById(curatedId);
   const rewardType = curated && curated.productId ? "gift_card" : "custom";
-  const faceValue = String(formData.get("face_value") ?? "").trim() || curated?.label || "Reward";
+  const faceValue = String(formData.get("face_value") ?? "").trim().slice(0, 60) || curated?.label || "Reward";
   const scope = String(formData.get("scope") ?? "book") === "any" ? "any" : "book";
   let goal = String(formData.get("goal") ?? "reach");
   const pages = Number(formData.get("pages") ?? 0);
@@ -211,7 +211,7 @@ export async function removeReward(formData: FormData) {
 export async function updateReward(formData: FormData) {
   const household = await householdOfUser();
   const rewardId = String(formData.get("reward_id") ?? "");
-  const faceValue = String(formData.get("face_value") ?? "").trim();
+  const faceValue = String(formData.get("face_value") ?? "").trim().slice(0, 60);
   const pages = Number(formData.get("pages") ?? 0);
   const days = Number(formData.get("days") ?? 0);
   if (!rewardId || !faceValue) fail("/parent/reward/new", "Reward and value are required");
@@ -292,13 +292,14 @@ export async function updateReward(formData: FormData) {
 
 /** Resets this household to a mid-book test state with a representative reward set and a demo class. */
 export async function resetDemo() {
+  throw new Error("Reset demo is retired");
   if (process.env.LITLOOT_DEMO !== "1") throw new Error("Demo reset is disabled");
   await requireAdmin();
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
 
   const { email, verified } = await clerkIdentity();
-  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
+  const household = await ensureHousehold({ clerkUserId: userId!, email, verified });
   const db = sql();
   const hid = household.household_id;
   const uid = household.user_id;
@@ -405,10 +406,10 @@ export async function resetDemo() {
   }
 
   if (rates && bookId) {
-    const robuxPer100 = Number(rates.robux_dollars_per_100);
-    const giftMultiplier = Number(rates.gift_multiplier);
-    const pizzaFixed = Number(rates.pizza_fixed_dollars);
-    const customDefault = Number(rates.custom_default_dollars);
+    const robuxPer100 = Number(rates!.robux_dollars_per_100);
+    const giftMultiplier = Number(rates!.gift_multiplier);
+    const pizzaFixed = Number(rates!.pizza_fixed_dollars);
+    const customDefault = Number(rates!.custom_default_dollars);
     const samples = [
       {
         type: "robux" as const,

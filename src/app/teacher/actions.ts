@@ -153,7 +153,7 @@ export async function createAssignment(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
   const bookId = String(formData.get("book_id") ?? "");
-  const title = String(formData.get("title") ?? "").trim();
+  const title = String(formData.get("title") ?? "").trim().slice(0, 60);
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);
@@ -196,7 +196,7 @@ export async function updateAssignment(formData: FormData) {
   const teacher = await teacherOfUser();
   const assignmentId = String(formData.get("assignment_id") ?? "");
   const bookId = String(formData.get("book_id") ?? "");
-  const title = String(formData.get("title") ?? "").trim();
+  const title = String(formData.get("title") ?? "").trim().slice(0, 60);
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);

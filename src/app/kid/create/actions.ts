@@ -16,7 +16,7 @@ function newClaimCode() {
 }
 
 export async function createKidAccount(formData: FormData) {
-  const name = String(formData.get("name") ?? "").trim();
+  const name = String(formData.get("name") ?? "").trim().slice(0, 40);
   const pin = String(formData.get("pin") ?? "").trim();
   const ageRaw = String(formData.get("age") ?? "").trim();
   const age = Number(ageRaw);

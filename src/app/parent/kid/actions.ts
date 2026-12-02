@@ -20,7 +20,7 @@ async function householdOfUser() {
 export async function renameKid(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
-  const name = String(formData.get("display_name") ?? "").trim();
+  const name = String(formData.get("display_name") ?? "").trim().slice(0, 40);
   if (!childId || !name) fail("/parent/kid/new", "Name is required");
   const db = sql();
   await db`

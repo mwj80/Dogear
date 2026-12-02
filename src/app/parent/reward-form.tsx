@@ -124,7 +124,7 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
       {curatedId === "custom" && (
         <label>
           What the kid sees
-          <input name="face_value" placeholder="Movie night, extra screen time…" required />
+          <input name="face_value" maxLength={60} placeholder="Movie night, extra screen time…" required />
         </label>
       )}
       <p className="muted" style={{ fontSize: "0.85rem", margin: "0.2rem 0 0.6rem" }}>

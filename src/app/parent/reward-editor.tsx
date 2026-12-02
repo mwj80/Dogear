@@ -100,7 +100,7 @@ export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward;
           ) : (
             <label>
               Value the kid sees
-              <input name="face_value" defaultValue={reward.face_value} required />
+              <input name="face_value" maxLength={60} defaultValue={reward.face_value} required />
             </label>
           )}
           {reward.reward_type === "gift_card" && (
