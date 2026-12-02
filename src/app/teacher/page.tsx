@@ -201,6 +201,7 @@ export default async function TeacherPage({
             <div key={klass.id} className="card">
               <h2 className={classStatus === "overdue" ? "overdue" : classStatus === "done" ? "unlocked" : ""} style={{ textDecoration: "underline" }}>
                 {klass.name}
+                {code ? <span className="muted"> · code {code}</span> : null}
               </h2>
               <p className="kid-meta muted">
                 {enrolled.length} kids · {classAssignments.length} assignments{" · "}
@@ -330,7 +331,11 @@ export default async function TeacherPage({
                           const overdue = !done && !!assignment.due_date && assignment.due_date < today;
                           const shown =
                             assignment.criteria_type === "finish_book"
-                              ? `${max} / ${total || "?"}`
+                              ? total > 0
+                                ? `${max} / ${total}`
+                                : max > 0
+                                  ? `${max} / —`
+                                  : "not started"
                               : `${Math.min(max, Number(assignment.pages ?? 0))} / ${assignment.pages}`;
                           const kidDue = dueLabel(assignment.due_date, today, done);
                           const started = max > 0;

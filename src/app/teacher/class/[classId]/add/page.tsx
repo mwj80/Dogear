@@ -6,8 +6,8 @@ import { isUuid } from "@/lib/ids";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
-import { newClassCode } from "@/lib/class-code";
-import { enrollKid, removeClass, removeEnrollment, renameClass } from "../../../actions";
+import { enrollKid, removeClass, removeEnrollment, renameClass, createJoinCode } from "../../../actions";
+import { ConfirmButton } from "../../../confirm-button";
 
 export default async function ClassAdminPage({
   params,
@@ -33,12 +33,7 @@ export default async function ClassAdminPage({
     LIMIT 1
   `;
   if (!classes[0]) notFound();
-  let klass = classes[0] as { id: string; name: string; code: string | null };
-  if (!klass.code) {
-    const code = newClassCode();
-    await db`UPDATE classes SET code = ${code} WHERE id = ${klass.id}::uuid`;
-    klass = { ...klass, code };
-  }
+  const klass = classes[0] as { id: string; name: string; code: string | null };
 
   const enrolled = (await db`
     SELECT c.id::text AS child_id, c.display_name
@@ -69,9 +64,16 @@ export default async function ClassAdminPage({
       <div className="card">
         <h2>Class code</h2>
         <p>Give this code to a parent. They enter it on Family Administration to enroll a kid.</p>
-        <p style={{ fontSize: "1.4rem", fontWeight: 700, letterSpacing: "0.15em", margin: "0.25rem 0" }}>
-          {klass.code}
-        </p>
+        {klass.code ? (
+          <p style={{ fontSize: "1.4rem", fontWeight: 700, letterSpacing: "0.15em", margin: "0.25rem 0" }}>
+            {klass.code}
+          </p>
+        ) : (
+          <form action={createJoinCode}>
+            <input type="hidden" name="class_id" value={klass.id} />
+            <button type="submit" className="btn">Create join code</button>
+          </form>
+        )}
       </div>
 
       <div className="card">
@@ -80,7 +82,7 @@ export default async function ClassAdminPage({
           <input type="hidden" name="class_id" value={klass.id} />
           <label>
             Name
-            <input name="name" required maxLength={40} defaultValue={klass.name} />
+            <input name="name" required maxLength={40} defaultValue={klass.name} style={{ width: "100%", minWidth: "16rem" }} />
           </label>
           <button type="submit" className="btn">
             Rename
@@ -98,9 +100,9 @@ export default async function ClassAdminPage({
               <input type="hidden" name="class_id" value={klass.id} />
               <input type="hidden" name="child_id" value={kid.child_id} />
               <span>{kid.display_name}</span>
-              <button type="submit" className="btn secondary">
+              <ConfirmButton message={`Remove ${kid.display_name} from this class? Their reading progress is kept.`} className="btn secondary">
                 Remove
-              </button>
+              </ConfirmButton>
             </form>
           ))
         )}
@@ -134,9 +136,9 @@ export default async function ClassAdminPage({
         <h2>Remove class</h2>
         <form action={removeClass}>
           <input type="hidden" name="class_id" value={klass.id} />
-          <button type="submit" className="btn secondary">
+          <ConfirmButton message={`Remove ${klass.name}? Assignments and the roster will be deleted. Kids' reading progress is kept.`} className="btn secondary">
             Remove class
-          </button>
+          </ConfirmButton>
         </form>
       </div>
     </main>

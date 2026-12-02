@@ -12,9 +12,11 @@ export default async function EditAssignmentPage({
   searchParams
 }: {
   params: Promise<{ assignmentId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string }>;
 }) {
-  const formError = String((await searchParams).error ?? "").trim();
+  const query = await searchParams;
+  const formError = String(query.error ?? "").trim();
+  const saved = query.saved === "1";
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const { assignmentId } = await params;
@@ -65,7 +67,12 @@ export default async function EditAssignmentPage({
       <header className="top">
         <Link href="/teacher">Back to teacher</Link>
       </header>
-      {formError && <div className="warning">{formError}</div>}
+      {saved && !formError && (
+        <div className="card" style={{ borderColor: "#2e7d32" }}>
+          <p className="unlocked">Assignment saved.</p>
+        </div>
+      )}
+      {formError && !saved && <div className="warning">{formError}</div>}
       <h1 style={{ fontStyle: "italic", textDecoration: "underline" }}>Edit assignment</h1>
       <p className="muted">{assignment.class_name} · {assignment.title}</p>
 

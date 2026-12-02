@@ -18,10 +18,12 @@ export async function setRole(formData: FormData) {
 
   const u = await ensureUser({ clerkUserId: userId, email, verified });
   const db = sql();
+  const owns = await db`SELECT 1 FROM classes WHERE teacher_user_id = ${u.id}::uuid LIMIT 1`;
+  const keepTeacher = wantTeacher || Boolean(owns[0]);
 
   await db`
     UPDATE users
-    SET is_parent = ${wantParent}, is_teacher = ${wantTeacher}
+    SET is_parent = ${wantParent}, is_teacher = ${keepTeacher}
     WHERE id = ${u.id}::uuid
   `;
 

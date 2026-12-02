@@ -183,7 +183,11 @@ export default async function TeacherKidPage({
             const overdue = !done && !!assignment.due_date && assignment.due_date < today;
             const shown =
               assignment.criteria_type === "finish_book"
-                ? `${max} / ${total || "?"}`
+                ? total > 0
+                  ? `${max} / ${total}`
+                  : max > 0
+                    ? `${max} / —`
+                    : "not started"
                 : `${Math.min(max, target)} / ${target}`;
             const due = dueLabel(assignment.due_date, today, done);
             const statusClass = done ? "unlocked" : overdue ? "overdue" : "";

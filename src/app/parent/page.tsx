@@ -320,7 +320,14 @@ export default async function ParentPage({
   let isTeacher = false;
   if (userId) {
     const dbT = sql();
-    const trows = await dbT`SELECT is_teacher FROM users WHERE clerk_user_id = ${userId} LIMIT 1`;
+    const trows = await dbT`
+      SELECT u.is_teacher OR EXISTS (
+        SELECT 1 FROM classes c WHERE c.teacher_user_id = u.id
+      ) AS is_teacher
+      FROM users u
+      WHERE u.clerk_user_id = ${userId}
+      LIMIT 1
+    `;
     isTeacher = Boolean((trows[0] as { is_teacher?: boolean } | undefined)?.is_teacher);
   }
 

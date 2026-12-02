@@ -10,11 +10,20 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { newClassCode } from "@/lib/class-code";
+import { isUuid } from "@/lib/ids";
 import { grantFreeAssignmentBooks, grantFreeBookToClass } from "@/lib/assignment-books";
+
+function requireUuid(value: string, back: string, label: string) {
+  if (!isUuid(value)) fail(back, `${label} is not valid`);
+}
+
+function validDate(value: string | null) {
+  return !value || /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
 
 async function teacherOfUser() {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const { email, verified } = await clerkIdentity();
   const u = await ensureUser({ clerkUserId: userId, email, verified });
   const db = sql();
@@ -31,24 +40,37 @@ function dueDate(formData: FormData) {
 
 export async function createClass(formData: FormData) {
   const teacher = await teacherOfUser();
-  const name = String(formData.get("name") ?? "").trim();
-  if (!name) fail("/teacher", "Class name is required");
+  const name = String(formData.get("name") ?? "").trim().slice(0, 40);
+  if (!name) fail("/teacher/class/new", "Class name is required");
   await ensureSchema();
   const db = sql();
   await db`UPDATE users SET is_teacher = true WHERE id = ${teacher.user_id}::uuid`;
-  const code = newClassCode();
-  await db`
-    INSERT INTO classes (teacher_user_id, name, code)
-    VALUES (${teacher.user_id}::uuid, ${name}, ${code})
-  `;
+  let inserted = false;
+  for (let attempt = 0; attempt < 5 && !inserted; attempt++) {
+    const code = newClassCode();
+    try {
+      await db`
+        INSERT INTO classes (teacher_user_id, name, code)
+        VALUES (${teacher.user_id}::uuid, ${name}, ${code})
+      `;
+      inserted = true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!message.includes("classes_code_unique")) throw err;
+    }
+  }
+  if (!inserted) fail("/teacher/class/new", "Could not create a join code. Try again.");
   revalidatePath("/teacher");
+  revalidatePath("/parent");
+  redirect("/teacher");
 }
 
 export async function renameClass(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
-  const name = String(formData.get("name") ?? "").trim();
+  const name = String(formData.get("name") ?? "").trim().slice(0, 40);
   if (!classId || !name) fail("/teacher", "Class and name are required");
+  requireUuid(classId, "/teacher", "Class");
   const db = sql();
   await db`
     UPDATE classes
@@ -63,6 +85,7 @@ export async function removeClass(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
   if (!classId) fail("/teacher", "Missing class");
+  requireUuid(classId, "/teacher", "Class");
   const db = sql();
   await db`
     DELETE FROM classes
@@ -78,20 +101,22 @@ export async function enrollKid(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
   const childId = String(formData.get("child_id") ?? "");
-  if (!classId || !childId) fail(classId ? `/teacher/class/${classId}/add` : "/teacher", "Class and kid are required");
+  if (!classId || !childId) fail(classId && isUuid(classId) ? `/teacher/class/${classId}/add` : "/teacher", "Class and kid are required");
+  requireUuid(classId, "/teacher", "Class");
+  requireUuid(childId, `/teacher/class/${classId}/add`, "Kid");
   const db = sql();
   const owned = await db`
     SELECT id FROM classes
     WHERE id = ${classId}::uuid AND teacher_user_id = ${teacher.user_id}::uuid
     LIMIT 1
   `;
-  if (!owned[0]) throw new Error("Class not found");
+  if (!owned[0]) fail(`/teacher/class/${classId}/add`, "Class not found");
   const kid = await db`
     SELECT id FROM children
     WHERE id = ${childId}::uuid AND household_id = ${teacher.household_id}::uuid
     LIMIT 1
   `;
-  if (!kid[0]) throw new Error("Kid not in this household");
+  if (!kid[0]) fail(`/teacher/class/${classId}/add`, "Kid not in this household");
   await db`
     INSERT INTO enrollments (class_id, child_id)
     VALUES (${classId}::uuid, ${childId}::uuid)
@@ -107,7 +132,9 @@ export async function removeEnrollment(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
   const childId = String(formData.get("child_id") ?? "");
-  if (!classId || !childId) fail(classId ? `/teacher/class/${classId}/add` : "/teacher", "Class and kid are required");
+  if (!classId || !childId) fail(classId && isUuid(classId) ? `/teacher/class/${classId}/add` : "/teacher", "Class and kid are required");
+  requireUuid(classId, "/teacher", "Class");
+  requireUuid(childId, `/teacher/class/${classId}/add`, "Kid");
   const db = sql();
   await db`
     DELETE FROM enrollments e
@@ -130,15 +157,20 @@ export async function createAssignment(formData: FormData) {
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);
-  if (!classId || !bookId || !title) fail(classId ? `/teacher/class/${classId}/assign` : "/teacher", "Class, book, and title are required");
-  if (goal === "pages" && (!pages || pages < 1)) fail(classId ? `/teacher/class/${classId}/assign` : "/teacher", "Enter a page count");
+  const assignBack = classId && isUuid(classId) ? `/teacher/class/${classId}/assign` : "/teacher";
+  if (!classId || !bookId || !title) fail(assignBack, "Class, book, and title are required");
+  requireUuid(classId, "/teacher", "Class");
+  requireUuid(bookId, assignBack, "Book");
+  if (title.length > 60) fail(assignBack, "Title must be 60 characters or fewer");
+  if (!validDate(due)) fail(assignBack, "Due date must be YYYY-MM-DD");
+  if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(assignBack, "Enter a page count");
   const db = sql();
   const owned = await db`
     SELECT id FROM classes
     WHERE id = ${classId}::uuid AND teacher_user_id = ${teacher.user_id}::uuid
     LIMIT 1
   `;
-  if (!owned[0]) throw new Error("Class not found");
+  if (!owned[0]) fail(assignBack, "Class not found");
   const type = goal === "pages" ? "total_pages" : "finish_book";
   const criteria = goal === "pages" ? JSON.stringify({ pages }) : "{}";
   await db`
@@ -168,8 +200,13 @@ export async function updateAssignment(formData: FormData) {
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);
-  if (!assignmentId || !bookId || !title) fail(assignmentId ? `/teacher/assignment/${assignmentId}/edit` : "/teacher", "Assignment, book, and title are required");
-  if (goal === "pages" && (!pages || pages < 1)) fail(assignmentId ? `/teacher/assignment/${assignmentId}/edit` : "/teacher", "Enter a page count");
+  const editBack = assignmentId && isUuid(assignmentId) ? `/teacher/assignment/${assignmentId}/edit` : "/teacher";
+  if (!assignmentId || !bookId || !title) fail(editBack, "Assignment, book, and title are required");
+  requireUuid(assignmentId, "/teacher", "Assignment");
+  requireUuid(bookId, editBack, "Book");
+  if (title.length > 60) fail(editBack, "Title must be 60 characters or fewer");
+  if (!validDate(due)) fail(editBack, "Due date must be YYYY-MM-DD");
+  if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(editBack, "Enter a page count");
   const db = sql();
   const before = await db`
     SELECT a.book_id::text AS book_id, a.class_id::text AS class_id
@@ -200,12 +237,14 @@ export async function updateAssignment(formData: FormData) {
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");
+  redirect(`/teacher/assignment/${assignmentId}/edit?saved=1`);
 }
 
 export async function removeAssignment(formData: FormData) {
   const teacher = await teacherOfUser();
   const assignmentId = String(formData.get("assignment_id") ?? "");
-  if (!assignmentId) throw new Error("Missing assignment");
+  if (!assignmentId) fail("/teacher", "Missing assignment");
+  requireUuid(assignmentId, "/teacher", "Assignment");
   const db = sql();
   await db`
     DELETE FROM assignments a
@@ -219,6 +258,35 @@ export async function removeAssignment(formData: FormData) {
   redirect("/teacher");
 }
 
+export async function createJoinCode(formData: FormData) {
+  const teacher = await teacherOfUser();
+  const classId = String(formData.get("class_id") ?? "");
+  const back = isUuid(classId) ? `/teacher/class/${classId}/add` : "/teacher";
+  if (!classId) fail("/teacher", "Missing class");
+  requireUuid(classId, "/teacher", "Class");
+  const db = sql();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = newClassCode();
+    try {
+      const rows = await db`
+        UPDATE classes
+        SET code = ${code}
+        WHERE id = ${classId}::uuid
+          AND teacher_user_id = ${teacher.user_id}::uuid
+          AND code IS NULL
+        RETURNING id
+      `;
+      if (rows[0]) break;
+      break;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!message.includes("classes_code_unique")) throw err;
+    }
+  }
+  revalidatePath("/teacher");
+  revalidatePath(back);
+}
+
 /** Parent enters a class code to enroll one of their kids. */
 export async function joinClassByCode(formData: FormData) {
   const { userId } = await auth();
@@ -230,6 +298,9 @@ export async function joinClassByCode(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
   if (!code || !childId) {
     redirect("/parent/kid/new?join=missing");
+  }
+  if (!isUuid(childId)) {
+    redirect("/parent/kid/new?join=bad");
   }
   const db = sql();
   const classes = await db`

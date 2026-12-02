@@ -4,6 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fail } from "@/lib/form-error";
+import { isUuid } from "@/lib/ids";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -61,6 +62,8 @@ export async function createFinishReward(formData: FormData) {
   const pages = Number(formData.get("pages") ?? 0);
   const days = Number(formData.get("days") ?? 0);
   if (!childId || !faceValue) fail("/parent/reward/new", "Kid and reward value are required");
+  if (!isUuid(childId)) fail("/parent/reward/new", "Kid is not valid");
+  if (bookId && !isUuid(bookId)) fail("/parent/reward/new", "Book is not valid");
   if (scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";
   if (scope === "book" && !bookId) fail("/parent/reward/new", "Pick a book for a this-book reward");
   if (scope === "book") {
@@ -86,7 +89,7 @@ export async function createFinishReward(formData: FormData) {
     SELECT id FROM children
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
   `;
-  if (!child[0]) throw new Error("Kid not in this household");
+  if (!child[0]) fail("/parent/reward/new", "Kid not in this household");
 
   const ratesRows = await db`SELECT * FROM admin_rates LIMIT 1`;
   const rates = ratesRows[0] as {
@@ -186,7 +189,8 @@ export async function createFinishReward(formData: FormData) {
 export async function removeReward(formData: FormData) {
   const household = await householdOfUser();
   const rewardId = String(formData.get("reward_id") ?? "");
-  if (!rewardId) throw new Error("Missing reward");
+  if (!rewardId) fail("/parent", "Missing reward");
+  if (!isUuid(rewardId)) fail("/parent", "Reward is not valid");
   const db = sql();
   await db`
     DELETE FROM rewards
@@ -205,6 +209,7 @@ export async function updateReward(formData: FormData) {
   const pages = Number(formData.get("pages") ?? 0);
   const days = Number(formData.get("days") ?? 0);
   if (!rewardId || !faceValue) fail("/parent/reward/new", "Reward and value are required");
+  if (!isUuid(rewardId)) fail("/parent/reward/new", "Reward is not valid");
 
   const db = sql();
   const rows = await db`

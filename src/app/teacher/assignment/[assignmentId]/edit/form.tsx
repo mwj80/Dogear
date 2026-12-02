@@ -22,13 +22,6 @@ export function EditForm({
   const [goal, setGoal] = useState(
     assignment.criteria_type === "finish_book" ? "finish" : "pages"
   );
-  const [saved, setSaved] = useState(false);
-
-  async function handleSave(formData: FormData) {
-    await updateAssignment(formData);
-    setSaved(true);
-  }
-
   function confirmRemove(e: React.FormEvent<HTMLFormElement>) {
     const ok = window.confirm(`Remove ${assignment.title}? Kids will no longer see this assignment.`);
     if (!ok) e.preventDefault();
@@ -36,12 +29,7 @@ export function EditForm({
 
   return (
     <>
-      {saved && (
-        <div className="card" style={{ borderColor: "#2e7d32", marginTop: 0 }}>
-          <p className="unlocked">Assignment saved.</p>
-        </div>
-      )}
-      <form action={handleSave} className="stack">
+      <form action={updateAssignment} className="stack">
         <input type="hidden" name="assignment_id" value={assignment.id} />
         <label>
           Title
