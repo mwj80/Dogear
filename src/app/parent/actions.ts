@@ -88,7 +88,6 @@ export async function createFinishReward(formData: FormData) {
   const child = await db`
     SELECT id FROM children
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
-    FOR UPDATE
   `;
   if (!child[0]) fail("/parent/reward/new", "Kid not in this household");
 
@@ -147,7 +146,9 @@ export async function createFinishReward(formData: FormData) {
   const daysText = base.days == null ? null : String(base.days);
   const productId = base.tremendous_product_id == null ? null : String(base.tremendous_product_id);
   const amountText = base.tremendous_amount == null ? null : String(base.tremendous_amount);
-  const inserted = await db`
+  const [, inserted] = await db.transaction([
+    db`SELECT id FROM children WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid FOR UPDATE`,
+    db`
     INSERT INTO rewards (
       household_id, child_id, reward_type, face_value, cost_cents,
       scope, book_id, criteria_type, criteria_json, status
@@ -180,7 +181,8 @@ export async function createFinishReward(formData: FormData) {
         AND r.criteria_json->>'tremendous_amount' IS NOT DISTINCT FROM ${amountText}
     )
     RETURNING id
-  `;
+  `
+  ]);
   if (inserted[0]) {
     await recheckHousehold(household.household_id);
   }
