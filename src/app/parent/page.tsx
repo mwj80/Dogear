@@ -13,7 +13,6 @@ import CopyCode from "@/app/copy-code";
 import { retryRelease } from "./retry-release";
 import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
 import { FundsBanner } from "./funds-banner";
-import { ChangeName } from "./change-name";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 import { etDay } from "@/lib/today";
@@ -342,10 +341,6 @@ export default async function ParentPage({
           ))}
         </div>
       )}
-      <p className="muted" style={{ margin: "0.2rem 0 0.6rem" }}>
-        Signed in as {email}
-      </p>
-      <ChangeName current={parentName || ""} />
       <FundsBanner cents={fundsAdded} />
       {formError && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
@@ -353,113 +348,108 @@ export default async function ParentPage({
         </div>
       )}
       <PriorityAlerts alerts={alerts} />
-      {!dbError && releases.length > 0 && (
+      {!dbError && (releases.length > 0 || usedRewards.length > 0 || recentUnlocks.length > 0) && (
         <div className="card" id="reward-releases" style={{ borderColor: "#d32f2f" }}>
-          <h2>Reward releases</h2>
-          <p className="muted">Copy Code copies the code or link. Open opens the gift-card page when there is a link.</p>
-          <ul className="reward-list">
-            {releases.map((release) => (
-              <li key={release.id}>
-                {release.display_name}
-                {" · "}
-                {decodeEscapes(release.face_value)}
-                {" · "}
-                {release.provider === "roblox" || release.provider === "clash_royale" ? "Gift card" : "Gift card"}
-                {" · "}
-                <span style={{ textTransform: "capitalize" }}>{release.status === "pending" ? "Ready" : release.status.replace(/_/g, " ")}</span>
-                {/* Game account identifier mothballed — re-enable when automated third-party redeem is ready
-                {" · "}
-                {release.status === "unmatched"
-                  ? "no account saved"
-                  : release.identifier}
-                */}
-                {release.status === "ordering" ? (
-                  <>
+          <h2>Rewards</h2>
+          {releases.length > 0 && (
+            <>
+              <p className="muted">Copy Code copies the code or link. Open opens the gift-card page when there is a link.</p>
+              <ul className="reward-list">
+                {releases.map((release) => (
+                  <li key={release.id}>
+                    {release.display_name}
                     {" · "}
-                    <span className="muted">Still creating the gift card.</span>
-                  </>
-                ) : release.status === "awaiting_funds" ? (
-                  <>
+                    {decodeEscapes(release.face_value)}
                     {" · "}
-                    <span className="muted">Reward unlocked — needs more funds. Add funds to release the gift card.</span>
-                  </>
-                ) : release.status === "failed" ? (
-                  <>
+                    {release.provider === "roblox" || release.provider === "clash_royale" ? "Gift card" : "Gift card"}
                     {" · "}
-                    <span className="muted">
-                      {release.identifier === "needs_product"
-                        ? "This reward needs a gift card choice. Edit it on the Rewards page."
-                        : release.identifier === "needs_email"
-                          ? "A parent email is needed before the gift card can be created."
-                          : "Gift card couldn't be created, retry"}
-                    </span>
-                    {" "}
-                    <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
-                      <button type="submit" className="btn btn-sm">Retry</button>
-                    </form>
-                  </>
-                ) : release.code ? (
-                  <>
+                    <span style={{ textTransform: "capitalize" }}>{release.status === "pending" ? "Ready" : release.status.replace(/_/g, " ")}</span>
+                    {release.status === "ordering" ? (
+                      <>
+                        {" · "}
+                        <span className="muted">Still creating the gift card.</span>
+                      </>
+                    ) : release.status === "awaiting_funds" ? (
+                      <>
+                        {" · "}
+                        <span className="muted">Reward unlocked — needs more funds. Add funds to release the gift card.</span>
+                      </>
+                    ) : release.status === "failed" ? (
+                      <>
+                        {" · "}
+                        <span className="muted">
+                          {release.identifier === "needs_product"
+                            ? "This reward needs a gift card choice. Edit it on the Rewards page."
+                            : release.identifier === "needs_email"
+                              ? "A parent email is needed before the gift card can be created."
+                              : "Gift card couldn't be created, retry"}
+                        </span>
+                        {" "}
+                        <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
+                          <button type="submit" className="btn btn-sm">Retry</button>
+                        </form>
+                      </>
+                    ) : release.code ? (
+                      <>
+                        {" · "}
+                        <CopyCode code={release.code} />
+                        {release.status === "pending" && (
+                          <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
+                            <input type="hidden" name="release_id" value={release.id} />
+                            <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
+                          </form>
+                        )}
+                      </>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {recentUnlocks.length > 0 && (
+            <>
+              <p className="unlocked" style={{ margin: "0.6rem 0 0.35rem" }}>Recent unlocks</p>
+              <ul className="reward-list">
+                {recentUnlocks.map((item) => (
+                  <li key={item.id} className="unlocked">
+                    {item.display_name} unlocked {decodeEscapes(item.face_value)}
                     {" · "}
-                    <CopyCode code={release.code} />
-                    {release.status === "pending" && (
+                    {item.unlocked_at.slice(0, 10)}
+                    {item.cost_cents === 0 && !item.has_release && (
                       <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
-                        <input type="hidden" name="release_id" value={release.id} />
+                        <input type="hidden" name="reward_id" value={item.id} />
                         <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
                       </form>
                     )}
-                  </>
-                ) : null}
-
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {!dbError && usedRewards.length > 0 && (
-        <div className="card">
-          <details>
-            <summary>Used rewards ({usedRewards.length})</summary>
-            <ul className="reward-list">
-              {usedRewards.map((item) => (
-                <li key={item.id}>
-                  {item.display_name} · {decodeEscapes(item.face_value)}
-                  {" · unlocked "}{item.unlocked_at?.slice(0, 10) ?? ""}
-                  {item.used_at ? ` · used ${item.used_at.slice(0, 10)}` : ""}
-                  {item.code && (
-                    <>
-                      {" · "}
-                      <CopyCode code={item.code} />
-                    </>
-                  )}
-                  <form action={restoreRewardUsed} style={{ display: "inline", marginLeft: "0.4rem" }}>
-                    <input type="hidden" name="reward_id" value={item.id} />
-                    <button type="submit" className="btn btn-secondary btn-sm">Move back</button>
-                  </form>
-                </li>
-              ))}
-            </ul>
-          </details>
-        </div>
-      )}
-      {!dbError && recentUnlocks.length > 0 && (
-        <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked" style={{ margin: "0 0 0.35rem" }}>Recent unlocks</p>
-          <ul className="reward-list">
-            {recentUnlocks.map((item) => (
-              <li key={item.id} className="unlocked">
-                {item.display_name} unlocked {decodeEscapes(item.face_value)}
-                {" · "}
-                {item.unlocked_at.slice(0, 10)}
-                {item.cost_cents === 0 && !item.has_release && (
-                  <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
-                    <input type="hidden" name="reward_id" value={item.id} />
-                    <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
-                  </form>
-                )}
-              </li>
-            ))}
-          </ul>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {usedRewards.length > 0 && (
+            <details>
+              <summary>Used rewards ({usedRewards.length})</summary>
+              <ul className="reward-list">
+                {usedRewards.map((item) => (
+                  <li key={item.id}>
+                    {item.display_name} · {decodeEscapes(item.face_value)}
+                    {" · unlocked "}{item.unlocked_at?.slice(0, 10) ?? ""}
+                    {item.used_at ? ` · used ${item.used_at.slice(0, 10)}` : ""}
+                    {item.code && (
+                      <>
+                        {" · "}
+                        <CopyCode code={item.code} />
+                      </>
+                    )}
+                    <form action={restoreRewardUsed} style={{ display: "inline", marginLeft: "0.4rem" }}>
+                      <input type="hidden" name="reward_id" value={item.id} />
+                      <button type="submit" className="btn btn-secondary btn-sm">Move back</button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       )}
 
@@ -470,15 +460,15 @@ export default async function ParentPage({
           <>
             <div className="balance-strip">
               <div>
-                <span>Available balance</span>
+                <span>In the pot</span>
                 <strong>{money(availableCents)}</strong>
               </div>
               <div>
-                <span>Allocated</span>
+                <span>Promised to rewards</span>
                 <strong>{money(allocatedCents)}</strong>
               </div>
               <div>
-                <span>Remaining</span>
+                <span>Left over</span>
                 <strong>{money(remainingCents)}</strong>
               </div>
             </div>
@@ -488,7 +478,7 @@ export default async function ParentPage({
               </div>
             )}
             <p style={{ margin: "0.6rem 0 0" }}>
-              <Link href="/parent/funds">Add Funds</Link>
+              <Link href="/parent/funds" className="btn btn-sm">Add Funds</Link>
             </p>
           </>
         )}
@@ -496,9 +486,9 @@ export default async function ParentPage({
 
       {!dbError && (
         <p style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap", margin: "0.4rem 0 1rem", fontSize: "0.95rem" }}>
-          <Link href="/parent/shop">Shop for Books</Link>
-          <Link href="/parent/reward/new">Reward Administration</Link>
-          <Link href="/parent/kid/new">Family Administration</Link>
+          <Link href="/parent/shop">Shop</Link>
+          <Link href="/parent/reward/new">Rewards</Link>
+          <Link href="/parent/kid/new">Kids</Link>
         </p>
       )}
 
@@ -521,7 +511,7 @@ export default async function ParentPage({
               <p className="unlocked" style={{ margin: "0 0 0.6rem" }}>Family is all caught up</p>
             )}
             {kids.length === 0 ? (
-              <p>No kids yet.</p>
+              <p>No kids yet. <Link href="/parent/kid/new">Add a kid</Link></p>
             ) : (
               kids.map((kid) => {
                 const kidProgress = progress.filter((p) => p.child_id === kid.id);
@@ -586,10 +576,16 @@ export default async function ParentPage({
                       <span className="kid-name">
                         {kid.display_name}
                       </span>
-                      <Link href={`/parent/kid/${kid.id}`}>Progress</Link>
-                      <Link href={`/kid/${kid.id}`}>Open kid view</Link>
+                      <span className={kidStatus === "overdue" ? "overdue" : kidStatus === "done" ? "unlocked" : "muted"}>
+                        {kidStatus === "overdue" ? "Behind" : kidStatus === "done" ? "Caught up" : "In progress"}
+                      </span>
+                      <Link href={`/parent/kid/${kid.id}`}>Open</Link>
+                      <Link href={`/kid/${kid.id}`} className="muted">Open kid view</Link>
                     </p>
                     <p className={todayMet ? "kid-meta unlocked" : "kid-meta muted"}>Today: {todayPages} pages · goal {goal}</p>
+                    <div className="progress-bar" style={{ margin: "0.3rem 0 0.5rem" }}>
+                      <div className={"progress-fill" + (todayPages >= goal ? "" : todayPages > 0 ? " mid" : " low")} style={{ width: Math.min(100, Math.round((todayPages / Math.max(goal, 1)) * 100)) + "%" }} />
+                    </div>
                     <p className="kid-meta muted">This week: {kidLog.reduce((n, l) => n + Number(l.pages), 0)} pages</p>
                     <p className="kid-meta" style={{ margin: "0.2rem 0" }}>
                       {pendingAssignments} pending assignment{pendingAssignments === 1 ? "" : "s"}
@@ -769,9 +765,7 @@ export default async function ParentPage({
                 );
               })
             )}
-            <p>
-              <Link href="/parent/kid/new">Family Administration</Link>
-            </p>
+
           </div>
 
 

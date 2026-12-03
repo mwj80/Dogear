@@ -35,6 +35,7 @@ export async function ParentHeader({
         {showTeacher && <Link href="/teacher">Teacher</Link>}
         {admin && <Link href="/admin">Admin</Link>}
         <Link href="/parent">Dashboard</Link>
+        <Link href="/parent/settings">Settings</Link>
         <UserButton />
       </span>
     </header>

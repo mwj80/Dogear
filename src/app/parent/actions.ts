@@ -577,4 +577,5 @@ export async function updateParentName(formData: FormData) {
     WHERE clerk_user_id = ${userId}
   `;
   revalidatePath("/parent");
+  revalidatePath("/parent/settings");
 }
