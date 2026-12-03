@@ -1,0 +1,212 @@
+import path from "node:path";
+import fs from "node:fs/promises";
+import JSZip from "jszip";
+import { sql } from "./db";
+
+/** Must match book.locations.generate(1600) in reader.tsx. Do not use books.chars_per_page. */
+export const CHARS_PER_LOCATION = 1600;
+
+const MAX_STORE = 25 * 1024 * 1024;
+const EPUB_URL =
+  /^https:\/\/www\.gutenberg\.org\/cache\/epub\/\d+\/pg\d+\.epub$/;
+
+function stripToText(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&/gi, "&")
+    .replace(/</gi, "<")
+    .replace(/>/gi, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isContentHtml(name: string): boolean {
+  const lower = name.toLowerCase();
+  if (!/\.(html|xhtml|htm)$/.test(lower)) return false;
+  if (/nav|toc|contents/i.test(lower)) return false;
+  return true;
+}
+
+/** Unzip an EPUB and count 1600-char locations. Close to epub.js, not identical. */
+export async function countLocationsFromEpub(buffer: Buffer): Promise<number> {
+  const zip = await JSZip.loadAsync(buffer);
+  const opf = Object.keys(zip.files).find((n) => n.toLowerCase().endsWith(".opf"));
+  const ordered: string[] = [];
+
+  if (opf) {
+    const opfText = await zip.file(opf)?.async("string");
+    if (opfText) {
+      const opfDir = opf.includes("/") ? opf.slice(0, opf.lastIndexOf("/") + 1) : "";
+      const idToHref = new Map<string, string>();
+      const itemRe = /<item\b[^>]*\bid=["']([^"']+)["'][^>]*\bhref=["']([^"']+)["'][^>]*>/gi;
+      const itemRe2 = /<item\b[^>]*\bhref=["']([^"']+)["'][^>]*\bid=["']([^"']+)["'][^>]*>/gi;
+      let m: RegExpExecArray | null;
+      while ((m = itemRe.exec(opfText))) idToHref.set(m[1], m[2]);
+      while ((m = itemRe2.exec(opfText))) idToHref.set(m[2], m[1]);
+      const spineRe = /<itemref\b[^>]*\bidref=["']([^"']+)["'][^>]*>/gi;
+      while ((m = spineRe.exec(opfText))) {
+        const href = idToHref.get(m[1]);
+        if (href) ordered.push(decodeURIComponent(opfDir + href));
+      }
+    }
+  }
+
+  const names = ordered.length
+    ? ordered.filter((n) => zip.file(n) && isContentHtml(n))
+    : Object.keys(zip.files).filter(isContentHtml);
+
+  let chars = 0;
+  for (const name of names) {
+    const file = zip.file(name);
+    if (!file) continue;
+    try {
+      const text = await file.async("string");
+      chars += stripToText(text).length;
+    } catch {
+      // skip unreadable entry
+    }
+  }
+
+  return Math.max(1, Math.ceil(chars / CHARS_PER_LOCATION));
+}
+
+async function loadEpubBytes(epubPath: string): Promise<Buffer | null> {
+  const pathStr = String(epubPath || "");
+
+  if (pathStr.startsWith("/books/")) {
+    try {
+      const full = path.join(process.cwd(), "public", pathStr);
+      return await fs.readFile(full);
+    } catch (err) {
+      console.error("book-locations disk read failed", pathStr, err instanceof Error ? err.message : err);
+      return null;
+    }
+  }
+
+  let url = "";
+  if (pathStr.startsWith("/api/epub?url=")) {
+    try {
+      url = decodeURIComponent(pathStr.replace("/api/epub?url=", ""));
+    } catch {
+      return null;
+    }
+  } else if (pathStr.startsWith("https://www.gutenberg.org/") || pathStr.startsWith("https://gutenberg.pglaf.org/")) {
+    url = pathStr;
+  } else {
+    return null;
+  }
+
+  if (!EPUB_URL.test(url)) return null;
+
+  const db = sql();
+  const stored = await db`SELECT content FROM book_files WHERE url = ${url} LIMIT 1`;
+  const row = stored[0] as { content: Buffer | Uint8Array } | undefined;
+  if (row?.content) {
+    return row.content instanceof Buffer ? row.content : Buffer.from(row.content);
+  }
+
+  const headers = {
+    "User-Agent": "Mozilla/5.0 (compatible; LitLoot/1.0; +https://litloot.us)",
+    Accept: "application/epub+zip, application/octet-stream, */*",
+  };
+  let res: Response | null = null;
+  try {
+    res = await fetch(url, { headers, redirect: "follow" });
+  } catch {
+    res = null;
+  }
+  if (!res || !res.ok) {
+    const mirror = url.replace("https://www.gutenberg.org", "https://gutenberg.pglaf.org");
+    try {
+      const alt = await fetch(mirror, { headers, redirect: "follow" });
+      if (alt.ok) res = alt;
+    } catch {
+      // keep failure
+    }
+  }
+  if (!res || !res.ok) {
+    console.error("book-locations fetch failed", url, res?.status);
+    return null;
+  }
+  const buffer = Buffer.from(await res.arrayBuffer());
+  if (buffer.length > 0 && buffer.length <= MAX_STORE) {
+    try {
+      await db`
+        INSERT INTO book_files (url, content, size_bytes)
+        VALUES (${url}, ${buffer}, ${buffer.length})
+        ON CONFLICT (url) DO NOTHING
+      `;
+    } catch (e) {
+      console.error("book-locations store failed", e);
+    }
+  }
+  return buffer.length ? buffer : null;
+}
+
+/** Return the cached server location count, or count and store it once. */
+export async function ensureBookLocationCount(bookId: string): Promise<number | null> {
+  const db = sql();
+  try {
+    const rows = await db`
+      SELECT location_count, epub_path
+      FROM books WHERE id = ${bookId}::uuid LIMIT 1
+    `;
+    const row = rows[0] as { location_count?: number | null; epub_path?: string } | undefined;
+    if (!row) return null;
+    const cached = Number(row.location_count);
+    if (Number.isFinite(cached) && cached > 0) return Math.floor(cached);
+
+    const buffer = await loadEpubBytes(String(row.epub_path ?? ""));
+    if (!buffer) return null;
+    const n = await countLocationsFromEpub(buffer);
+    if (!Number.isFinite(n) || n < 1) return null;
+
+    await db`
+      UPDATE books
+      SET location_count = ${n}
+      WHERE id = ${bookId}::uuid AND location_count IS NULL
+    `;
+    // Re-read in case another request stored a value first.
+    const again = await db`SELECT location_count FROM books WHERE id = ${bookId}::uuid LIMIT 1`;
+    const stored = Number((again[0] as { location_count?: number } | undefined)?.location_count);
+    return Number.isFinite(stored) && stored > 0 ? Math.floor(stored) : n;
+  } catch (err) {
+    console.error("ensureBookLocationCount failed", bookId, err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/** Default finish rule: server length known and the kid has reached the last location. */
+export function bookIsFinished(maxLocation: number, serverTotal: number | null): boolean {
+  return (
+    serverTotal != null &&
+    Number.isFinite(serverTotal) &&
+    serverTotal >= 1 &&
+    Number.isFinite(maxLocation) &&
+    maxLocation >= serverTotal - 1
+  );
+}
+
+/**
+ * Finish if the server count is known and either the default rule holds,
+ * or a client/stored total is within max(2, 10% of server) of the server
+ * count and maxLocation reaches that close total. A spoofed 10 is not close.
+ */
+export function bookIsFinishedWithTolerance(
+  maxLocation: number,
+  serverTotal: number | null,
+  clientOrStoredTotal: number
+): boolean {
+  if (!bookIsFinished(maxLocation, serverTotal)) {
+    if (serverTotal == null || !Number.isFinite(serverTotal) || serverTotal < 1) return false;
+    const close = Number.isFinite(clientOrStoredTotal) && clientOrStoredTotal > 0
+      ? Math.abs(clientOrStoredTotal - serverTotal) <= Math.max(2, Math.round(serverTotal * 0.1))
+      : false;
+    if (!close) return false;
+    return maxLocation >= clientOrStoredTotal - 1;
+  }
+  return true;
+}

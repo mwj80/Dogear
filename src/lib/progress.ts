@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import { checkUnlocks } from "./check-unlocks";
 import { recordPages } from "./page-log";
+import { ensureBookLocationCount } from "./book-locations";
 
 export async function saveProgressCore(input: {
   childId: string;
@@ -10,7 +11,8 @@ export async function saveProgressCore(input: {
   currentCfi?: string;
 }) {
   if (!Number.isFinite(input.maxLocation)) return [];
-  if (!Number.isFinite(input.totalLocations) || input.totalLocations < 10) return [];
+  // Accept the client totalLocations shape, but do not trust it as the book length.
+  if (!Number.isFinite(input.totalLocations)) return [];
 
   const db = sql();
 
@@ -21,7 +23,7 @@ export async function saveProgressCore(input: {
   `;
   if (!owns[0]) return [];
 
-  const clientTotal = Math.min(5000, Math.max(10, Math.floor(input.totalLocations)));
+  const serverTotal = await ensureBookLocationCount(input.bookId);
 
   const prior = await db`
     SELECT max_location, total_locations, max_advanced_at, updated_at
@@ -40,9 +42,13 @@ export async function saveProgressCore(input: {
     | undefined;
   const baseline = row?.max_advanced_at ?? row?.updated_at ?? null;
   const hasPrior = Boolean(prior[0]);
-  // Existing rows keep their stored total; only a new row trusts the client (capped).
-  const total = hasPrior && storedTotal > 0 ? storedTotal : clientTotal;
-  const clamped = Math.max(0, Math.min(Math.floor(input.maxLocation), total - 1));
+  // Server length is canonical. Never raise from a client total, and never
+  // keep a spoofed tiny total below the server count. Unknown length stays 0
+  // so finish-book cannot unlock.
+  const floorMax = Math.max(0, Math.floor(input.maxLocation));
+  const clamped = serverTotal != null && serverTotal > 0
+    ? Math.min(floorMax, serverTotal - 1)
+    : floorMax;
   const elapsedSec = baseline
     ? Math.max(0, (Date.now() - new Date(baseline).getTime()) / 1000)
     : 0;
@@ -53,7 +59,10 @@ export async function saveProgressCore(input: {
       : 20
     : 20;
   const capped = Math.min(clamped, previousMax + allowedJump);
-  const nextTotal = Math.max(total, storedTotal);
+  // Persist the server length (GREATEST in the UPDATE raises a 0 or a spoof
+  // up to it and never lowers a stored total that already matches). Unknown
+  // length stays 0 so finish-book cannot unlock.
+  const nextTotal = serverTotal != null && serverTotal > 0 ? serverTotal : 0;
 
   const cfi = input.currentCfi ?? null;
   const ins = await db`

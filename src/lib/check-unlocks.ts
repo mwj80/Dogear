@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { sql } from "./db";
 import { ensurePageLog } from "./page-log";
+import { bookIsFinishedWithTolerance, ensureBookLocationCount } from "./book-locations";
 import { createTremendousLink } from "./tremendous";
 import { sendEmail } from "./email";
 import { shiftDay } from "./today";
@@ -210,8 +211,10 @@ export async function checkUnlocks(
   if (!row) return [];
 
   const maxLoc = Number(row.max_location);
-  const total = Number(row.total_locations);
-  const finished = total > 0 && maxLoc >= total - 1;
+  const storedTotal = Number(row.total_locations);
+  // Finish only against the server-counted length, not a client or spoofed total.
+  const serverTotal = await ensureBookLocationCount(bookId);
+  const finished = bookIsFinishedWithTolerance(maxLoc, serverTotal, storedTotal);
 
   const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);

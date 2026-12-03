@@ -107,6 +107,10 @@ async function apply(db: ReturnType<typeof sql>) {
     ALTER TABLE books
     ADD COLUMN IF NOT EXISTS teaser text
   `;
+  await db`
+    ALTER TABLE books
+    ADD COLUMN IF NOT EXISTS location_count integer
+  `;
 
   await db`
     CREATE UNIQUE INDEX IF NOT EXISTS books_isbn_unique
