@@ -153,7 +153,10 @@ input, select {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  font: 600 1rem/1.2 inherit;
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.2;
+  font-family: inherit;
   padding: 0.625rem 1.125rem;
   min-height: 44px;
   border: 2px solid #b71c1c;
