@@ -280,6 +280,11 @@ export default async function KidHomePage({
         Hi, {kid.display_name}
       </h1>
       <p>{kid.household_id ? "Pick a book and earn your rewards." : "Pick a book. Join a class with your teacher’s code for assignments."}</p>
+      {isOwnSession && !kid.household_id && (
+        <p className="muted" style={{ marginTop: "0.5rem" }}>
+          <Link href={`/kid/${kid.id}/delete`}>Delete my account</Link>
+        </p>
+      )}
       {kid.claim_code && (
         <div className="card" style={{ borderColor: "var(--muted)" }}>
           <p className="muted">No parent account yet. Share this claim code if a parent wants to add rewards later:</p>
