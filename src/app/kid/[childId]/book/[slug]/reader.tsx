@@ -1080,10 +1080,10 @@ export default function Reader({
       </div>
       {!focus && (
       <div className="nav">
-        <button type="button" className="btn" onClick={() => void updateFromRendition("prev")}>
+        <button type="button" className="btn btn-lg" onClick={() => void updateFromRendition("prev")}>
           Previous
         </button>
-        <button type="button" className="btn" onClick={() => void updateFromRendition("next")}>
+        <button type="button" className="btn btn-lg" onClick={() => void updateFromRendition("next")}>
           Next
         </button>
       </div>

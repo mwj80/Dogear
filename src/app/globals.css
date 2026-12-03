@@ -510,3 +510,5 @@ body.night .modal-card {
   flex: 1;
   min-height: 0;
 }
+
+.nav .btn { flex: 1; }

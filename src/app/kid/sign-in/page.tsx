@@ -36,7 +36,7 @@ export default async function KidSignInPage({
         <Link href="/">✨ LitLoot</Link>
       </header>
       <h1>Kid sign in</h1>
-      <p>Use your family code, name, and PIN. Teens without a family leave the family code blank and enter the claim code you got when you created your account.</p>
+      <p>Use your family code, name, and PIN.</p>
       {error && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">{error}</p>
@@ -48,10 +48,6 @@ export default async function KidSignInPage({
           <label>
             Family code
             <input name="family_code" maxLength={6} autoComplete="off" placeholder="From a parent" style={{ textTransform: "uppercase" }} />
-          </label>
-          <label>
-            Claim code (teens without a family)
-            <input name="claim_code" maxLength={6} autoComplete="off" placeholder="Optional" style={{ textTransform: "uppercase" }} />
           </label>
           <label>
             Your name
@@ -67,9 +63,18 @@ export default async function KidSignInPage({
               maxLength={4}
               autoComplete="current-password"
               placeholder="4 digits"
+              style={{ fontSize: "1.5rem", letterSpacing: "0.3em", textAlign: "center" }}
             />
           </label>
-          <button type="submit" className="btn">
+          <details>
+            <summary>I'm a teen without a family code</summary>
+            <label>
+              Claim code
+              <input name="claim_code" maxLength={6} autoComplete="off" placeholder="Optional" style={{ textTransform: "uppercase" }} />
+            </label>
+            <p className="muted">Teens without a family enter the claim code from account setup and leave the family code blank.</p>
+          </details>
+          <button type="submit" className="btn btn-lg btn-block">
             Sign in
           </button>
         </form>

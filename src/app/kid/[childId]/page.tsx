@@ -131,13 +131,14 @@ export default async function KidHomePage({
   }
 
   const progress = (await db`
-    SELECT p.book_id::text AS book_id, b.title, p.max_location, p.total_locations
+    SELECT p.book_id::text AS book_id, b.slug, b.title, p.max_location, p.total_locations
     FROM progress p
     JOIN books b ON b.id = p.book_id
     WHERE p.child_id = ${childId}::uuid
     ORDER BY p.updated_at DESC
   `) as {
     book_id: string;
+    slug: string;
     title: string;
     max_location: number;
     total_locations: number;
@@ -262,6 +263,33 @@ export default async function KidHomePage({
     return { name, status, overdue: classOverdue, assignments: rows.length };
   });
 
+  type ShelfBook = { slug: string; title: string; author: string };
+  const continueProgress = progress.find((row) =>
+    books.some((b) => (b as ShelfBook).slug === row.slug)
+  );
+  let continueSlug = "";
+  let continueTitle = "";
+  let continueAuthor = "";
+  let continuePct = 0;
+  if (continueProgress) {
+    const shelf = books.find((b) => (b as ShelfBook).slug === continueProgress.slug) as ShelfBook | undefined;
+    continueSlug = continueProgress.slug;
+    continueTitle = shelf?.title ?? continueProgress.title;
+    continueAuthor = shelf?.author ?? "";
+    const total = Number(continueProgress.total_locations);
+    continuePct = total > 0
+      ? Math.min(100, Math.round((Number(continueProgress.max_location) / total) * 100))
+      : 0;
+  } else if (books.length > 0) {
+    const shelf = books[0] as ShelfBook;
+    continueSlug = shelf.slug;
+    continueTitle = shelf.title;
+    continueAuthor = shelf.author ?? "";
+  }
+  const continueHasProgress = continuePct > 0;
+  const continueLabel = continueHasProgress ? "Continue reading" : "Start reading";
+  const todayPct = Math.min(100, Math.round((pagesToday / Math.max(goal, 1)) * 100));
+
   return (
     <main>
       <header className="top">
@@ -312,11 +340,31 @@ export default async function KidHomePage({
         </div>
       )}
 
+      {continueSlug && (
+        <div className="card">
+          <p className="section-head">{continueLabel}</p>
+          <h2 style={{ textDecoration: "none", margin: "0.2rem 0" }}>{continueTitle}</h2>
+          {continueAuthor && <p className="muted" style={{ margin: "0 0 0.35rem" }}>{continueAuthor}</p>}
+          {continueHasProgress && (
+            <>
+              <div className="progress-bar">
+                <div className="progress-fill" style={{ width: `${continuePct}%` }} />
+              </div>
+              <p className="muted" style={{ margin: "0.15rem 0 0.6rem" }}>{continuePct}% read</p>
+            </>
+          )}
+          <Link className="btn btn-lg btn-block" href={`/kid/${kid.id}/book/${continueSlug}`}>Read</Link>
+        </div>
+      )}
+
       <div className="card" style={{ borderColor: goalMet ? "var(--ok)" : undefined }}>
         <p style={{ margin: "0 0 0.2rem", color: "var(--ink)", fontWeight: 600 }}>
           Today: {pagesToday} / {goal} pages
           {goalMet ? " · Goal met!" : ` · ${goal - pagesToday} left`}
         </p>
+        <div className="progress-bar">
+          <div className={`progress-fill${pagesToday === 0 ? " low" : !goalMet ? " mid" : ""}`} style={{ width: `${todayPct}%` }} />
+        </div>
         <p className="muted">{GOAL_PAGES_NOTE}</p>
         <p className={streak > 0 ? "unlocked" : "muted"} style={{ margin: 0 }}>
           {streak > 0
