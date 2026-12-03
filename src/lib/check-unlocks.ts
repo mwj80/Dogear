@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { sql } from "./db";
 import { ensurePageLog } from "./page-log";
 import { bookIsFinishedWithTolerance, ensureBookLocationCount } from "./book-locations";
-import { createTremendousLink } from "./tremendous";
+import { createTremendousLink, getTremendousOrderLink } from "./tremendous";
 import { sendEmail } from "./email";
 import { shiftDay } from "./today";
 
@@ -449,6 +449,9 @@ export async function releaseAwaitingFunds(householdId: string) {
       await db`UPDATE rewards SET shortfall_cents = ${short} WHERE id = ${row.id}::uuid`;
       continue;
     }
+    if (!link) {
+      link = await getTremendousOrderLink(`reward-${row.id}`);
+    }
     if (link) {
       await db`
         UPDATE reward_releases
@@ -458,8 +461,18 @@ export async function releaseAwaitingFunds(householdId: string) {
     } else {
       console.error("Tremendous order failed after funding", row.id);
       await db`
-        UPDATE reward_releases SET status = 'failed' WHERE id = ${row.release_id}::uuid
+        UPDATE reward_releases SET status = 'awaiting_funds' WHERE id = ${row.release_id}::uuid
       `;
+      await db`
+        UPDATE households
+        SET pot_available_cents = pot_available_cents + ${short}
+        WHERE id = ${householdId}::uuid
+      `;
+      await db`
+        INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
+        VALUES (${householdId}::uuid, 'adjust', ${short}, ${row.id}::uuid, 'Refund shortfall after order failure')
+      `;
+      await db`UPDATE rewards SET shortfall_cents = ${short} WHERE id = ${row.id}::uuid`;
     }
   }
 }

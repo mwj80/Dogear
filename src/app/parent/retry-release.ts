@@ -2,7 +2,7 @@
 
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
-import { createTremendousLink } from "@/lib/tremendous";
+import { createTremendousLink, getTremendousOrderLink } from "@/lib/tremendous";
 import { recipientForChild } from "@/lib/check-unlocks";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -51,20 +51,23 @@ export async function retryRelease(releaseId: string) {
     return;
   }
 
-  let link: string | null = null;
-  try {
-    link = await createTremendousLink({
-      amount,
-      productId,
-      recipientName: recipient.name,
-      recipientEmail: recipient.email,
-      externalId: `reward-${row.reward_id}-retry-${row.retry_count}`
-    });
-  } catch (e) {
+  const externalId = `reward-${row.reward_id}`;
+  let link: string | null = await getTremendousOrderLink(externalId);
+  if (!link) {
+    try {
+      link = await createTremendousLink({
+        amount,
+        productId,
+        recipientName: recipient.name,
+        recipientEmail: recipient.email,
+        externalId
+      });
+    } catch (e) {
     console.error("Retry threw for release", releaseId, e);
     await db`UPDATE reward_releases SET status = 'failed' WHERE id = ${releaseId}::uuid`;
     revalidatePath("/parent");
     return;
+    }
   }
 
   if (link) {
