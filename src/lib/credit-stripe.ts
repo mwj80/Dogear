@@ -86,45 +86,50 @@ export async function reverseStripeCredit(opts: {
     return false;
   }
   const db = sql();
-  const load = await db`
-    SELECT household_id::text AS household_id, amount_cents
-    FROM ledger
-    WHERE stripe_session_id = ${opts.sessionId} AND kind = 'load'
-    LIMIT 1
-  `;
-  const row = load[0] as { household_id: string; amount_cents: number } | undefined;
-  if (!row) return false;
-
-  const prior = await db`
-    SELECT COALESCE(SUM(amount_cents), 0)::int AS reversed
-    FROM ledger
-    WHERE kind = 'adjust' AND note LIKE ${"%" + opts.sessionId + "%"}
-  `;
-  const already = Number((prior[0] as { reversed?: number } | undefined)?.reversed ?? 0);
-  const remaining = Math.max(0, Number(row.amount_cents) - already);
-  if (remaining <= 0) return false;
-
-  const pot = await db`
-    SELECT pot_available_cents FROM households WHERE id = ${row.household_id}::uuid LIMIT 1
-  `;
-  const available = Number((pot[0] as { pot_available_cents?: number } | undefined)?.pot_available_cents ?? 0);
-  const debit = Math.min(opts.amountCents, remaining, Math.max(0, available));
-  const shortfall = opts.amountCents - debit;
-  const note = shortfall > 0
-    ? `${opts.note} ${opts.sessionId} shortfall ${shortfall} cents`
-    : `${opts.note} ${opts.sessionId}`;
-
+  // Debit is computed inside the INSERT so a concurrent refund and dispute
+  // read the same remaining value less often. A small window remains: the
+  // subqueries are not locked against each other, so two first-time refs for
+  // the same session can still each see the full remaining amount.
+  const note = `${opts.note} ${opts.sessionId}`;
   const inserted = await db`
-    WITH ins AS (
+    WITH load AS (
+      SELECT household_id, amount_cents
+      FROM ledger
+      WHERE stripe_session_id = ${opts.sessionId} AND kind = 'load'
+      LIMIT 1
+    ),
+    prior AS (
+      SELECT COALESCE(SUM(amount_cents), 0)::int AS reversed
+      FROM ledger
+      WHERE kind = 'adjust' AND note LIKE ${"%" + opts.sessionId + "%"}
+    ),
+    pot AS (
+      SELECT h.pot_available_cents
+      FROM households h
+      JOIN load ON h.id = load.household_id
+    ),
+    calc AS (
+      SELECT
+        load.household_id,
+        LEAST(
+          ${opts.amountCents}::int,
+          GREATEST(0, load.amount_cents - prior.reversed),
+          GREATEST(0, pot.pot_available_cents)
+        ) AS debit
+      FROM load, prior, pot
+    ),
+    ins AS (
       INSERT INTO ledger (household_id, kind, amount_cents, note, stripe_ref_id)
-      VALUES (${row.household_id}::uuid, 'adjust', ${debit}, ${note}, ${opts.refId})
+      SELECT household_id, 'adjust', debit, ${note}, ${opts.refId}
+      FROM calc
+      WHERE debit > 0
       ON CONFLICT (stripe_ref_id) WHERE stripe_ref_id IS NOT NULL DO NOTHING
-      RETURNING amount_cents
+      RETURNING amount_cents, household_id
     )
     UPDATE households
     SET pot_available_cents = GREATEST(0, pot_available_cents - ins.amount_cents)
     FROM ins
-    WHERE households.id = ${row.household_id}::uuid
+    WHERE households.id = ins.household_id
     RETURNING ins.amount_cents
   `;
   return Boolean(inserted[0]);
