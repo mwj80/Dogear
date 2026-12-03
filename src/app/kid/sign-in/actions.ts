@@ -50,17 +50,51 @@ export async function signInKid(formData: FormData) {
     }
   }
 
+  // One statement is the source of truth. neon() HTTP has no multi-statement
+  // transaction, so the increment, the expired-lock reset, and the 10th-fail
+  // lock all happen here and return the counters that decide the redirect.
   async function wrongPin(childId: string, extraKey: string) {
-    await db`
+    const updated = await db`
       UPDATE children
-      SET failed_signins = failed_signins + 1,
-          locked_until = CASE
-            WHEN failed_signins + 1 >= 10 THEN now() + interval '1 hour'
-            ELSE locked_until
-          END
+      SET
+        failed_signins = CASE
+          WHEN locked_until IS NOT NULL AND locked_until > now() THEN failed_signins
+          WHEN locked_until IS NOT NULL AND locked_until <= now() THEN 1
+          ELSE failed_signins + 1
+        END,
+        locked_until = CASE
+          WHEN locked_until IS NOT NULL AND locked_until > now() THEN locked_until
+          WHEN locked_until IS NOT NULL AND locked_until <= now() THEN NULL
+          WHEN failed_signins + 1 >= 10 THEN now() + interval '1 hour'
+          ELSE locked_until
+        END
       WHERE id = ${childId}::uuid
+      RETURNING failed_signins, locked_until
     `;
+    const row = updated[0] as { failed_signins: number; locked_until: string | null } | undefined;
+    if (row?.locked_until && new Date(row.locked_until).getTime() > Date.now()) {
+      redirect("/kid/sign-in?error=locked");
+    }
     await fail(extraKey);
+  }
+
+  async function alreadyLocked(childId: string) {
+    const rows = await db`
+      SELECT locked_until FROM children WHERE id = ${childId}::uuid LIMIT 1
+    `;
+    const until = (rows[0] as { locked_until: string | null } | undefined)?.locked_until;
+    return Boolean(until && new Date(until).getTime() > Date.now());
+  }
+
+  async function clearLockOnSuccess(childId: string) {
+    const cleared = await db`
+      UPDATE children
+      SET failed_signins = 0, locked_until = NULL
+      WHERE id = ${childId}::uuid
+        AND (locked_until IS NULL OR locked_until <= now())
+      RETURNING id
+    `;
+    if (!cleared[0]) redirect("/kid/sign-in?error=locked");
   }
 
   // Teen fallback: claim code + name + pin, unclaimed account
@@ -80,28 +114,10 @@ export async function signInKid(formData: FormData) {
     const teen = teens[0] as { id: string; pin_hash: string } | undefined;
     if (!teen) { await fail(claimKey); return; }
 
-    const state = await db`
-      UPDATE children
-      SET failed_signins = CASE
-            WHEN locked_until IS NOT NULL AND locked_until <= now() THEN 0
-            ELSE failed_signins
-          END,
-          locked_until = CASE
-            WHEN locked_until <= now() THEN NULL
-            ELSE locked_until
-          END
-      WHERE id = ${teen.id}::uuid
-      RETURNING failed_signins, locked_until
-    `;
-    const lock = state[0] as { failed_signins: number; locked_until: string | null } | undefined;
-    if (lock?.locked_until && new Date(lock.locked_until).getTime() > Date.now()) {
-      redirect("/kid/sign-in?error=locked");
-    }
+    if (await alreadyLocked(teen.id)) redirect("/kid/sign-in?error=locked");
     if (!pinsMatch(pin, teen.pin_hash)) await wrongPin(teen.id, claimKey);
 
-    await db`
-      UPDATE children SET failed_signins = 0, locked_until = NULL WHERE id = ${teen.id}::uuid
-    `;
+    await clearLockOnSuccess(teen.id);
     await setKidSession(teen.id);
     redirect(`/kid/${teen.id}`);
   }
@@ -126,28 +142,10 @@ export async function signInKid(formData: FormData) {
   const kid = kids[0] as { id: string; pin_hash: string } | undefined;
   if (!kid) { await fail(famKey); return; }
 
-  const state = await db`
-    UPDATE children
-    SET failed_signins = CASE
-          WHEN locked_until IS NOT NULL AND locked_until <= now() THEN 0
-          ELSE failed_signins
-        END,
-        locked_until = CASE
-          WHEN locked_until <= now() THEN NULL
-          ELSE locked_until
-        END
-    WHERE id = ${kid.id}::uuid
-    RETURNING failed_signins, locked_until
-  `;
-  const lock = state[0] as { failed_signins: number; locked_until: string | null } | undefined;
-  if (lock?.locked_until && new Date(lock.locked_until).getTime() > Date.now()) {
-    redirect("/kid/sign-in?error=locked");
-  }
+  if (await alreadyLocked(kid.id)) redirect("/kid/sign-in?error=locked");
   if (!pinsMatch(pin, kid.pin_hash)) await wrongPin(kid.id, famKey);
 
-  await db`
-    UPDATE children SET failed_signins = 0, locked_until = NULL WHERE id = ${kid.id}::uuid
-  `;
+  await clearLockOnSuccess(kid.id);
   await setKidSession(kid.id);
   const dest = next.startsWith(`/kid/${kid.id}`) ? next : `/kid/${kid.id}`;
   redirect(dest);
