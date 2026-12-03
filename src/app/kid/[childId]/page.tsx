@@ -11,7 +11,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
 import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 import { etDay, weekdayOf } from "@/lib/today";
-import { readKidSession } from "@/lib/kid-auth";
+import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
 import CopyCode from "@/app/copy-code";
 
 function daysUntil(due: string, today: string) {
@@ -67,6 +67,7 @@ export async function generateMetadata({
 }) {
   const { childId } = await params;
   if (!isUuid(childId)) return { title: "Kid" };
+  await assertKidAccess(childId);
   const rows = await sql()`SELECT display_name FROM children WHERE id = ${childId}::uuid LIMIT 1`;
   const name = (rows[0] as { display_name?: string } | undefined)?.display_name;
   return { title: name ? `${name}'s books` : "Kid" };
@@ -80,6 +81,7 @@ export default async function KidHomePage({
   searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string }>;
 }) {
   const { childId } = await params;
+  await assertKidAccess(childId);
   if (!isUuid(childId)) notFound();
   const query = await searchParams;
   void query.updated;

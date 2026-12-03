@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
-import { readKidSession } from "@/lib/kid-auth";
+import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
 import { signOutKid } from "../../../sign-in/actions";
 import { isUuid } from "@/lib/ids";
 import { localEpubPath } from "@/lib/gutenberg-classics";
@@ -17,7 +17,8 @@ export async function generateMetadata({
 }: {
   params: Promise<{ childId: string; slug: string }>;
 }) {
-  const { slug } = await params;
+  const { childId, slug } = await params;
+  await assertKidAccess(childId);
   const rows = await sql()`SELECT title FROM books WHERE slug = ${slug} LIMIT 1`;
   const title = (rows[0] as { title?: string } | undefined)?.title;
   return title ? { title } : {};
@@ -29,6 +30,7 @@ export default async function BookPage({
   params: Promise<{ childId: string; slug: string }>;
 }) {
   const { childId, slug } = await params;
+  await assertKidAccess(childId);
   if (!isUuid(childId)) notFound();
   const db = sql();
   await ensurePageLog();
