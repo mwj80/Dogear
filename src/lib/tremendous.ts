@@ -6,14 +6,21 @@ function baseUrl(key: string) {
 }
 
 type OrderPayload = {
-  order?: { rewards?: { delivery?: { link?: string } }[] };
+  order?: {
+    rewards?: {
+      id?: string;
+      delivery?: { link?: string; method?: string; status?: string };
+    }[];
+  };
 };
 
 function linkFrom(data: OrderPayload): string | null {
   return data.order?.rewards?.[0]?.delivery?.link ?? null;
 }
 
-/** Look up an existing order by the customer external_id. Returns the delivery link, or null. */
+/** Look up an existing order by the customer external_id. Returns a delivery link, or null.
+ *  GET /orders omits the link; if the order exists we recover one with generate_link
+ *  (issues a new link, does not create a second paid order). Never POST /orders. */
 export async function getTremendousOrderLink(externalId: string): Promise<string | null> {
   const key = process.env.TREMENDOUS_API_KEY;
   if (!key || !externalId) return null;
@@ -24,7 +31,19 @@ export async function getTremendousOrderLink(externalId: string): Promise<string
     );
     if (!res.ok) return null;
     const data = (await res.json()) as OrderPayload;
-    return linkFrom(data);
+    const direct = linkFrom(data);
+    if (direct) return direct;
+    const reward = data.order?.rewards?.[0];
+    const method = reward?.delivery?.method;
+    if (!reward?.id) return null;
+    if (method && method !== "LINK") return null;
+    const gen = await fetch(
+      `${baseUrl(key)}/rewards/${encodeURIComponent(reward.id)}/generate_link`,
+      { method: "POST", headers: { Authorization: `Bearer ${key}` } }
+    );
+    if (!gen.ok) return null;
+    const body = (await gen.json()) as { reward?: { link?: string } };
+    return body.reward?.link ?? null;
   } catch (err) {
     console.error("Tremendous lookup error", err instanceof Error ? err.message : err);
     return null;

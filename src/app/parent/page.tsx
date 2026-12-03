@@ -8,6 +8,7 @@ import { sql } from "@/lib/db";
 import { ensurePageLog } from "@/lib/page-log";
 import { updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
+import { reconcileHouseholdReleases } from "@/lib/reconcile-releases";
 import CopyCode from "@/app/copy-code";
 import { retryRelease } from "./retry-release";
 import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
@@ -146,6 +147,11 @@ export default async function ParentPage({
 
   try {
     household = await ensureHousehold({ clerkUserId: userId, email, verified });
+    try {
+      await reconcileHouseholdReleases(household.household_id);
+    } catch (err) {
+      console.error("reconcile releases failed", err instanceof Error ? err.message : err);
+    }
     await ensurePageLog();
     await ensureSchema();
     const db = sql();
@@ -238,7 +244,7 @@ export default async function ParentPage({
       FROM reward_releases rr
       JOIN children c ON c.id = rr.child_id
       WHERE c.household_id = ${household.household_id}::uuid
-        AND rr.status IN ('pending', 'unmatched', 'failed', 'awaiting_funds')
+        AND rr.status IN ('pending', 'unmatched', 'failed', 'awaiting_funds', 'ordering')
       ORDER BY rr.created_at DESC
     `) as typeof releases;
   } catch (err) {
@@ -367,7 +373,12 @@ export default async function ParentPage({
                   ? "no account saved"
                   : release.identifier}
                 */}
-                {release.status === "awaiting_funds" ? (
+                {release.status === "ordering" ? (
+                  <>
+                    {" · "}
+                    <span className="muted">Still creating the gift card.</span>
+                  </>
+                ) : release.status === "awaiting_funds" ? (
                   <>
                     {" · "}
                     <span className="muted">Reward unlocked — needs more funds. Add funds to release the gift card.</span>
