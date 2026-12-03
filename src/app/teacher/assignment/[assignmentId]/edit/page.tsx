@@ -67,11 +67,11 @@ export default async function EditAssignmentPage({
         </div>
       )}
       {formError && !saved && <div className="warning">{formError}</div>}
-      <h1 style={{ fontStyle: "italic", textDecoration: "underline" }}>Edit assignment</h1>
+      <h1>Edit assignment</h1>
       <p className="muted">{assignment.class_name} · {assignment.title}</p>
 
       <div className="card">
-        <h2 style={{ textDecoration: "underline" }}>Details</h2>
+        <h2>Details</h2>
         <EditForm assignment={assignment} books={books} hasProgress={hasProgress} />
       </div>
     </main>

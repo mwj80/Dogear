@@ -355,7 +355,7 @@ export default async function ParentPage({
       <PriorityAlerts alerts={alerts} />
       {!dbError && releases.length > 0 && (
         <div className="card" id="reward-releases" style={{ borderColor: "#d32f2f" }}>
-          <h2 style={{ textDecoration: "underline" }}>Reward releases</h2>
+          <h2>Reward releases</h2>
           <p className="muted">Copy Code copies the code or link. Open opens the gift-card page when there is a link.</p>
           <ul className="reward-list">
             {releases.map((release) => (

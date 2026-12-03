@@ -138,7 +138,7 @@ export default async function RewardAdminPage({
       )}
 
       <div className="card">
-        <h2 style={{ fontWeight: 700, textDecoration: "underline" }}>Set a reward</h2>
+        <h2 style={{ fontWeight: 700 }}>Set a reward</h2>
         {kids.length === 0 ? (
           <p>Add a kid first.</p>
         ) : (
@@ -147,7 +147,7 @@ export default async function RewardAdminPage({
       </div>
 
       <div className="card">
-        <h2 style={{ fontWeight: 700, textDecoration: "underline" }}>Existing rewards</h2>
+        <h2 style={{ fontWeight: 700 }}>Existing rewards</h2>
         <p style={{ margin: "0.4rem 0 0.8rem" }}>
           <Link href="/parent/reward/new?status=active" style={{ fontWeight: statusFilter === "active" ? 700 : 400 }}>Active</Link>
           {" · "}

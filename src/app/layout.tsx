@@ -63,7 +63,7 @@ export default function RootLayout({
       localization={localization}
       appearance={{
         variables: {
-          colorPrimary: "#1565c0",
+          colorPrimary: "#b71c1c",
           colorText: "#111",
           fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
         },

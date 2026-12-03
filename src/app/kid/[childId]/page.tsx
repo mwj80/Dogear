@@ -276,7 +276,7 @@ export default async function KidHomePage({
           <Link href="/parent">Back to parent</Link>
         )}
       </header>
-      <h1 style={{ fontStyle: "italic", textDecoration: "underline", color: "var(--ink)" }}>
+      <h1 style={{ color: "var(--ink)" }}>
         Hi, {kid.display_name}
       </h1>
       <p>{kid.household_id ? "Pick a book and earn your rewards." : "Pick a book. Join a class with your teacher’s code for assignments."}</p>
@@ -325,7 +325,7 @@ export default async function KidHomePage({
         </p>
       </div>
       <div className="card">
-        <h2 style={{ textDecoration: "underline" }}>Last 14 days</h2>
+        <h2>Last 14 days</h2>
         <p className="muted">Pages read. Green bars met the {goal}-page goal.</p>
         <div className="chart">
           {last14.map((d) => {
@@ -348,7 +348,7 @@ export default async function KidHomePage({
       </div>
       {assignments.length > 0 && (
         <div className="card">
-          <h2 style={{ textDecoration: "underline" }}>Classes</h2>
+          <h2>Classes</h2>
           {[...new Set(assignments.map((a) => a.class_name))].map((className) => {
             const classItems = assignments.filter((a) => a.class_name === className);
             const summary = classStatuses.find((k) => k.name === className);
@@ -427,7 +427,7 @@ export default async function KidHomePage({
         </div>
       )}
       <div className="card">
-        <h2 style={{ textDecoration: "underline" }}>Rewards</h2>
+        <h2>Rewards</h2>
         {rewards.length === 0 ? (
           <p className="muted">
             {kid.household_id
@@ -601,13 +601,13 @@ export default async function KidHomePage({
       </div>
       {/* Game account request mothballed — re-enable for automated payouts
       <div className="card">
-        <h2 style={{ textDecoration: "underline" }}>Game account</h2>
+        <h2>Game account</h2>
         <p className="muted">Ask a parent to update where rewards are sent.</p>
       </div>
       */}
     
       <div className="card" style={{ marginTop: "1.5rem" }}>
-        <h2 style={{ textDecoration: "underline", fontSize: "1.05rem" }}>Join a class</h2>
+        <h2 style={{ fontSize: "1.05rem" }}>Join a class</h2>
         <p className="muted">Enter the code your teacher gave you.</p>
         <form action={joinClassAsKid} style={{ marginTop: "0.4rem" }}>
           <input type="hidden" name="child_id" value={kid.id} />

@@ -283,7 +283,7 @@ export default async function KidProgressPage({
         <Link href={`/kid/${kid.id}`}>Open kid view</Link>
         {dual && <Link href="/teacher">Teacher</Link>}
       </header>
-      <h1 style={{ fontStyle: "italic", textDecoration: "underline", color: "var(--ink)" }}>
+      <h1 style={{ color: "var(--ink)" }}>
         {kid.display_name}
       </h1>
       {formError && (
@@ -296,7 +296,7 @@ export default async function KidProgressPage({
 
       {assignments.length > 0 && (
         <div className="card">
-          <h2 style={{ textDecoration: "underline" }}>Classes</h2>
+          <h2>Classes</h2>
           {[...new Set(assignments.map((a) => a.class_name))].map((className) => {
             const classItems = assignments.filter((a) => a.class_name === className);
             const summary = classStatuses.find((k) => k.name === className);
@@ -344,7 +344,7 @@ export default async function KidProgressPage({
       )}
 
       <div className="card">
-        <h2 style={{ textDecoration: "underline" }}>Last 14 days</h2>
+        <h2>Last 14 days</h2>
         <p className="muted">Pages read. Green bars met the {goal}-page goal.</p>
         <div className="chart">
           {last14.map((d) => {
@@ -368,7 +368,7 @@ export default async function KidProgressPage({
       </div>
 
       <div className="card">
-        <h2 style={{ textDecoration: "underline" }}>{monthLabel}</h2>
+        <h2>{monthLabel}</h2>
         <div className="cal-head">
           {WEEKDAY.map((label) => (
             <div key={label}>{label}</div>
@@ -407,7 +407,7 @@ export default async function KidProgressPage({
       </div>
 
       <div className="card">
-        <h2 style={{ textDecoration: "underline" }}>Rewards</h2>
+        <h2>Rewards</h2>
         {rewards.length === 0 ? (
           <p>No rewards yet.</p>
         ) : (
@@ -471,7 +471,7 @@ export default async function KidProgressPage({
       </div>
 
       <div className="card">
-        <h2 style={{ textDecoration: "underline" }}>Books</h2>
+        <h2>Books</h2>
         {progress.length === 0 ? (
           <p>No reading yet.</p>
         ) : (

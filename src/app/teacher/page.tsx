@@ -123,7 +123,7 @@ export default async function TeacherPage({
       <p>Create a class and share the join code. Parents add their kids.</p>
 
       <div className="card">
-        <h2 style={{ textDecoration: "underline" }}>New class</h2>
+        <h2>New class</h2>
         <p>
           <Link href="/teacher/class/new">Create a class</Link>
         </p>
@@ -186,7 +186,7 @@ export default async function TeacherPage({
             overdueCount > 0 ? "overdue" : allDone ? "done" : "open";
           return (
             <div key={klass.id} className="card">
-              <h2 className={classStatus === "overdue" ? "overdue" : classStatus === "done" ? "unlocked" : ""} style={{ textDecoration: "underline" }}>
+              <h2 className={classStatus === "overdue" ? "overdue" : classStatus === "done" ? "unlocked" : ""}>
                 {klass.name}
                 {code ? <span className="muted"> · code {code}</span> : null}
               </h2>
