@@ -10,19 +10,34 @@ const MAX_STORE = 25 * 1024 * 1024;
 const EPUB_URL =
   /^https:\/\/www\.gutenberg\.org\/cache\/epub\/\d+\/pg\d+\.epub$/;
 
+const AMP = String.fromCharCode(38);
+
+function decodeEntity(code: number): string | null {
+  if (!Number.isFinite(code) || code < 1 || code > 1114111) return null;
+  if (code >= 55296 && code <= 57343) return null;
+  return String.fromCodePoint(code);
+}
+
 function stripToText(html: string): string {
-  return html
+  let text = html
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/</gi, "<")
-    .replace(/>/gi, ">")
-    .replace(/"/gi, '"')
-    .replace(/'/gi, "'")
-    .replace(/&/gi, "&")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/<[^>]+>/g, " ");
+  text = text.split(AMP + "nbsp;").join(" ");
+  text = text.split(AMP + "lt;").join("<");
+  text = text.split(AMP + "gt;").join(">");
+  text = text.split(AMP + "quot;").join('"');
+  text = text.split(AMP + "apos;").join("'");
+  text = text.replace(new RegExp(AMP + "#(\\d+);", "g"), (m, digits) => {
+    const decoded = decodeEntity(Number(digits));
+    return decoded ?? m;
+  });
+  text = text.replace(new RegExp(AMP + "#[xX]([0-9a-fA-F]+);", "g"), (m, hex) => {
+    const decoded = decodeEntity(parseInt(hex, 16));
+    return decoded ?? m;
+  });
+  text = text.split(AMP + "amp;").join(AMP);
+  return text.replace(/\s+/g, " ").trim();
 }
 
 function isContentHtml(name: string): boolean {
