@@ -500,3 +500,13 @@ body.night .modal-card {
     display: flex;
   }
 }
+
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.auth-shell > main.center {
+  flex: 1;
+  min-height: 0;
+}
