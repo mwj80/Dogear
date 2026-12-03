@@ -59,7 +59,7 @@ export default async function ClassAdminPage({
 
       <div className="card">
         <h2>Class code</h2>
-        <p>Give this code to a parent. They enter it on Family Administration to enroll a kid.</p>
+        <p>Give this code to a parent. They enter it on the Classes page to enroll a kid.</p>
         {klass.code ? (
           <p style={{ fontSize: "1.4rem", fontWeight: 700, letterSpacing: "0.15em", margin: "0.25rem 0" }}>
             {klass.code}

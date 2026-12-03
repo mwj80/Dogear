@@ -289,17 +289,17 @@ export async function joinClassByCode(formData: FormData) {
   const code = String(formData.get("code") ?? "").trim().toUpperCase();
   const childId = String(formData.get("child_id") ?? "");
   if (!code || !childId) {
-    redirect("/parent/kid/new?join=missing");
+    redirect("/parent/classes?join=missing");
   }
   if (!isUuid(childId)) {
-    redirect("/parent/kid/new?join=bad");
+    redirect("/parent/classes?join=bad");
   }
   const db = sql();
   const classes = await db`
     SELECT id, name FROM classes WHERE code = ${code} LIMIT 1
   `;
   if (!classes[0]) {
-    redirect("/parent/kid/new?join=bad");
+    redirect("/parent/classes?join=bad");
   }
   const klass = classes[0] as { id: string; name: string };
   const kids = await db`
@@ -308,7 +308,7 @@ export async function joinClassByCode(formData: FormData) {
     LIMIT 1
   `;
   if (!kids[0]) {
-    redirect("/parent/kid/new?join=bad");
+    redirect("/parent/classes?join=bad");
   }
   const kid = kids[0] as { id: string; display_name: string };
   await db`
@@ -320,5 +320,6 @@ export async function joinClassByCode(formData: FormData) {
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");
-  redirect(`/parent/kid/new?join=ok&class=${encodeURIComponent(klass.name)}&name=${encodeURIComponent(kid.display_name)}`);
+  revalidatePath("/parent/classes");
+  redirect(`/parent/classes?join=ok&class=${encodeURIComponent(klass.name)}&name=${encodeURIComponent(kid.display_name)}`);
 }

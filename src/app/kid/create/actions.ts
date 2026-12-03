@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { randomInt } from "crypto";
 import { sql } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
@@ -61,7 +62,7 @@ export async function claimKid(formData: FormData) {
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const code = String(formData.get("claim_code") ?? "").trim().toUpperCase();
-  if (!code) redirect("/parent/kid/new?claim=missing");
+  if (!code) redirect("/parent/classes?claim=missing");
 
   const db = sql();
   const attempts = await db`
@@ -70,7 +71,7 @@ export async function claimKid(formData: FormData) {
       AND created_at > now() - interval '1 hour'
   `;
   if (Number((attempts[0] as { n: number } | undefined)?.n ?? 0) >= 10) {
-    redirect("/parent/kid/new?claim=locked");
+    redirect("/parent/classes?claim=locked");
   }
   await db`INSERT INTO kid_sign_in_attempts (key) VALUES (${`claim:${userId}`})`;
   const kids = await db`
@@ -78,7 +79,7 @@ export async function claimKid(formData: FormData) {
     WHERE claim_code = ${code} AND household_id IS NULL
     LIMIT 1
   `;
-  if (!kids[0]) redirect("/parent/kid/new?claim=bad");
+  if (!kids[0]) redirect("/parent/classes?claim=bad");
   const kid = kids[0] as { id: string; display_name: string };
 
   await db`
@@ -95,5 +96,6 @@ export async function claimKid(formData: FormData) {
   } catch (e) {
     console.error("claim email failed", e);
   }
-  redirect(`/parent/kid/new?claim=ok&name=${encodeURIComponent(kid.display_name)}`);
+  revalidatePath("/parent/classes");
+  redirect(`/parent/classes?claim=ok&name=${encodeURIComponent(kid.display_name)}`);
 }

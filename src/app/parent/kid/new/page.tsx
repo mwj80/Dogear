@@ -10,12 +10,10 @@ import { createChild } from "../../actions";
 import { removeKid, addGameAccount, removeGameAccount, approveGameRequest, rejectGameRequest, toggleShowRewardCodes, renameKid, setDailyGoal } from "../actions";
 import { toggleSelfPurchase, toggleFullCatalog } from "../../purchase-actions";
 import { setKidPin } from "../pin-actions";
-import { joinClassByCode } from "@/app/teacher/actions";
-import { claimKid } from "@/app/kid/create/actions";
 import { RemoveKidForm } from "./remove-kid-form";
 import { PinForm } from "./pin-form";
 
-export const metadata = { title: "Family Administration" };
+export const metadata = { title: "Kids" };
 
 export default async function FamilyAdminPage({
   searchParams
@@ -38,8 +36,6 @@ export default async function FamilyAdminPage({
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
-  const codeRow = await sql()`SELECT family_code FROM households WHERE id = ${household.household_id}::uuid LIMIT 1`;
-  const familyCode = (codeRow[0] as { family_code?: string } | undefined)?.family_code ?? "";
   const db = sql();
   await ensureSchema();
   const enrollments = (await db`
@@ -112,14 +108,13 @@ export default async function FamilyAdminPage({
     <main>
       <ParentHeader back />
       {formError && <div className="warning">{formError}</div>}
-      <h1>Family Administration</h1>
+      <h1>Kids</h1>
       <p>Add kids, set a PIN so they can sign in on their own device, and control who can buy books.</p>
-      {familyCode && (
-        <p className="card" style={{ display: "inline-block" }}>
-          Family code: <strong>{familyCode}</strong>
-          <span className="muted"> — kids use this with their name and PIN to sign in.</span>
-        </p>
-      )}
+      <p>
+        <Link href="/parent/settings">Family code is in Settings</Link>
+        {" · "}
+        <Link href="/parent/classes">Classes</Link>
+      </p>
       {banner && (
         <div className="card" style={{ borderColor: join === "bad" || join === "missing" ? "#c62828" : "#2e7d32" }}>
           <p className={join === "bad" || join === "missing" ? "overdue" : "unlocked"}>{banner}</p>
@@ -141,57 +136,6 @@ export default async function FamilyAdminPage({
 
 
       <div className="card">
-        <h2>Current classes</h2>
-        {kids.map((kid) => {
-          const kidClasses = enrollments.filter((e) => e.child_id === kid.id);
-          return (
-            <p key={kid.id} style={{ margin: "0.4rem 0" }}>
-              <strong>{kid.display_name}</strong>
-              {kidClasses.length === 0
-                ? <span className="muted"> — not in a class yet</span>
-                : <span> — {kidClasses.map((c) => c.class_name).join(", ")}</span>}
-            </p>
-          );
-        })}
-      </div>
-
-      <div className="card">
-        <h2>Claim a teen account</h2>
-        <p className="muted">If a teen created their own account, enter the claim code they share with you.</p>
-        <form action={claimKid} className="inline-form">
-          <input name="claim_code" placeholder="Claim code" required style={{ textTransform: "uppercase" }} />
-          <button type="submit" className="btn">Claim</button>
-        </form>
-        {claim === "ok" && <p className="unlocked">Claimed {params.name ? decodeURIComponent(params.name) : "kid"}. They now have rewards access.</p>}
-        {claim === "bad" && <p>That claim code was not found or already used.</p>}
-        <h2>Join a class</h2>
-        <p className="muted">Enter the code the teacher gave you to enroll one of your kids.</p>
-        {kids.length === 0 ? (
-          <p>Add a kid first.</p>
-        ) : (
-          <form action={joinClassByCode} className="stack">
-            <label>
-              Class code
-              <input name="code" required maxLength={12} placeholder="ABC123" style={{ textTransform: "uppercase" }} />
-            </label>
-            <label>
-              Kid
-              <select name="child_id" required>
-                {kids.map((kid) => (
-                  <option key={kid.id} value={kid.id}>
-                    {kid.display_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className="btn">
-              Enroll
-            </button>
-          </form>
-        )}
-      </div>
-
-      <div className="card">
         <h2>Kids</h2>
         {kids.length === 0 ? (
           <p>No kids yet.</p>
@@ -199,6 +143,9 @@ export default async function FamilyAdminPage({
           kids.map((kid) => (
             <div key={kid.id} className="kid-block">
               <p className="kid-name">{kid.display_name}</p>
+              <p className="muted">{kid.has_pin ? "PIN is set." : "No PIN yet."}</p>
+              <details style={{ marginTop: "0.4rem" }}>
+                <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Edit</summary>
 
               <p className="section-head">Sign-in PIN</p>
               <p className="muted">
@@ -244,7 +191,7 @@ export default async function FamilyAdminPage({
                     : "This kid is not permitted to purchase books."}
                 </p>
                 <button type="submit" className="btn secondary">
-                  {kid.can_self_purchase ? "Disable book purchases" : "Enable book purchases"}
+                  {kid.can_self_purchase ? "Can buy books" : "Can't buy books"}
                 </button>
               </form>
 
@@ -258,7 +205,7 @@ export default async function FamilyAdminPage({
                     : "This kid cannot search the full catalog."}
                 </p>
                 <button type="submit" className="btn secondary">
-                  {kid.can_browse_adult ? "Restrict to kids catalog" : "Allow full catalog"}
+                  {kid.can_browse_adult ? "Can search the full catalog" : "Can search the full catalog"}
                 </button>
               </form>
 
@@ -273,7 +220,7 @@ export default async function FamilyAdminPage({
                   {" "}Older kids can open their own gift cards. Leave off for younger kids; you'll see the link on your dashboard.
                 </p>
                 <button type="submit" className="btn secondary">
-                  {kid.show_reward_codes ? "Hide gift card links" : "Let this kid see gift card links and codes"}
+                  {kid.show_reward_codes ? "Can see gift card links" : "Can see gift card links"}
                 </button>
               </form>
 
@@ -286,13 +233,11 @@ export default async function FamilyAdminPage({
                 displayName={kid.display_name}
                 action={removeKid}
               />
+              </details>
             </div>
           ))
         )}
       </div>
-      <p style={{ marginTop: "2rem", textAlign: "center" }}>
-        <a href="/parent/delete" style={{ color: "#c62828", fontSize: "0.9rem" }}>Delete account</a>
-      </p>
     </main>
   );
 }

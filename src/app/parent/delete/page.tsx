@@ -40,7 +40,7 @@ export default async function DeleteAccountPage({
   return (
     <main style={{ maxWidth: 480, margin: "2rem auto", padding: "0 1rem" }}>
       <header className="top">
-        <Link href="/parent/kid/new">Back to Family Administration</Link>
+        <Link href="/parent">Back to dashboard</Link>
       </header>
       <h1>Delete account</h1>
       <p>

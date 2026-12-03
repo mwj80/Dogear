@@ -1,0 +1,142 @@
+import Link from "next/link";
+import { ParentHeader } from "@/app/parent/header";
+import { auth } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
+import { sql } from "@/lib/db";
+import { ensureHousehold } from "@/lib/ensure-household";
+import { clerkIdentity } from "@/lib/clerk-identity";
+import { ensureSchema } from "@/lib/ensure-schema";
+import { joinClassByCode } from "@/app/teacher/actions";
+import { claimKid } from "@/app/kid/create/actions";
+
+export const metadata = { title: "Classes" };
+
+export default async function ClassesPage({
+  searchParams
+}: {
+  searchParams: Promise<{ join?: string; class?: string; claim?: string; name?: string }>;
+}) {
+  const { userId } = await auth();
+  if (!userId) redirect("/sign-in");
+  const params = await searchParams;
+  const join = params.join;
+  const claim = params.claim;
+  const joinedClass = params.class ? decodeURIComponent(params.class) : "";
+  const claimedName = params.name ? decodeURIComponent(params.name) : "";
+
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
+  const db = sql();
+  await ensureSchema();
+
+  const kids = (await db`
+    SELECT id::text AS id, display_name
+    FROM children
+    WHERE household_id = ${household.household_id}::uuid
+    ORDER BY created_at
+  `) as { id: string; display_name: string }[];
+
+  const enrollments = (await db`
+    SELECT e.child_id::text AS child_id, cl.name AS class_name, cl.code
+    FROM enrollments e
+    JOIN classes cl ON cl.id = e.class_id
+    WHERE e.child_id IN (SELECT id FROM children WHERE household_id = ${household.household_id}::uuid)
+  `) as { child_id: string; class_name: string; code: string }[];
+
+  const joinBanner =
+    join === "ok"
+      ? `Enrolled ${claimedName || "kid"} in ${joinedClass || "the class"}.`
+      : join === "bad"
+        ? "That class code was not found."
+        : join === "missing"
+          ? "Enter a class code and pick a kid."
+          : null;
+
+  const claimBanner =
+    claim === "ok"
+      ? `Claimed ${claimedName || "kid"}. They now have rewards access.`
+      : claim === "bad"
+        ? "That claim code was not found or already used."
+        : claim === "locked"
+          ? "Too many tries, try again later."
+          : claim === "missing"
+            ? "Enter a claim code."
+            : null;
+
+  return (
+    <main>
+      <ParentHeader back />
+      <h1>Classes</h1>
+      <p>
+        <Link href="/parent/kid/new">Kids</Link>
+      </p>
+
+      {joinBanner && (
+        <div className="card" style={{ borderColor: join === "ok" ? "#2e7d32" : "#c62828" }}>
+          <p className={join === "ok" ? "unlocked" : "overdue"}>{joinBanner}</p>
+        </div>
+      )}
+      {claimBanner && (
+        <div className="card" style={{ borderColor: claim === "ok" ? "#2e7d32" : "#c62828" }}>
+          <p className={claim === "ok" ? "unlocked" : "overdue"}>{claimBanner}</p>
+        </div>
+      )}
+
+      <div className="card">
+        <h2>Current classes</h2>
+        {kids.length === 0 ? (
+          <p className="muted">No kids yet.</p>
+        ) : (
+          kids.map((kid) => {
+            const kidClasses = enrollments.filter((e) => e.child_id === kid.id);
+            return (
+              <p key={kid.id} style={{ margin: "0.4rem 0" }}>
+                <strong>{kid.display_name}</strong>
+                {kidClasses.length === 0
+                  ? <span className="muted"> — not in a class yet</span>
+                  : <span> — {kidClasses.map((c) => c.class_name).join(", ")}</span>}
+              </p>
+            );
+          })
+        )}
+      </div>
+
+      <div className="card">
+        <h2>Claim a teen account</h2>
+        <p className="muted">If a teen created their own account, enter the claim code they share with you.</p>
+        <form action={claimKid} className="inline-form">
+          <input name="claim_code" placeholder="Claim code" required style={{ textTransform: "uppercase" }} />
+          <button type="submit" className="btn">Claim</button>
+        </form>
+      </div>
+
+      <div className="card">
+        <h2>Join a class</h2>
+        <p className="muted">Enter the code the teacher gave you to enroll one of your kids.</p>
+        {kids.length === 0 ? (
+          <p>Add a kid first.</p>
+        ) : (
+          <form action={joinClassByCode} className="stack">
+            <label>
+              Class code
+              <input name="code" required maxLength={12} placeholder="ABC123" style={{ textTransform: "uppercase" }} />
+            </label>
+            <label>
+              Kid
+              <select name="child_id" required>
+                {kids.map((kid) => (
+                  <option key={kid.id} value={kid.id}>
+                    {kid.display_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className="btn">
+              Enroll
+            </button>
+          </form>
+        )}
+      </div>
+    </main>
+  );
+}

@@ -116,7 +116,7 @@ export default async function ParentShopPage({
 
       {kids.length === 0 ? (
         <div className="card">
-          <p>Add a kid on Family Administration first.</p>
+          <p><Link href="/parent/kid/new">Add a kid first.</Link></p>
         </div>
       ) : (
         <>

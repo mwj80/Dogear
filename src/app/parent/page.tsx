@@ -348,6 +348,28 @@ export default async function ParentPage({
         </div>
       )}
       <PriorityAlerts alerts={alerts} />
+      {!dbError && !(kids.length > 0 && (availableCents > 0 || allocatedCents > 0) && rewards.length > 0) && (
+        <div className="card">
+          <h2>Get started</h2>
+          {kids.length > 0 ? (
+            <p className="unlocked">Done — Add your first kid</p>
+          ) : (
+            <p><Link href="/parent/kid/new" className="btn btn-lg">Add your first kid</Link></p>
+          )}
+          {(availableCents > 0 || allocatedCents > 0) ? (
+            <p className="unlocked">Done — Add funds</p>
+          ) : (
+            <p><Link href="/parent/funds" className={kids.length === 0 ? "btn btn-secondary" : "btn btn-lg"}>Add funds</Link></p>
+          )}
+          {rewards.length > 0 ? (
+            <p className="unlocked">Done — Set a reward</p>
+          ) : kids.length === 0 ? (
+            <p className="muted">Set a reward — add a kid first.</p>
+          ) : (
+            <p><Link href="/parent/reward/new" className={availableCents > 0 || allocatedCents > 0 ? "btn btn-lg" : "btn btn-secondary"}>Set a reward</Link></p>
+          )}
+        </div>
+      )}
       {!dbError && (releases.length > 0 || usedRewards.length > 0 || recentUnlocks.length > 0) && (
         <div className="card" id="reward-releases" style={{ borderColor: "#d32f2f" }}>
           <h2>Rewards</h2>
@@ -510,9 +532,7 @@ export default async function ParentPage({
             }) && (
               <p className="unlocked" style={{ margin: "0 0 0.6rem" }}>Family is all caught up</p>
             )}
-            {kids.length === 0 ? (
-              <p>No kids yet. <Link href="/parent/kid/new">Add a kid</Link></p>
-            ) : (
+            {kids.length > 0 && (
               kids.map((kid) => {
                 const kidProgress = progress.filter((p) => p.child_id === kid.id);
                 const kidRewards = rewards.filter((r) => r.child_id === kid.id);
