@@ -16,9 +16,11 @@ function stripToText(html: string): string {
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ")
-    .replace(/&/gi, "&")
     .replace(/</gi, "<")
     .replace(/>/gi, ">")
+    .replace(/"/gi, '"')
+    .replace(/'/gi, "'")
+    .replace(/&/gi, "&")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -30,9 +32,15 @@ function isContentHtml(name: string): boolean {
   return true;
 }
 
-/** Unzip an EPUB and count 1600-char locations. Close to epub.js, not identical. */
-export async function countLocationsFromEpub(buffer: Buffer): Promise<number> {
-  const zip = await JSZip.loadAsync(buffer);
+/** Unzip an EPUB and count 1600-char locations. Close to epub.js, not identical.
+ *  Returns null when the text cannot be read (empty spine match, no content files). */
+export async function countLocationsFromEpub(buffer: Buffer): Promise<number | null> {
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(buffer);
+  } catch {
+    return null;
+  }
   const opf = Object.keys(zip.files).find((n) => n.toLowerCase().endsWith(".opf"));
   const ordered: string[] = [];
 
@@ -54,9 +62,12 @@ export async function countLocationsFromEpub(buffer: Buffer): Promise<number> {
     }
   }
 
-  const names = ordered.length
+  const fallback = Object.keys(zip.files).filter(isContentHtml);
+  let names = ordered.length
     ? ordered.filter((n) => zip.file(n) && isContentHtml(n))
-    : Object.keys(zip.files).filter(isContentHtml);
+    : fallback;
+  // Spine hrefs that miss every zip entry must not produce a count of 1.
+  if (names.length === 0) names = fallback;
 
   let chars = 0;
   for (const name of names) {
@@ -69,7 +80,21 @@ export async function countLocationsFromEpub(buffer: Buffer): Promise<number> {
       // skip unreadable entry
     }
   }
+  if (chars === 0 && names !== fallback) {
+    chars = 0;
+    for (const name of fallback) {
+      const file = zip.file(name);
+      if (!file) continue;
+      try {
+        const text = await file.async("string");
+        chars += stripToText(text).length;
+      } catch {
+        // skip
+      }
+    }
+  }
 
+  if (chars <= 0) return null;
   return Math.max(1, Math.ceil(chars / CHARS_PER_LOCATION));
 }
 
@@ -114,14 +139,14 @@ async function loadEpubBytes(epubPath: string): Promise<Buffer | null> {
   };
   let res: Response | null = null;
   try {
-    res = await fetch(url, { headers, redirect: "follow" });
+    res = await fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(10_000) });
   } catch {
     res = null;
   }
   if (!res || !res.ok) {
     const mirror = url.replace("https://www.gutenberg.org", "https://gutenberg.pglaf.org");
     try {
-      const alt = await fetch(mirror, { headers, redirect: "follow" });
+      const alt = await fetch(mirror, { headers, redirect: "follow", signal: AbortSignal.timeout(10_000) });
       if (alt.ok) res = alt;
     } catch {
       // keep failure
@@ -162,7 +187,7 @@ export async function ensureBookLocationCount(bookId: string): Promise<number | 
     const buffer = await loadEpubBytes(String(row.epub_path ?? ""));
     if (!buffer) return null;
     const n = await countLocationsFromEpub(buffer);
-    if (!Number.isFinite(n) || n < 1) return null;
+    if (n == null || !Number.isFinite(n) || n < 1) return null;
 
     await db`
       UPDATE books
