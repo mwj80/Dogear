@@ -18,7 +18,7 @@ export const metadata = { title: "Kids" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; join?: string; class?: string; codes?: string; claim?: string; error?: string }>;
+  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; codes?: string; error?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -29,23 +29,12 @@ export default async function FamilyAdminPage({
   const accountNotice = params.account;
   const accountGame = params.game ? decodeURIComponent(params.game) : "";
   const catalog = params.catalog;
-  const join = params.join;
-  const claim = params.claim;
-  const joinedClass = params.class ? decodeURIComponent(params.class) : "";
   const codes = params.codes;
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   await ensureSchema();
-  const enrollments = (await db`
-    SELECT e.child_id::text AS child_id, cl.name AS class_name, cl.code
-    FROM enrollments e
-    JOIN classes cl ON cl.id = e.class_id
-    WHERE e.child_id IN (SELECT id FROM children WHERE household_id = ${household.household_id}::uuid)
-    ORDER BY cl.name
-  `) as { child_id: string; class_name: string; code: string | null }[];
-
 
   const kids = (await db`
     SELECT id, display_name, COALESCE(daily_goal_pages, 5) AS daily_goal_pages,
@@ -92,13 +81,7 @@ export default async function FamilyAdminPage({
                   ? `Approved ${accountGame || "account"} for ${changedName || "kid"}.`
                   : accountNotice === "rejected"
                     ? "Rejected a game account request."
-                    : join === "ok"
-                      ? `Enrolled ${changedName || "kid"} in ${joinedClass || "the class"}.`
-                      : join === "bad"
-                        ? "That class code was not found."
-                        : join === "missing"
-                          ? "Enter a class code and pick a kid."
-                          : codes === "on"
+                    : codes === "on"
                             ? `${changedName || "Kid"} can now see reward codes.`
                             : codes === "off"
                               ? `${changedName || "Kid"} can no longer see reward codes.`
@@ -116,8 +99,8 @@ export default async function FamilyAdminPage({
         <Link href="/parent/classes">Classes</Link>
       </p>
       {banner && (
-        <div className="card" style={{ borderColor: join === "bad" || join === "missing" ? "#c62828" : "#2e7d32" }}>
-          <p className={join === "bad" || join === "missing" ? "overdue" : "unlocked"}>{banner}</p>
+        <div className="card" style={{ borderColor: "#2e7d32" }}>
+          <p className="unlocked">{banner}</p>
         </div>
       )}
 
@@ -191,7 +174,7 @@ export default async function FamilyAdminPage({
                     : "This kid is not permitted to purchase books."}
                 </p>
                 <button type="submit" className="btn secondary">
-                  {kid.can_self_purchase ? "Can buy books" : "Can't buy books"}
+                  {kid.can_self_purchase ? "Can buy books: On (tap to turn off)" : "Can buy books: Off (tap to turn on)"}
                 </button>
               </form>
 
@@ -205,7 +188,7 @@ export default async function FamilyAdminPage({
                     : "This kid cannot search the full catalog."}
                 </p>
                 <button type="submit" className="btn secondary">
-                  {kid.can_browse_adult ? "Can search the full catalog" : "Can search the full catalog"}
+                  {kid.can_browse_adult ? "Full catalog: On (tap to turn off)" : "Full catalog: Off (tap to turn on)"}
                 </button>
               </form>
 
@@ -220,7 +203,7 @@ export default async function FamilyAdminPage({
                   {" "}Older kids can open their own gift cards. Leave off for younger kids; you'll see the link on your dashboard.
                 </p>
                 <button type="submit" className="btn secondary">
-                  {kid.show_reward_codes ? "Can see gift card links" : "Can see gift card links"}
+                  {kid.show_reward_codes ? "Gift card links: On (tap to turn off)" : "Gift card links: Off (tap to turn on)"}
                 </button>
               </form>
 
