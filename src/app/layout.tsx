@@ -59,6 +59,7 @@ export default function RootLayout({
   if (!clerkKey) return body;
   return (
     <ClerkProvider
+      afterSignOutUrl="/sign-in"
       localization={localization}
       appearance={{
         variables: {

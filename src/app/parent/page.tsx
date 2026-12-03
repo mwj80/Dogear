@@ -1,4 +1,3 @@
-import { UserButton } from "@clerk/nextjs";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect, unstable_rethrow } from "next/navigation";
 import Link from "next/link";
@@ -317,32 +316,10 @@ export default async function ParentPage({
   const days = lastSevenDays();
 
   const admin = await isAdmin();
-  let isTeacher = false;
-  if (userId) {
-    const dbT = sql();
-    const trows = await dbT`
-      SELECT EXISTS (
-        SELECT 1 FROM classes c WHERE c.teacher_user_id = u.id
-      ) AS owns
-      FROM users u
-      WHERE u.clerk_user_id = ${userId}
-      LIMIT 1
-    `;
-    isTeacher = Boolean((trows[0] as { owns?: boolean } | undefined)?.owns);
-  }
-
 
   return (
     <main>
-      <header className="top">
-        <Link href="/">✨ LitLoot</Link>
-        <span>
-          <Link href="/parent/read">Read</Link>
-          {isTeacher && <Link href="/teacher">Teacher</Link>}
-          {admin && <Link href="/admin">Admin</Link>}
-          <UserButton />
-        </span>
-      </header>
+      <ParentHeader admin={admin} />
       <h1>{parentName ? `Hi, ${parentName}` : "Parent dashboard"}</h1>
       {notices.length > 0 && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>

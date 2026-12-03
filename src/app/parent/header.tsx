@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
+import { isLegacyDual } from "@/lib/teacher-access";
+import { sql } from "@/lib/db";
 
-export function ParentHeader({
-  isTeacher = false,
+export async function ParentHeader({
+  isTeacher,
   admin = false,
   back = false
 }: {
@@ -10,6 +13,16 @@ export function ParentHeader({
   admin?: boolean;
   back?: boolean;
 }) {
+  let showTeacher = isTeacher ?? false;
+  if (isTeacher === undefined) {
+    const { userId } = await auth();
+    if (userId) {
+      const rows = await sql()`SELECT id FROM users WHERE clerk_user_id = ${userId} LIMIT 1`;
+      const id = (rows[0] as { id?: string } | undefined)?.id;
+      if (id) showTeacher = await isLegacyDual(id);
+    }
+  }
+
   return (
     <header className="top">
       {back ? (
@@ -19,7 +32,7 @@ export function ParentHeader({
       )}
       <span>
         <Link href="/parent/read">Read</Link>
-        {isTeacher && <Link href="/teacher">Teacher</Link>}
+        {showTeacher && <Link href="/teacher">Teacher</Link>}
         {admin && <Link href="/admin">Admin</Link>}
         <Link href="/parent">Dashboard</Link>
         <UserButton />

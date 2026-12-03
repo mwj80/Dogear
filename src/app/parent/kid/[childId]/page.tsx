@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { etDay, weekdayOf } from "@/lib/today";
 import { ensureHousehold } from "@/lib/ensure-household";
+import { isLegacyDual } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensurePageLog } from "@/lib/page-log";
 import { streakEndingToday } from "@/lib/check-unlocks";
@@ -271,11 +272,16 @@ export default async function KidProgressPage({
     .map((row) => bookAlert(row, today, Number(household.pot_available_cents), `/parent/kid/${kid.id}`))
     .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.text.localeCompare(b.text));
 
+  const userRows = await sql()`SELECT id FROM users WHERE clerk_user_id = ${userId} LIMIT 1`;
+  const internalId = (userRows[0] as { id?: string } | undefined)?.id;
+  const dual = internalId ? await isLegacyDual(internalId) : false;
+
   return (
     <main>
       <header className="top">
         <Link href="/parent">Back to parent</Link>
         <Link href={`/kid/${kid.id}`}>Open kid view</Link>
+        {dual && <Link href="/teacher">Teacher</Link>}
       </header>
       <h1 style={{ fontStyle: "italic", textDecoration: "underline", color: "var(--ink)" }}>
         {kid.display_name}

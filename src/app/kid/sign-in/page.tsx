@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signInKid } from "./actions";
 import { readKidSession } from "@/lib/kid-auth";
+import { sql } from "@/lib/db";
+import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "Kid sign in" };
 
@@ -11,7 +13,13 @@ export default async function KidSignInPage({
   searchParams: Promise<{ error?: string; next?: string }>;
 }) {
   const session = await readKidSession();
-  if (session) redirect(`/kid/${session}`);
+  if (session) {
+    if (isUuid(session)) {
+      const rows = await sql()`SELECT 1 FROM children WHERE id = ${session}::uuid LIMIT 1`;
+      if (rows[0]) redirect(`/kid/${session}`);
+    }
+    redirect("/kid/sign-in/clear");
+  }
   const params = await searchParams;
   const error =
     params.error === "missing"

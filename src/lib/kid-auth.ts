@@ -67,7 +67,12 @@ export async function readKidSession() {
 export async function assertKidAccess(childId: string) {
   if (!isUuid(childId)) notFound();
   const sessionId = await readKidSession();
-  if (sessionId === childId) return;
+  if (sessionId === childId) {
+    const db = sql();
+    const rows = await db`SELECT 1 FROM children WHERE id = ${childId}::uuid LIMIT 1`;
+    if (!rows[0]) redirect("/kid/sign-in/clear");
+    return;
+  }
 
   const { userId } = await auth();
   if (userId) {
