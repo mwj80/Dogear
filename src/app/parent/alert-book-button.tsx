@@ -8,9 +8,8 @@ function Submit({ label }: { label: string }) {
   return (
     <button
       type="submit"
-      className="btn secondary"
+      className="btn btn-secondary btn-sm"
       disabled={pending}
-      style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}
     >
       {pending ? "Adding…" : label}
     </button>

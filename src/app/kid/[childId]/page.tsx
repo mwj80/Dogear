@@ -514,7 +514,7 @@ export default async function KidHomePage({
                 )}
                 {unlocked && (
                   <form action={hideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
-                    <button type="submit" className="btn secondary" style={{ fontSize: "0.8rem" }}>Reward used</button>
+                    <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
                   </form>
                 )}
               </div>
@@ -537,7 +537,7 @@ export default async function KidHomePage({
                           </p>
                         )}
                         <form action={unhideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
-                          <button type="submit" className="btn secondary" style={{ fontSize: "0.8rem" }}>Show again</button>
+                          <button type="submit" className="btn btn-secondary btn-sm">Show again</button>
                         </form>
                       </div>
                     ))}

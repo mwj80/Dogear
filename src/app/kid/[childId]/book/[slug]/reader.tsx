@@ -924,7 +924,7 @@ export default function Reader({
 
       {!focus && (assignments.length > 0 || active.length > 0) && (
         <p style={{ margin: "0.25rem 0" }}>
-          <button type="button" className="btn secondary" style={{ fontSize: "0.85rem", padding: "0.3rem 0.7rem" }}
+          <button type="button" className="btn btn-secondary btn-sm"
             onClick={() => setShowDetails((v) => !v)}>
             {showDetails ? "Hide" : "Show"} progress & rewards
           </button>
@@ -1042,17 +1042,17 @@ export default function Reader({
       ) : !focus && status ? <p>{status}</p> : null}
       {!focus && (
       <div className="reader-tools">
-        <button type="button" className="btn secondary" onClick={() => stepSize(-1)} disabled={sizeIdx <= 0}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => stepSize(-1)} disabled={sizeIdx <= 0}>
           A−
         </button>
         <span className="size">{size}%</span>
-        <button type="button" className="btn secondary" onClick={() => stepSize(1)} disabled={sizeIdx >= SIZES.length - 1}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => stepSize(1)} disabled={sizeIdx >= SIZES.length - 1}>
           A+
         </button>
-        <button type="button" className="btn secondary" onClick={() => setNight((on) => !on)}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setNight((on) => !on)}>
           {night ? "Light" : "Night"}
         </button>
-        <button type="button" className="btn secondary" onClick={enterFocus}>Focus</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={enterFocus}>Focus</button>
       </div>
       )}
       {focus && (

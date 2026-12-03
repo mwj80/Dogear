@@ -334,7 +334,7 @@ export default async function ParentPage({
               <p className="unlocked">{n.message}</p>
               <form action={dismissNotice}>
                 <input type="hidden" name="notice_id" value={n.id} />
-                <button type="submit" className="btn secondary" style={{ padding: "0.2rem 0.5rem" }}>
+                <button type="submit" className="btn btn-secondary btn-sm">
                   Dismiss
                 </button>
               </form>
@@ -395,7 +395,7 @@ export default async function ParentPage({
                     </span>
                     {" "}
                     <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
-                      <button type="submit" className="btn" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Retry</button>
+                      <button type="submit" className="btn btn-sm">Retry</button>
                     </form>
                   </>
                 ) : release.code ? (
@@ -405,7 +405,7 @@ export default async function ParentPage({
                     {release.status === "pending" && (
                       <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
                         <input type="hidden" name="release_id" value={release.id} />
-                        <button type="submit" className="btn secondary" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Reward used</button>
+                        <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
                       </form>
                     )}
                   </>
@@ -434,7 +434,7 @@ export default async function ParentPage({
                   )}
                   <form action={restoreRewardUsed} style={{ display: "inline", marginLeft: "0.4rem" }}>
                     <input type="hidden" name="reward_id" value={item.id} />
-                    <button type="submit" className="btn secondary" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Move back</button>
+                    <button type="submit" className="btn btn-secondary btn-sm">Move back</button>
                   </form>
                 </li>
               ))}
@@ -454,7 +454,7 @@ export default async function ParentPage({
                 {item.cost_cents === 0 && !item.has_release && (
                   <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
                     <input type="hidden" name="reward_id" value={item.id} />
-                    <button type="submit" className="btn secondary" style={{ minHeight: 32, padding: "0.15rem 0.6rem" }}>Reward used</button>
+                    <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
                   </form>
                 )}
               </li>
