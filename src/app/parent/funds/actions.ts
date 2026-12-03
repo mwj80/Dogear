@@ -14,11 +14,12 @@ export async function createCheckoutSession(formData: FormData) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
 
-  const dollars = Number(formData.get("dollars"));
-  if (!dollars || dollars < 1) {
+  const raw = String(formData.get("dollars") ?? "").trim();
+  const dollars = Number(raw);
+  if (!Number.isFinite(dollars) || !Number.isInteger(dollars) || dollars < 1 || dollars > 500) {
     redirect("/parent/funds?error=amount");
   }
-  const cents = Math.round(dollars * 100);
+  const cents = dollars * 100;
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });

@@ -51,7 +51,7 @@ export default async function AddFundsPage({
       )}
       {error === "amount" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>Enter at least $1.</p>
+          <p>Enter a whole dollar amount from $1 to $500.</p>
         </div>
       )}
       {error === "stripe" && (

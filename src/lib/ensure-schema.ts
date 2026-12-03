@@ -279,6 +279,14 @@ async function apply(db: ReturnType<typeof sql>) {
     ON ledger(stripe_session_id) WHERE stripe_session_id IS NOT NULL
   `;
   await db`
+    ALTER TABLE ledger
+    ADD COLUMN IF NOT EXISTS stripe_ref_id text
+  `;
+  await db`
+    CREATE UNIQUE INDEX IF NOT EXISTS ledger_stripe_ref_unique
+    ON ledger(stripe_ref_id) WHERE stripe_ref_id IS NOT NULL
+  `;
+  await db`
     ALTER TABLE households
     ADD COLUMN IF NOT EXISTS family_code text
   `;
