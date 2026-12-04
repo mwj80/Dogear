@@ -198,6 +198,7 @@ export default async function TeacherKidPage({
                     {due ? ` · ${due}` : ""}
                     {!owns && <span className="muted"> · not on reader</span>}
                   </span>
+                  {" · "}
                   <span className={statusClass}>{owns ? (done ? "done" : shown) : "locked"}</span>
                 </div>
               </div>
