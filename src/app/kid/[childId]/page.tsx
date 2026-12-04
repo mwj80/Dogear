@@ -10,6 +10,7 @@ import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
 import { etDay, etDayOf, weekdayOf } from "@/lib/today";
+import { pagesText } from "@/lib/goal-pages";
 import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
 import CopyCode from "@/app/copy-code";
 
@@ -41,9 +42,9 @@ function criteriaLabel(
     const where = scope === "any" ? "in any book" : `in ${title}`;
     return `reading ${pages} pages a day for ${days} days ${where}`;
   }
-  if (scope === "any") return `reading ${pages} pages in any book`;
+  if (scope === "any") return `reading ${pagesText(Number(pages))} in any book`;
   if (type === "finish_book") return `finishing ${title}`;
-  if (mode === "read") return `reading ${pages} pages in ${title}`;
+  if (mode === "read") return `reading ${pagesText(Number(pages))} in ${title}`;
   return `reaching page ${pages} in ${title}`;
 }
 

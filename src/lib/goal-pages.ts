@@ -2,3 +2,8 @@
 // Do not show 3.2, and do not multiply any displayed number by it.
 export const GOAL_PAGES_NOTE =
   "Goal pages are bigger than e-reader pages: 1 goal page ≈ 3 pages in the reader.";
+
+export function pagesText(n: number) {
+  return n === 1 ? "1 page" : `${n} pages`;
+}
+

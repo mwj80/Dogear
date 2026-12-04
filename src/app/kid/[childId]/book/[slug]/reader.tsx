@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveProgress } from "./actions";
+import { pagesText } from "@/lib/goal-pages";
 
 type RewardInfo = {
   id: string;
@@ -123,10 +124,10 @@ function goalLabel(reward: RewardInfo) {
     return `Read ${reward.pages} pages a day for ${reward.days} days${where}`;
   }
   if (reward.scope === "any") {
-    return `Read ${reward.pages ?? 0} pages in any book`;
+    return `Read ${pagesText(reward.pages ?? 0)} in any book`;
   }
   if (reward.criteria_type === "finish_book") return "Finish this book";
-  if (reward.mode === "read") return `Read ${reward.pages} pages`;
+  if (reward.mode === "read") return `Read ${pagesText(Number(reward.pages))}`;
   return `Reach page ${reward.pages}`;
 }
 
@@ -965,8 +966,8 @@ export default function Reader({
       else if (type === "daily_streak")
         rewardAhead = left === 1 ? `1 more day to ${face}` : `${left} more days to ${face}`;
       else if (type === "finish_book")
-        rewardAhead = `${left} pages to finish and unlock ${face}`;
-      else rewardAhead = `${left} pages to ${face}`;
+        rewardAhead = `${pagesText(left)} to finish and unlock ${face}`;
+      else rewardAhead = `${pagesText(left)} to ${face}`;
     }
   }
 

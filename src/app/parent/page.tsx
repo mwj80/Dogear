@@ -16,6 +16,7 @@ import { FundsBanner } from "./funds-banner";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 import { etDay, etDayOf } from "@/lib/today";
+import { pagesText } from "@/lib/goal-pages";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 
 export const metadata = { title: "Parent" };
@@ -65,10 +66,10 @@ function criteriaLabel(
   }
   const read = mode === "read" || scope === "any";
   if (scope === "any") {
-    return pages ? `reading ${pages} pages in any book` : "reading pages in any book";
+    return pages ? `reading ${pagesText(Number(pages))} in any book` : "reading pages in any book";
   }
   if (type === "finish_book") return `finishing ${title}`;
-  if (read && pages) return `reading ${pages} pages in ${title}`;
+  if (read && pages) return `reading ${pagesText(Number(pages))} in ${title}`;
   if (pages) return `reaching page ${pages} in ${title}`;
   return `finishing ${title}`;
 }

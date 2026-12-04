@@ -4,6 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { etDay, etDayOf, weekdayOf } from "@/lib/today";
+import { pagesText } from "@/lib/goal-pages";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { isLegacyDual } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -47,9 +48,9 @@ function criteriaLabel(
     const where = scope === "any" ? "in any book" : `in ${title}`;
     return `${pages} pages a day for ${days} days ${where}`;
   }
-  if (scope === "any") return `${pages} pages in any book`;
+  if (scope === "any") return `${pagesText(Number(pages))} in any book`;
   if (type === "finish_book") return `finish ${title}`;
-  if (mode === "read") return `${pages} pages in ${title}`;
+  if (mode === "read") return `${pagesText(Number(pages))} in ${title}`;
   return `page ${pages} in ${title}`;
 }
 

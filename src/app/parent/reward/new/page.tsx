@@ -7,6 +7,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { sql } from "@/lib/db";
 import RewardForm from "../../reward-form";
 import RewardEditor from "../../reward-editor";
+import { pagesText } from "@/lib/goal-pages";
 
 export const metadata = { title: "Rewards" };
 
@@ -24,10 +25,10 @@ function criteriaLabel(
   }
   const read = mode === "read" || scope === "any";
   if (scope === "any") {
-    return pages ? `reading ${pages} pages in any book` : "reading pages in any book";
+    return pages ? `reading ${pagesText(Number(pages))} in any book` : "reading pages in any book";
   }
   if (type === "finish_book") return `finishing ${title}`;
-  if (read && pages) return `reading ${pages} pages in ${title}`;
+  if (read && pages) return `reading ${pagesText(Number(pages))} in ${title}`;
   if (pages) return `reaching page ${pages} in ${title}`;
   return `finishing ${title}`;
 }
