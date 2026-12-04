@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
-import { etDay, weekdayOf } from "@/lib/today";
+import { etDay, etDayOf, weekdayOf } from "@/lib/today";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { isLegacyDual } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -471,7 +471,7 @@ export default async function KidProgressPage({
                 </p>
                 <p className={unlocked ? "unlocked" : "muted"} style={{ margin: "0 0 0.2rem", fontSize: "0.85rem" }}>
                   {unlocked
-                    ? `Unlocked ${reward.unlocked_at?.slice(0, 10) ?? ""}${(reward.used_at || reward.kid_hidden_at) ? ` · Used ${(reward.used_at ?? reward.kid_hidden_at)?.slice(0, 10) ?? ""}` : ""}`
+                    ? `Unlocked ${etDayOf(reward.unlocked_at)}${(reward.used_at || reward.kid_hidden_at) ? ` · Used ${etDayOf(reward.used_at ?? reward.kid_hidden_at)}` : ""}`
                     : `${shown} / ${target || "?"}`}
                 </p>
                 {!unlocked && target > 0 && (

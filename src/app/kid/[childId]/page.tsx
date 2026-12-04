@@ -9,7 +9,7 @@ import { isUuid } from "@/lib/ids";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
-import { etDay, weekdayOf } from "@/lib/today";
+import { etDay, etDayOf, weekdayOf } from "@/lib/today";
 import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
 import CopyCode from "@/app/copy-code";
 
@@ -535,7 +535,7 @@ export default async function KidHomePage({
                 </p>
                 <p className={unlocked ? "unlocked" : "muted"} style={{ margin: "0 0 0.2rem", fontSize: "0.85rem" }}>
                   {unlocked
-                    ? `Unlocked ${reward.unlocked_at?.slice(0, 10) ?? ""}`
+                    ? `Unlocked ${etDayOf(reward.unlocked_at)}`
                     : `${shown} / ${target || "?"}`}
                 </p>
                 {!unlocked && target > 0 && (
@@ -572,7 +572,7 @@ export default async function KidHomePage({
                     {hidden.map((reward) => (
                       <div key={reward.id} className="reward-card unlocked" style={{ marginTop: "0.5rem" }}>
                         <p className="reward-card-title">{decodeEscapes(reward.face_value)}</p>
-                        <p className="muted" style={{ margin: "0.2rem 0" }}>Unlocked {reward.unlocked_at?.slice(0, 10) ?? ""}</p>
+                        <p className="muted" style={{ margin: "0.2rem 0" }}>Unlocked {etDayOf(reward.unlocked_at)}</p>
                         {reward.code && kid.show_reward_codes && (
                           <p style={{ margin: "0.45rem 0 0" }}>
                             {/^https?:\/\//.test(reward.code) ? (

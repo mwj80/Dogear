@@ -15,7 +15,7 @@ import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
 import { FundsBanner } from "./funds-banner";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
-import { etDay } from "@/lib/today";
+import { etDay, etDayOf } from "@/lib/today";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 
 export const metadata = { title: "Parent" };
@@ -436,7 +436,7 @@ export default async function ParentPage({
                   <li key={item.id} className="unlocked">
                     {item.display_name} unlocked {decodeEscapes(item.face_value)}
                     {" · "}
-                    {item.unlocked_at.slice(0, 10)}
+                    {etDayOf(item.unlocked_at)}
                     {item.cost_cents === 0 && !item.has_release && (
                       <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
                         <input type="hidden" name="reward_id" value={item.id} />
@@ -455,8 +455,8 @@ export default async function ParentPage({
                 {usedRewards.map((item) => (
                   <li key={item.id}>
                     {item.display_name} · {decodeEscapes(item.face_value)}
-                    {" · unlocked "}{item.unlocked_at?.slice(0, 10) ?? ""}
-                    {item.used_at ? ` · used ${item.used_at.slice(0, 10)}` : ""}
+                    {" · unlocked "}{etDayOf(item.unlocked_at)}
+                    {item.used_at ? ` · used ${etDayOf(item.used_at)}` : ""}
                     {item.code && (
                       <>
                         {" · "}

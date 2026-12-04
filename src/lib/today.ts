@@ -17,3 +17,13 @@ export function shiftDay(day: string, delta: number) {
 export function weekdayOf(day: string) {
   return new Date(`${day}T12:00:00Z`).getUTCDay();
 }
+
+/** New York calendar day for a Postgres timestamptz text such as "2026-12-04 03:53:07.655+00". */
+export function etDayOf(ts: string | null | undefined) {
+  if (!ts) return "";
+  const iso = ts.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00");
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return ts.slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(date);
+}
+
