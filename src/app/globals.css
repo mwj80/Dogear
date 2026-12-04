@@ -568,3 +568,13 @@ main.narrow { max-width: 720px; }
 .reader-status .muted { margin-top: 0.15rem; }
 body.night .reader-status { border-color: #4a453e; }
 body:has(.reader-stage) > footer { display: none; }
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+@media (max-width: 600px) {
+  .hero-actions .btn { width: 100%; display: flex; }
+}
