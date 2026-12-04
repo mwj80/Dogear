@@ -962,7 +962,7 @@ export default function Reader({
   {
     let best: { left: number; face: string; type: string } | null = null;
     for (const r of active) {
-      const target = targetOf(r, total);
+      const target = targetOf(r, pctBase);
       const raw =
         r.criteria_type === "daily_streak"
           ? streakNow(r, readDelta)
@@ -988,7 +988,7 @@ export default function Reader({
   const overdueCount = assignments.filter((assignment) => {
     const target =
       assignment.criteria_type === "finish_book"
-        ? total
+        ? pctBase
         : Number(assignment.pages ?? 0);
     const done = target > 0 && highest >= target - (assignment.criteria_type === "finish_book" ? 1 : 0);
     return !done && !!assignment.due_date && assignment.due_date < today;
@@ -997,7 +997,7 @@ export default function Reader({
   const allDone = assignments.length > 0 && assignments.every((assignment) => {
     const target =
       assignment.criteria_type === "finish_book"
-        ? total
+        ? pctBase
         : Number(assignment.pages ?? 0);
     return target > 0 && highest >= target - (assignment.criteria_type === "finish_book" ? 1 : 0);
   });
@@ -1049,7 +1049,7 @@ export default function Reader({
           {assignments.map((assignment) => {
             const target =
               assignment.criteria_type === "finish_book"
-                ? total
+                ? pctBase
                 : Number(assignment.pages ?? 0);
             const current = target > 0 ? Math.min(highest, target) : highest;
             const done = target > 0 && highest >= target - (assignment.criteria_type === "finish_book" ? 1 : 0);
@@ -1088,7 +1088,7 @@ export default function Reader({
       {!focus && showDetails && active.length > 0 && (
         <div className="banner">
           {active.map((r) => {
-            const target = targetOf(r, total);
+            const target = targetOf(r, pctBase);
             const raw =
               r.criteria_type === "daily_streak"
                 ? streakNow(r, readDelta)
