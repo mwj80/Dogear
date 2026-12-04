@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { removeReward, updateReward } from "./actions";
 import { SubmitButton } from "../submit-button";
 import { CURATED_REWARDS, GIFT_OPTIONS } from "@/lib/curated-rewards";
-import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
+import { GOAL_PAGES_NOTE, MAX_GOAL_PAGES } from "@/lib/goal-pages";
 
 type Reward = {
   id: string;
@@ -77,7 +77,7 @@ export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward;
           {goal !== "finish" && (
             <label>
               {goal === "reach" ? "Get to this page" : goal === "streak" ? "Pages each day" : "How many pages"}
-              <input name="pages" type="number" min="1" step="1" defaultValue={reward.pages ?? 10} required />
+              <input name="pages" type="number" min="1" max={MAX_GOAL_PAGES} step="1" defaultValue={reward.pages ?? 10} required />
               <span className="muted" style={{ display: "block", marginTop: "0.25rem" }}>{GOAL_PAGES_NOTE}</span>
             </label>
           )}

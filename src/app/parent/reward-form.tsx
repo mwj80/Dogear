@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createFinishReward } from "./actions";
 import { SubmitButton } from "../submit-button";
 import { GIFT_OPTIONS } from "@/lib/curated-rewards";
-import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
+import { GOAL_PAGES_NOTE, MAX_GOAL_PAGES } from "@/lib/goal-pages";
 
 type Kid = { id: string; display_name: string };
 type Book = { id: string; title: string };
@@ -138,7 +138,7 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
             : goal === "streak"
               ? "Pages each day"
               : "How many pages"}
-          <input name="pages" type="number" min="1" step="1" defaultValue="10" required />
+          <input name="pages" type="number" min="1" max={MAX_GOAL_PAGES} step="1" defaultValue="10" required />
           <span className="muted" style={{ display: "block", marginTop: "0.25rem" }}>{GOAL_PAGES_NOTE}</span>
         </label>
       )}

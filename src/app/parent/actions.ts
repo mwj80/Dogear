@@ -15,6 +15,7 @@ import { recheckHousehold } from "@/lib/check-unlocks";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { curatedById } from "@/lib/curated-rewards";
 import { giveStarterBooks } from "@/lib/starter-books";
+import { MAX_GOAL_PAGES } from "@/lib/goal-pages";
 
 async function householdOfUser() {
   const { userId } = await auth();
@@ -76,6 +77,9 @@ export async function createFinishReward(formData: FormData) {
   }
   if (goal !== "finish" && (!pages || pages < 1)) {
     fail("/parent/reward/new", "Enter a page count of at least 1");
+  }
+  if (goal !== "finish" && (!Number.isInteger(pages) || pages > MAX_GOAL_PAGES)) {
+    fail("/parent/reward/new", `Enter a whole page count from 1 to ${MAX_GOAL_PAGES}`);
   }
   if (goal === "streak" && (!days || days < 1)) {
     fail("/parent/reward/new", "Enter at least 1 day for a streak");
@@ -235,6 +239,9 @@ export async function updateReward(formData: FormData) {
   if (current.scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";
   if (goal !== "finish" && (!pages || pages < 1)) {
     fail("/parent/reward/new", "Enter a page count of at least 1");
+  }
+  if (goal !== "finish" && (!Number.isInteger(pages) || pages > MAX_GOAL_PAGES)) {
+    fail("/parent/reward/new", `Enter a whole page count from 1 to ${MAX_GOAL_PAGES}`);
   }
   if (goal === "streak" && (!days || days < 1)) {
     fail("/parent/reward/new", "Enter at least 1 day for a streak");

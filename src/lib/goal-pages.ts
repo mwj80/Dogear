@@ -7,3 +7,4 @@ export function pagesText(n: number) {
   return n === 1 ? "1 page" : `${n} pages`;
 }
 
+export const MAX_GOAL_PAGES = 5000;
