@@ -199,6 +199,7 @@ export default function Reader({
   const [page, setPage] = useState(startLocation + 1);
   const viewRef = useRef(startLocation + 1);
   const lastCfiRef = useRef<string | null>(null);
+  const shownCfiRef = useRef<string | null>(null);
   const lastLocRef = useRef(-1);
   const primedRef = useRef(false);
   const movedRef = useRef(false);
@@ -624,8 +625,12 @@ export default function Reader({
           // change (Previous on the first page), so the next queued turn can start at once.
           turnDoneRef.current?.();
           if (!cfi || !bookRef.current) return;
+          // The page epub.js reported last time. Re-flows skipped below (Focus on/off) still move
+          // the text without updating lastCfiRef, so a repeat is judged against this page instead.
+          const prevShown = shownCfiRef.current;
+          shownCfiRef.current = cfi;
           if (!primedRef.current) return;
-          if (cfi === lastCfiRef.current) return;
+          if (cfi === prevShown) return;
           // Focus on/off re-flows the page. Those relocations are not reading.
           if (!turningRef.current && Date.now() < layoutUntilRef.current) return;
           movedRef.current = true;
