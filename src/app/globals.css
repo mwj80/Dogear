@@ -540,6 +540,12 @@ body.night .progress-fill {
     width: 100%;
     display: flex;
   }
+  .dash-links a,
+  .dash-kids .kid-block > p:first-child a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 main.narrow { max-width: 720px; }
