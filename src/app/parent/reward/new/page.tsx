@@ -8,6 +8,7 @@ import { sql } from "@/lib/db";
 import RewardForm from "../../reward-form";
 import RewardEditor from "../../reward-editor";
 import { pagesText } from "@/lib/goal-pages";
+import { ensurePageLog } from "@/lib/page-log";
 
 export const metadata = { title: "Rewards" };
 
@@ -33,6 +34,31 @@ function criteriaLabel(
   return `finishing ${title}`;
 }
 
+function progressText(reward: {
+  status: string;
+  criteria_type: string;
+  scope: string;
+  mode: string | null;
+  pages: number | null;
+  pages_at_create: number | null;
+  read_this: number;
+  read_across: number;
+  current_page: number;
+}) {
+  if (reward.status !== "active" || !reward.pages) return "";
+  if (reward.criteria_type === "daily_streak") return "";
+  const goal = Number(reward.pages);
+  const base = Number(reward.pages_at_create ?? 0) || 0;
+  const raw =
+    reward.scope === "any"
+      ? Number(reward.read_across) - base
+      : reward.mode === "read"
+        ? Number(reward.read_this) - base
+        : Number(reward.current_page);
+  const shown = Math.min(Math.max(0, raw), goal);
+  return `${shown} of ${pagesText(goal)} · `;
+}
+
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }
@@ -51,6 +77,7 @@ export default async function RewardAdminPage({
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
+  await ensurePageLog();
 
   const kids = (await db`
     SELECT id, display_name
@@ -84,6 +111,9 @@ export default async function RewardAdminPage({
            (r.criteria_json->>'pages')::int AS pages,
            (r.criteria_json->>'days')::int AS days,
            r.criteria_json->>'mode' AS mode,
+           (r.criteria_json->>'pages_at_create')::int AS pages_at_create,
+           COALESCE((SELECT SUM(pl.pages) FROM page_log pl WHERE pl.child_id = r.child_id AND pl.book_id = r.book_id), 0)::int AS read_this,
+           COALESCE((SELECT SUM(pl.pages) FROM page_log pl WHERE pl.child_id = r.child_id), 0)::int AS read_across,
            r.criteria_json->>'tremendous_product_id' AS product_id,
            (r.criteria_json->>'tremendous_amount')::int AS product_amount,
            c.display_name, b.title,
@@ -107,6 +137,9 @@ export default async function RewardAdminPage({
     pages: number | null;
     days: number | null;
     mode: string | null;
+    pages_at_create: number | null;
+    read_this: number;
+    read_across: number;
     product_id: string | null;
     product_amount: number | null;
     display_name: string;
@@ -187,9 +220,7 @@ export default async function RewardAdminPage({
                     </span>
                   </div>
                   <div style={{ fontSize: "0.85rem", color: "var(--muted)", marginTop: "0.15rem" }}>
-                    {reward.status === "active" && reward.pages
-                      ? `${reward.current_page} of ${reward.pages} pages · `
-                      : ""}
+                    {progressText(reward)}
                     {money(Number(reward.cost_cents))} from balance
                     {Number(reward.shortfall_cents) > 0
                       ? ` · short ${money(Number(reward.shortfall_cents))}`
