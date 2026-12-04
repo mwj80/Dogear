@@ -145,6 +145,18 @@ input, select {
 .exit-focus:focus,
 .exit-focus:focus-visible { opacity: 1; }
 .reader-focus.night .exit-focus { background: rgba(255, 255, 255, 0.25); color: #f5f0e8; }
+.focus-bar {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+}
+.focus-bar .btn { flex: 1; }
+.reader-focus.night .focus-bar .btn {
+  background: rgba(255, 255, 255, 0.15);
+  color: #f5f0e8;
+  border-color: rgba(255, 255, 255, 0.35);
+}
 .nav {
   display: flex;
   gap: 0.75rem;

@@ -262,7 +262,21 @@ export default function Reader({
       if (!document.fullscreenElement) setFocus(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setFocus(false);
+      if (e.key === "Escape") {
+        setFocus(false);
+        return;
+      }
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || target?.isContentEditable) return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        turnRef.current("next");
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        turnRef.current("prev");
+      }
     }
     document.addEventListener("fullscreenchange", onFullscreen);
     document.addEventListener("keydown", onKey);
@@ -503,6 +517,16 @@ export default function Reader({
             if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
             turnRef.current(dx < 0 ? "next" : "prev");
           }, { passive: true });
+          doc.addEventListener("keydown", (ev: KeyboardEvent) => {
+            if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+            if (ev.key === "ArrowRight") {
+              ev.preventDefault();
+              turnRef.current("next");
+            } else if (ev.key === "ArrowLeft") {
+              ev.preventDefault();
+              turnRef.current("prev");
+            }
+          });
 
           // Disable internal links so chapter jumps don't break the reader
           doc.querySelectorAll("a").forEach((a) => {
@@ -1127,6 +1151,16 @@ export default function Reader({
           aria-hidden="true"
         />
       </div>
+      {focus && (
+        <div className="focus-bar">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void updateFromRendition("prev")}>
+            Previous
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void updateFromRendition("next")}>
+            Next
+          </button>
+        </div>
+      )}
       {!focus && (
       <div className="nav">
         <button type="button" className="btn btn-lg" onClick={() => void updateFromRendition("prev")}>
