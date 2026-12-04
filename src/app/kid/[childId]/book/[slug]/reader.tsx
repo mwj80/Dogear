@@ -599,7 +599,7 @@ export default function Reader({
                 maxLocation: creditedMaxRef.current,
                 totalLocations: bookRef.current?.locations.length() || 1,
                 currentCfi: cfi
-              });
+              }).then((unlocked) => applyUnlocks(unlocked ?? []));
             }, 400);
             creditRef.current();
           }
