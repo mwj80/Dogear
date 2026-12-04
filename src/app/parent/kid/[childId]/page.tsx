@@ -129,6 +129,24 @@ export default async function KidProgressPage({
     total_locations: number;
   }[];
   const progressByBook = new Map(progress.map((p) => [p.book_id, p]));
+  const shelfRows = (await db`
+    SELECT b.id::text AS book_id, b.title
+    FROM kid_books kb
+    JOIN books b ON b.id = kb.book_id
+    WHERE kb.child_id = ${kid.id}::uuid
+    ORDER BY b.title
+  `) as { book_id: string; title: string }[];
+  const shelfBooks = [
+    ...progress,
+    ...shelfRows
+      .filter((row) => !progressByBook.has(row.book_id))
+      .map((row) => ({
+        book_id: row.book_id,
+        title: row.title,
+        max_location: 0,
+        total_locations: 0
+      }))
+  ];
 
   const assignments = (await db`
     SELECT cl.name AS class_name, a.title, a.criteria_type,
@@ -477,10 +495,10 @@ export default async function KidProgressPage({
 
       <div className="card">
         <h2>Books</h2>
-        {progress.length === 0 ? (
-          <p>No reading yet.</p>
+        {shelfBooks.length === 0 ? (
+          <p>No books yet.</p>
         ) : (
-          progress.map((p) => {
+          shelfBooks.map((p) => {
             const pct =
               p.total_locations > 0
                 ? Math.min(100, Math.round((p.max_location / p.total_locations) * 100))
