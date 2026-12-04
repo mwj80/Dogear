@@ -50,7 +50,6 @@ export default function RootLayout({
           <a href="/privacy" style={{ marginRight: "1rem" }}>Privacy</a>
           <a href="/terms" style={{ marginRight: "1rem" }}>Terms</a>
           <a href="/support" style={{ marginRight: "1rem" }}>Support</a>
-          <a href="/delete-account" style={{ color: "var(--muted)" }}>Delete account</a>
         </footer>
         <RegisterSW />
       </body>
