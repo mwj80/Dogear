@@ -117,7 +117,8 @@ export default async function BookPage({
     SELECT id, face_value, status, criteria_type, scope,
            (criteria_json->>'pages')::int AS pages,
            (criteria_json->>'days')::int AS days,
-           criteria_json->>'mode' AS mode
+           criteria_json->>'mode' AS mode,
+           (criteria_json->>'pages_at_create')::int AS pages_at_create
     FROM rewards
     WHERE child_id = ${kid.id}::uuid
       AND criteria_type IN ('finish_book', 'total_pages', 'daily_streak')
@@ -132,6 +133,7 @@ export default async function BookPage({
     pages: number | null;
     days: number | null;
     mode: string | null;
+    pages_at_create: number | null;
   }[];
 
   const assignments = (await db`

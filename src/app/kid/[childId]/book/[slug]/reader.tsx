@@ -15,6 +15,7 @@ type RewardInfo = {
   days?: number | null;
   streak?: number;
   todayPages?: number;
+  pages_at_create?: number | null;
 };
 
 type AssignmentInfo = {
@@ -110,6 +111,10 @@ function themeFor(size: number, night: boolean) {
 
 function isRead(reward: RewardInfo) {
   return reward.scope === "any" || reward.mode === "read";
+}
+
+function readBase(reward: RewardInfo) {
+  return Number(reward.pages_at_create ?? 0) || 0;
 }
 
 function goalLabel(reward: RewardInfo) {
@@ -947,7 +952,7 @@ export default function Reader({
         r.criteria_type === "daily_streak"
           ? streakNow(r, readDelta)
           : isRead(r)
-            ? (r.scope === "any" ? readAcross : readThis) + readDelta
+            ? Math.max(0, (r.scope === "any" ? readAcross : readThis) - readBase(r)) + readDelta
             : highest;
       const current = target > 0 ? Math.min(Math.max(raw, 0), target) : 0;
       const left = target > 0 ? Math.max(0, target - current) : 0;
@@ -1073,7 +1078,7 @@ export default function Reader({
               r.criteria_type === "daily_streak"
                 ? streakNow(r, readDelta)
                 : isRead(r)
-                  ? (r.scope === "any" ? readAcross : readThis) + readDelta
+                  ? Math.max(0, (r.scope === "any" ? readAcross : readThis) - readBase(r)) + readDelta
                   : highest;
             const current = target > 0 ? Math.min(Math.max(raw, 0), target) : 0;
             const fill = target > 0 ? Math.round((current / target) * 100) : 0;

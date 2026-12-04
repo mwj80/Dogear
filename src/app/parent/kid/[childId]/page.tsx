@@ -162,6 +162,8 @@ export default async function KidProgressPage({
            (r.criteria_json->>'pages')::int AS pages,
            (r.criteria_json->>'days')::int AS days,
            r.criteria_json->>'mode' AS mode,
+           (r.criteria_json->>'pages_at_create')::int AS pages_at_create,
+           (r.created_at AT TIME ZONE 'America/New_York')::date::text AS created_day,
            r.unlocked_at::text AS unlocked_at,
            r.kid_hidden_at::text AS kid_hidden_at,
            r.used_at::text AS used_at,
@@ -182,6 +184,8 @@ export default async function KidProgressPage({
     pages: number | null;
     days: number | null;
     mode: string | null;
+    pages_at_create: number | null;
+    created_day: string | null;
     unlocked_at: string | null;
     kid_hidden_at: string | null;
     used_at: string | null;
@@ -422,6 +426,7 @@ export default async function KidProgressPage({
             if (reward.criteria_type === "daily_streak") {
               const source = new Map<string, number>();
               for (const entry of log) {
+                if (reward.created_day && entry.day < reward.created_day) continue;
                 if (reward.scope === "any" || entry.book_id === reward.book_id) {
                   source.set(entry.day, (source.get(entry.day) ?? 0) + Number(entry.pages));
                 }
@@ -430,9 +435,9 @@ export default async function KidProgressPage({
             } else if (reward.criteria_type === "finish_book") {
               current = Number(progressByBook.get(reward.book_id ?? "")?.max_location ?? 0);
             } else if (reward.scope === "any") {
-              current = across;
+              current = Math.max(0, across - Number(reward.pages_at_create ?? 0));
             } else if (reward.mode === "read") {
-              current = byBook.get(reward.book_id ?? "") ?? 0;
+              current = Math.max(0, (byBook.get(reward.book_id ?? "") ?? 0) - Number(reward.pages_at_create ?? 0));
             } else {
               current = Number(progressByBook.get(reward.book_id ?? "")?.max_location ?? 0);
             }
