@@ -13,7 +13,7 @@ export function TeacherHeader({
       ) : (
         <Link href="/teacher">Teacher</Link>
       )}
-      <span>
+      <span className="top-end">
         <UserButton />
       </span>
     </header>

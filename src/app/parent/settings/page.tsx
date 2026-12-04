@@ -34,7 +34,7 @@ export default async function SettingsPage() {
 
       <div className="card">
         <h2>Account</h2>
-        <p>Email: {email}</p>
+        <p style={{ overflowWrap: "anywhere" }}>Email: {email}</p>
         <ChangeName current={parentName} />
       </div>
 

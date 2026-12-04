@@ -529,6 +529,9 @@ body.night .progress-fill {
     justify-content: flex-start;
     gap: 0.25rem 0.5rem;
   }
+  .top > span.top-end {
+    flex: 0 0 auto;
+  }
   .balance-strip {
     grid-template-columns: 1fr;
   }
@@ -548,6 +551,7 @@ main.narrow { max-width: 720px; }
     grid-template-areas:
       "kids money"
       "kids links";
+    grid-template-rows: auto 1fr;
     column-gap: 1.25rem;
     align-items: start;
   }
