@@ -217,6 +217,7 @@ export default function Reader({
   const [night, setNight] = useState(false);
   const [focus, setFocus] = useState(false);
   const maxRef = useRef(startLocation);
+  const startRef = useRef({ location: startLocation, cfi: startCfi ?? null });
   const prefs = useRef({ size: 110, night: false });
   const router = useRouter();
 
@@ -360,6 +361,8 @@ export default function Reader({
   }, [size, night]);
 
   useEffect(() => {
+    const startLocationAtOpen = startRef.current.location;
+    const startCfiAtOpen = startRef.current.cfi;
     let cancelled = false;
 
     async function boot() {
@@ -451,6 +454,7 @@ export default function Reader({
         const h = Math.max(420, Math.floor(window.innerHeight * 0.6));
         hostRef.current.style.height = `${h}px`;
 
+        hostRef.current.replaceChildren();
         const rendition = book.renderTo(hostRef.current, {
           width: w,
           height: h,
@@ -541,7 +545,7 @@ export default function Reader({
         });
 
         try {
-          await rendition.display(startCfi ?? undefined);
+          await rendition.display(startCfiAtOpen ?? undefined);
         } catch {
           await rendition.display();
         }
@@ -611,8 +615,8 @@ export default function Reader({
           const length = book.locations.length() || 1;
           locTotalRef.current = length;
           setLocTotal(length);
-          if (startCfi) {
-            try { await rendition.display(startCfi); } catch { /* keep current spot */ }
+          if (startCfiAtOpen) {
+            try { await rendition.display(startCfiAtOpen); } catch { /* keep current spot */ }
           }
           try {
             const savedPos = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
@@ -621,13 +625,13 @@ export default function Reader({
             }
           } catch { /* private mode */ }
           const shown = rendition.currentLocation()?.start?.cfi
-            ?? startCfi
+            ?? startCfiAtOpen
             ?? null;
-          const fromCfi = shown ? book.locations.locationFromCfi(shown) : startLocation;
-          const resumeIdx = Number.isFinite(fromCfi) ? Math.max(0, fromCfi) : startLocation;
+          const fromCfi = shown ? book.locations.locationFromCfi(shown) : startLocationAtOpen;
+          const resumeIdx = Number.isFinite(fromCfi) ? Math.max(0, fromCfi) : startLocationAtOpen;
           sessionStartRef.current = resumeIdx;
-          furthestRef.current = Math.max(startLocation, resumeIdx);
-          creditedMaxRef.current = startLocation;
+          furthestRef.current = Math.max(startLocationAtOpen, resumeIdx);
+          creditedMaxRef.current = startLocationAtOpen;
           newPagesRef.current = 0;
           lastCfiRef.current = shown;
           lastLocRef.current = resumeIdx;
@@ -684,7 +688,7 @@ export default function Reader({
       cancelled = true;
       creditRef.current();
     };
-  }, [bookId, childId, epubPath, startLocation]);
+  }, [bookId, childId, epubPath]);
 
   useEffect(() => {
     const LOCATION_MS = 24000;
