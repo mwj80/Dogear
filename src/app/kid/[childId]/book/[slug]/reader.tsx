@@ -185,6 +185,8 @@ export default function Reader({
   const movedRef = useRef(false);
   const dirRef = useRef<1 | -1>(1);
   const turningRef = useRef(false);
+  const layoutUntilRef = useRef(0);
+  const focusToggledRef = useRef(false);
   const pageRef = useRef(1);
   const turnsFwdRef = useRef(0);
   const locsFwdRef = useRef(0);
@@ -276,11 +278,22 @@ export default function Reader({
   useEffect(() => {
     let cancelled = false;
     let lastWidth = 0;
+    let restoreTimer: number | undefined;
+    if (focusToggledRef.current) {
+      layoutUntilRef.current = Date.now() + 1500;
+      restoreTimer = window.setTimeout(() => {
+        const rendition = renditionRef.current;
+        const anchor = lastCfiRef.current;
+        if (cancelled || !rendition || !anchor) return;
+        try { void rendition.display(anchor); } catch { /* invalid cfi */ }
+      }, 1100);
+    }
+    focusToggledRef.current = true;
     function fit() {
       const host = hostRef.current;
       const rendition = renditionRef.current;
       if (!host || !rendition) return;
-      const cfi = rendition.currentLocation()?.start?.cfi;
+      const cfi = lastCfiRef.current ?? rendition.currentLocation()?.start?.cfi;
       const stage = host.parentElement;
       const h = focus
         ? (stage?.clientHeight || Math.max(420, Math.floor(window.innerHeight * 0.6)))
@@ -341,6 +354,7 @@ export default function Reader({
       cancelled = true;
       cancelAnimationFrame(frame);
       settleFrames.forEach((id) => cancelAnimationFrame(id));
+      if (restoreTimer) clearTimeout(restoreTimer);
       if (settleTimer) clearTimeout(settleTimer);
       if (hardStop) clearTimeout(hardStop);
       document.removeEventListener("fullscreenchange", onFullscreen);
@@ -557,6 +571,8 @@ export default function Reader({
           if (!cfi || !bookRef.current) return;
           if (!primedRef.current) return;
           if (cfi === lastCfiRef.current) return;
+          // Focus on/off re-flows the page. Those relocations are not reading.
+          if (!turningRef.current && Date.now() < layoutUntilRef.current) return;
           movedRef.current = true;
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const at = Number.isFinite(idx) ? Math.max(0, idx) : 0;
