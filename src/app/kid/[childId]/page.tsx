@@ -511,7 +511,7 @@ export default async function KidHomePage({
               current = Math.max(0, current - Number(reward.pages_at_create ?? 0));
             }
             if (reward.criteria_type === "daily_streak" && reward.created_at) {
-              const since = reward.created_at.slice(0, 10);
+              const since = etDayOf(reward.created_at);
               const source = new Map<string, number>();
               for (const entry of log) {
                 if (entry.day < since) continue;

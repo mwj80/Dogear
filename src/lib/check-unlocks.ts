@@ -4,7 +4,7 @@ import { ensurePageLog } from "./page-log";
 import { bookIsFinishedWithTolerance, ensureBookLocationCount } from "./book-locations";
 import { createTremendousLink, getTremendousOrderLink } from "./tremendous";
 import { sendEmail } from "./email";
-import { shiftDay } from "./today";
+import { etDayOf, shiftDay } from "./today";
 
 type RewardRow = {
   id: string;
@@ -266,7 +266,7 @@ export async function checkUnlocks(
       ? JSON.parse(reward.criteria_json || "{}")
       : reward.criteria_json || {};
     const baseline = Number((json as { pages_at_create?: number }).pages_at_create ?? 0) || 0;
-    const created = String((reward as { created_at?: string }).created_at || "").slice(0, 10);
+    const created = etDayOf((reward as { created_at?: string }).created_at);
     let met = false;
     if (reward.criteria_type === "daily_streak") {
       const source = new Map<string, number>();
