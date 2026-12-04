@@ -72,7 +72,10 @@ type EpubRendition = {
   prev: () => Promise<unknown>;
   on: (event: string, fn: (loc: { start?: { cfi?: string } }) => void) => void;
   currentLocation: () => { start?: { cfi?: string } };
-  themes: { default: (obj: Record<string, Record<string, string>>) => void };
+  themes: {
+    default: (obj: Record<string, Record<string, string>>) => void;
+    override: (name: string, value: string, priority?: boolean) => void;
+  };
   resize: (w: number, h: number) => void;
   hooks: {
     content: {
@@ -108,6 +111,15 @@ function themeFor(size: number, night: boolean) {
       background: night ? "#1c1916" : "#fff"
     }
   };
+}
+
+function applyTheme(rendition: EpubRendition | null, size: number, night: boolean) {
+  if (!rendition) return;
+  const theme = themeFor(size, night);
+  rendition.themes.default(theme);
+  rendition.themes.override("color", theme.body.color, true);
+  rendition.themes.override("background", theme.body.background, true);
+  rendition.themes.override("font-size", theme.body["font-size"], true);
 }
 
 function isRead(reward: RewardInfo) {
@@ -385,7 +397,7 @@ export default function Reader({
 
   useEffect(() => {
     prefs.current = { size, night };
-    renditionRef.current?.themes.default(themeFor(size, night));
+    applyTheme(renditionRef.current, size, night);
     localStorage.setItem("litloot-font", String(size));
     localStorage.setItem("litloot-night", night ? "1" : "0");
     document.body.classList.toggle("night", night);
@@ -497,7 +509,7 @@ export default function Reader({
           allowScriptedContent: false
         });
         renditionRef.current = rendition;
-        rendition.themes.default(themeFor(prefs.current.size, prefs.current.night));
+        applyTheme(rendition, prefs.current.size, prefs.current.night);
 
         // Strip Project Gutenberg license header and footer from display
         rendition.hooks.content.register((contents) => {
