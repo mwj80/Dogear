@@ -22,14 +22,14 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
     () =>
       scope === "any"
         ? [
-            { value: "read", label: "Read N pages" },
-            { value: "streak", label: "Daily streak" }
+            { value: "read", label: "Read this many pages" },
+            { value: "streak", label: "Read every day for a streak" }
           ]
         : [
-            { value: "reach", label: "Reach a page" },
-            { value: "read", label: "Read N pages" },
+            { value: "reach", label: "Get to a page in this book" },
+            { value: "read", label: "Read this many pages" },
             { value: "finish", label: "Finish the book" },
-            { value: "streak", label: "Daily streak" }
+            { value: "streak", label: "Read every day for a streak" }
           ],
     [scope]
   );
@@ -47,6 +47,7 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
 
   return (
     <form action={createFinishReward} className="stack">
+      <p className="section-head">Who</p>
       <label>
         Kid
         <select name="child_id" required value={childId} onChange={(e) => setChildId(e.target.value)}>
@@ -57,10 +58,50 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
           ))}
         </select>
       </label>
+
+      <p className="section-head">What they get</p>
       <label>
-        Counts for
+        Reward
+        <select name="curated_id" value={curatedId} onChange={(e) => setCuratedId(e.target.value)} required>
+          {GIFT_OPTIONS.map((item) => {
+            const fee = (item.amount * (markup - 1)).toFixed(2);
+            return (
+              <option key={item.id} value={item.id}>
+                {item.label} (+${fee} markup)
+              </option>
+            );
+          })}
+          <option value="custom">Custom (describe below)</option>
+        </select>
+      </label>
+      {curatedId === "custom" && (
+        <label>
+          What the kid sees
+          <input name="face_value" maxLength={60} placeholder="Describe the reward…" required />
+        </label>
+      )}
+      <p className="muted" style={{ fontSize: "0.85rem", margin: "0.2rem 0 0.6rem" }}>
+        {curatedId === "custom"
+          ? "Custom rewards are noted only — no gift card is sent."
+          : "The kid sees the selected gift card. A redemption link is created when the reward unlocks."}
+      </p>
+      {(() => {
+        const option = GIFT_OPTIONS.find((item) => item.id === curatedId);
+        const cost = curatedId === "custom" ? 0 : Math.round((option?.amount ?? 0) * markup * 100);
+        const over = cost > 0 && availableCents - allocatedCents - cost < 0;
+        return over ? (
+          <p className="muted" style={{ color: "#b45309" }}>
+            This costs more than the remaining balance. You can still save it; add funds before it unlocks.{" "}
+            <Link href="/parent/funds">Add funds</Link>
+          </p>
+        ) : null;
+      })()}
+
+      <p className="section-head">What they must do</p>
+      <label>
+        Which books count
         <select name="scope" value={scope} onChange={(e) => onScope(e.target.value)}>
-          <option value="book">This book</option>
+          <option value="book">One book</option>
           <option value="any">Any book</option>
         </select>
       </label>
@@ -81,7 +122,7 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
         )
       )}
       <label>
-        When
+        To earn it
         <select name="goal" value={goal} onChange={(e) => setGoal(e.target.value)}>
           {goals.map((option) => (
             <option key={option.value} value={option.value}>
@@ -93,10 +134,10 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
       {showPages && (
         <label>
           {goal === "reach"
-            ? "Goal page to reach"
+            ? "Get to this page"
             : goal === "streak"
-              ? "Goal pages per day"
-              : "Goal pages to read"}
+              ? "Pages each day"
+              : "How many pages"}
           <input name="pages" type="number" min="1" step="1" defaultValue="10" required />
           <span className="muted" style={{ display: "block", marginTop: "0.25rem" }}>{GOAL_PAGES_NOTE}</span>
         </label>
@@ -107,46 +148,7 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
           <input name="days" type="number" min="1" step="1" defaultValue="3" required />
         </label>
       )}
-      <label>
-        Reward
-        <select name="curated_id" value={curatedId} onChange={(e) => setCuratedId(e.target.value)} required>
-          {GIFT_OPTIONS.map((item) => {
-            const fee = (item.amount * (markup - 1)).toFixed(2);
-            return (
-              <option key={item.id} value={item.id}>
-                {item.label} (+${fee} markup)
-              </option>
-            );
-          })}
-          <option value="custom">Custom (describe below)</option>
-        </select>
-      </label>
-      {curatedId === "custom" && (
-        <label>
-          What the kid sees
-          <input name="face_value" maxLength={60} placeholder="Movie night, extra screen time…" required />
-        </label>
-      )}
-      <p className="muted" style={{ fontSize: "0.85rem", margin: "0.2rem 0 0.6rem" }}>
-        {curatedId === "custom"
-          ? "Custom rewards are noted only — no gift card is sent."
-          : "The kid sees the selected gift card. A redemption link is created when the reward unlocks."}
-      </p>
-      {(() => {
-        const option = GIFT_OPTIONS.find((item) => item.id === curatedId);
-        const cost = curatedId === "custom" ? 0 : Math.round((option?.amount ?? 0) * markup * 100);
-        const over = cost > 0 && availableCents - allocatedCents - cost < 0;
-        return over ? (
-          <p className="muted" style={{ color: "#b45309" }}>
-            This costs more than the remaining balance. You can still save it; add funds before it unlocks.{" "}
-            <Link href="/parent/funds">Add funds</Link>
-          </p>
-        ) : null;
-      })()}
       <SubmitButton disabled={shelfEmpty}>Save reward</SubmitButton>
-      <p>
-        {GOAL_PAGES_NOTE} This book can reach a page, read N pages, finish, or keep a streak. Any book can read N pages or keep a streak (pages add across books). Gift-card cost is the face value plus the markup shown, taken from the available balance.
-      </p>
     </form>
   );
 }

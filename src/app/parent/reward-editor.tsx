@@ -39,14 +39,14 @@ export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward;
     () =>
       reward.scope === "any"
         ? [
-            { value: "read", label: "Read N pages" },
-            { value: "streak", label: "Daily streak" }
+            { value: "read", label: "Read this many pages" },
+            { value: "streak", label: "Read every day for a streak" }
           ]
         : [
-            { value: "reach", label: "Reach a page" },
-            { value: "read", label: "Read N pages" },
+            { value: "reach", label: "Get to a page in this book" },
+            { value: "read", label: "Read this many pages" },
             { value: "finish", label: "Finish the book" },
-            { value: "streak", label: "Daily streak" }
+            { value: "streak", label: "Read every day for a streak" }
           ],
     [reward.scope]
   );
@@ -65,7 +65,7 @@ export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward;
         <form action={updateReward} className="stack">
           <input type="hidden" name="reward_id" value={reward.id} />
           <label>
-            When
+            To earn it
             <select name="goal" value={goal} onChange={(e) => setGoal(e.target.value)}>
               {goals.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -76,7 +76,7 @@ export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward;
           </label>
           {goal !== "finish" && (
             <label>
-              {goal === "reach" ? "Goal page to reach" : goal === "streak" ? "Goal pages per day" : "Goal pages to read"}
+              {goal === "reach" ? "Get to this page" : goal === "streak" ? "Pages each day" : "How many pages"}
               <input name="pages" type="number" min="1" step="1" defaultValue={reward.pages ?? 10} required />
               <span className="muted" style={{ display: "block", marginTop: "0.25rem" }}>{GOAL_PAGES_NOTE}</span>
             </label>

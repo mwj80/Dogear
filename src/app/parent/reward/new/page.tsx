@@ -8,7 +8,7 @@ import { sql } from "@/lib/db";
 import RewardForm from "../../reward-form";
 import RewardEditor from "../../reward-editor";
 
-export const metadata = { title: "Reward Administration" };
+export const metadata = { title: "Rewards" };
 
 function criteriaLabel(
   type: string,
@@ -130,7 +130,7 @@ export default async function RewardAdminPage({
     <main>
       <ParentHeader back />
       {formError && <div className="warning">{formError}</div>}
-      <h1>Reward Administration</h1>
+      <h1>Rewards</h1>
       {added && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           <p className="unlocked">Reward added.</p>
@@ -148,12 +148,10 @@ export default async function RewardAdminPage({
 
       <div className="card">
         <h2 style={{ fontWeight: 700 }}>Existing rewards</h2>
-        <p style={{ margin: "0.4rem 0 0.8rem" }}>
-          <Link href="/parent/reward/new?status=active" style={{ fontWeight: statusFilter === "active" ? 700 : 400 }}>Active</Link>
-          {" · "}
-          <Link href="/parent/reward/new?status=unlocked" style={{ fontWeight: statusFilter === "unlocked" ? 700 : 400 }}>Unlocked</Link>
-          {" · "}
-          <Link href="/parent/reward/new?status=all" style={{ fontWeight: statusFilter === "all" ? 700 : 400 }}>All</Link>
+        <p style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", margin: "0.4rem 0 0.8rem" }}>
+          <Link href="/parent/reward/new?status=active" className={statusFilter === "active" ? "btn btn-sm" : "btn btn-secondary btn-sm"}>Active</Link>
+          <Link href="/parent/reward/new?status=unlocked" className={statusFilter === "unlocked" ? "btn btn-sm" : "btn btn-secondary btn-sm"}>Unlocked</Link>
+          <Link href="/parent/reward/new?status=all" className={statusFilter === "all" ? "btn btn-sm" : "btn btn-secondary btn-sm"}>All</Link>
         </p>
         {filtered.length === 0 ? (
           <p>None yet.</p>
