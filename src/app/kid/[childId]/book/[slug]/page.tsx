@@ -114,7 +114,7 @@ export default async function BookPage({
   }
 
   const rewards = (await db`
-    SELECT id, face_value, status, criteria_type, scope,
+    SELECT id, face_value, cost_cents, status, criteria_type, scope,
            (criteria_json->>'pages')::int AS pages,
            (criteria_json->>'days')::int AS days,
            criteria_json->>'mode' AS mode,
@@ -127,6 +127,7 @@ export default async function BookPage({
   `) as {
     id: string;
     face_value: string;
+    cost_cents: number;
     status: string;
     criteria_type: string;
     scope: string;

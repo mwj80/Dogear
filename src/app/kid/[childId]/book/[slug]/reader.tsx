@@ -8,6 +8,7 @@ import { pagesText } from "@/lib/goal-pages";
 type RewardInfo = {
   id: string;
   face_value: string;
+  cost_cents?: number;
   status: string;
   criteria_type?: string;
   scope?: string;
@@ -1199,7 +1200,11 @@ export default function Reader({
                 {value}
               </p>
             ))}
-            <p className="muted">Charged to the family balance. Nice work.</p>
+            <p className="muted">
+              {items.some((r) => justUnlocked.includes(r.face_value) && Number(r.cost_cents) > 0)
+                ? "Charged to the family balance. Nice work."
+                : "Nice work."}
+            </p>
             <button type="button" className="btn" onClick={() => setJustUnlocked([])}>
               Keep reading
             </button>
