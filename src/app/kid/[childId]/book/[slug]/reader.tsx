@@ -408,6 +408,12 @@ export default function Reader({
   }, [size, night]);
 
   useEffect(() => {
+    if (!hint) return;
+    const timer = setTimeout(() => setHint(false), 6000);
+    return () => clearTimeout(timer);
+  }, [hint]);
+
+  useEffect(() => {
     const startLocationAtOpen = startRef.current.location;
     const startCfiAtOpen = startRef.current.cfi;
     let cancelled = false;

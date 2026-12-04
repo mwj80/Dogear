@@ -548,6 +548,11 @@ body.night .progress-fill {
     align-items: center;
     min-height: 44px;
   }
+  .reward-list .alert-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 main.narrow { max-width: 720px; }

@@ -37,7 +37,7 @@ export function PriorityAlerts({ alerts }: { alerts: Alert[] }) {
             ) : alert.href ? (
               <>
                 {" "}
-                <Link href={alert.href}>{alert.linkLabel}</Link>
+                <Link href={alert.href} className="alert-link">{alert.linkLabel}</Link>
               </>
             ) : null}
           </li>
