@@ -102,7 +102,7 @@ export async function searchGutendex(opts: {
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       console.error("OPDS search failed", res.status, body.slice(0, 120));
-      return { hits: [], error: "Catalog search is unavailable right now." };
+      return { hits: [], error: "The online book catalog is not answering right now. Books already in LitLoot still show here. Try again in a few minutes." };
     }
     const xml = await res.text();
     const entries = xml.match(/<entry>[\s\S]*?<\/entry>/g) ?? [];
@@ -131,7 +131,7 @@ export async function searchGutendex(opts: {
     return { hits };
   } catch (err) {
     console.error("OPDS search error", err instanceof Error ? err.message : err);
-    return { hits: [], error: "Catalog search is unavailable right now." };
+    return { hits: [], error: "The online book catalog is not answering right now. Books already in LitLoot still show here. Try again in a few minutes." };
   } finally {
     clearTimeout(opdsTimer);
   }

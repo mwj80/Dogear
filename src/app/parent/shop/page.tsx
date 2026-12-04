@@ -120,7 +120,7 @@ export default async function ParentShopPage({
         </div>
       ) : (
         <>
-          {books.length === 0 && freshCatalog.length === 0 ? (
+          {books.length === 0 && freshCatalog.length === 0 && catalogResult.error ? null : books.length === 0 && freshCatalog.length === 0 ? (
             <div className="card">
               <p>{q || genre ? "No books match that search." : "No books yet."}</p>
             </div>

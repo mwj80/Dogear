@@ -140,7 +140,7 @@ export default async function KidShopPage({
         </div>
       )}
 
-      {books.length === 0 && freshCatalog.length === 0 ? (
+      {books.length === 0 && freshCatalog.length === 0 && catalogResult.error ? null : books.length === 0 && freshCatalog.length === 0 ? (
         <div className="card">
           <p>{q || genre ? "No books match that search." : "No more books to add right now."}</p>
           <p className="muted">
