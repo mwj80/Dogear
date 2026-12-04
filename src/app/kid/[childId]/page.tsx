@@ -387,7 +387,7 @@ export default async function KidHomePage({
                   />
                 </div>
                 <span>{d.pages}</span>
-                <span>{d.isToday ? "Today" : d.label}</span>
+                <span>{d.label}</span>
               </div>
             );
           })}
