@@ -36,15 +36,17 @@ export async function joinClassAsKid(formData: FormData) {
   }
   const kid = kids[0] as { id: string; display_name: string; household_id: string };
 
-  await db`
+  const enrolled = await db`
     INSERT INTO enrollments (class_id, child_id)
     VALUES (${klass.id}::uuid, ${kid.id}::uuid)
     ON CONFLICT DO NOTHING
+    RETURNING child_id
   `;
+  const newlyEnrolled = enrolled.length > 0;
 
   await grantFreeAssignmentBooks(kid.id, klass.id);
 
-  if (kid.household_id) {
+  if (kid.household_id && newlyEnrolled) {
     await db`
       INSERT INTO parent_notices (household_id, message)
       VALUES (
