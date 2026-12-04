@@ -505,6 +505,41 @@ body.night .progress-fill {
     width: 100%;
     display: flex;
   }
+  .top {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .top span {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0.25rem 0.5rem;
+  }
+  .balance-strip {
+    grid-template-columns: 1fr;
+  }
+  .card > p > .btn.btn-lg,
+  .card > p > a.btn.btn-lg {
+    width: 100%;
+    display: flex;
+  }
+}
+
+main.narrow { max-width: 720px; }
+
+@media (min-width: 800px) {
+  .dash-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    grid-template-areas:
+      "kids money"
+      "kids links";
+    column-gap: 1.25rem;
+    align-items: start;
+  }
+  .dash-kids { grid-area: kids; }
+  .dash-money { grid-area: money; }
+  .dash-links { grid-area: links; }
 }
 
 .auth-shell {

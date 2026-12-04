@@ -34,7 +34,7 @@ export default async function AddFundsPage({
   const stripeReady = hasStripe();
 
   return (
-    <main>
+    <main className="narrow">
       <ParentHeader back />
       <h1>Add Funds</h1>
       <p>Available balance: {money(available)}</p>

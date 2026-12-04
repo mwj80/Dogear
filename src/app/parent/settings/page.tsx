@@ -28,7 +28,7 @@ export default async function SettingsPage() {
   const familyCode = (codeRow[0] as { family_code?: string } | undefined)?.family_code ?? "";
 
   return (
-    <main>
+    <main className="narrow">
       <ParentHeader back />
       <h1>Settings</h1>
 

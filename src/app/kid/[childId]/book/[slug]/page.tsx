@@ -52,7 +52,7 @@ export default async function BookPage({
   `;
   if (!owned[0]) {
     return (
-      <main>
+      <main className="narrow">
         <header className="top">
           <Link href={`/kid/${childId}`}>Back</Link>
         </header>
@@ -165,7 +165,7 @@ export default async function BookPage({
   });
 
   return (
-    <main>
+    <main className="narrow">
       <header className="top">
         <Link href={`/kid/${kid.id}`}>Kid Home</Link>
         {(await readKidSession()) === kid.id && (

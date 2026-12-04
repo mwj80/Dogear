@@ -475,7 +475,8 @@ export default async function ParentPage({
         </div>
       )}
 
-      <div className="card">
+      <div className="dash-grid">
+      <div className="card dash-money">
         {dbError ? (
           <p>Could not reach the database: {dbError}</p>
         ) : (
@@ -507,7 +508,7 @@ export default async function ParentPage({
       </div>
 
       {!dbError && (
-        <p style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap", margin: "0.4rem 0 1rem", fontSize: "0.95rem" }}>
+        <p className="dash-links" style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap", margin: "0.4rem 0 1rem", fontSize: "0.95rem" }}>
           <Link href="/parent/shop">Shop</Link>
           <Link href="/parent/reward/new">Rewards</Link>
           <Link href="/parent/kid/new">Kids</Link>
@@ -516,7 +517,7 @@ export default async function ParentPage({
 
       {!dbError && (
         <>
-          <div className="card">
+          <div className="card dash-kids">
             <h2>Kids</h2>
             {log.length > 0 && (
               <p className="muted" style={{ margin: "0 0 0.6rem" }}>
@@ -792,6 +793,7 @@ export default async function ParentPage({
 
         </>
       )}
+      </div>
 
     </main>
   );

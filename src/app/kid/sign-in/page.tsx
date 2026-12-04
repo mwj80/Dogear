@@ -31,7 +31,7 @@ export default async function KidSignInPage({
           : null;
 
   return (
-    <main>
+    <main className="narrow">
       <header className="top">
         <Link href="/">✨ LitLoot</Link>
       </header>

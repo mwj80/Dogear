@@ -19,7 +19,7 @@ export default async function CreateKidPage({
           : null;
 
   return (
-    <main>
+    <main className="narrow">
       <header className="top">
         <Link href="/">✨ LitLoot</Link>
       </header>
