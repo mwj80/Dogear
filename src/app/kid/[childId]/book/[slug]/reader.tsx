@@ -620,7 +620,6 @@ export default function Reader({
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const at = Number.isFinite(idx) ? Math.max(0, idx) : 0;
           const length = bookRef.current.locations.length() || 1;
-          const base = (n: number) => Math.max(1, Math.round(n * displaySplRef.current));
           let pageNow: number;
           if (turningRef.current) {
             if (dirRef.current === 1) {
@@ -630,7 +629,9 @@ export default function Reader({
             }
             pageNow = pageRef.current + dirRef.current;
           } else {
-            pageNow = base(at);
+            // Not a page turn (a re-flow or resize). Keep the number the reader saw and move it
+            // only by how far the text moved, the same rule boot uses when it restores a position.
+            pageNow = pageRef.current + Math.round((at - lastLocRef.current) * displaySplRef.current);
           }
           const visualTotal = Math.max(totalRef.current, pageNow);
           if (visualTotal > totalRef.current) {
