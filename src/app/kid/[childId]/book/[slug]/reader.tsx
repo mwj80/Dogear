@@ -286,7 +286,12 @@ export default function Reader({
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
+        // Leave fullscreen too, the same as the Exit focus button. Otherwise the page leaves
+        // Focus while the browser stays fullscreen, and the reader is sized for the wrong window.
         setFocus(false);
+        if (document.fullscreenElement) {
+          try { void document.exitFullscreen?.(); } catch { /* already exited */ }
+        }
         return;
       }
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -336,6 +341,9 @@ export default function Reader({
         ? (stage?.clientHeight || Math.max(420, Math.floor(window.innerHeight * 0.6)))
         : Math.max(420, Math.floor(window.innerHeight * 0.6));
       host.style.height = `${h}px`;
+      // A re-flow can land well after Focus was switched (a slow fullscreen change). Its page
+      // reports are not reading, so skip them from now, not only from the moment of the switch.
+      layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
       rendition.resize(host.clientWidth, h);
       if (!focus) lastWidth = host.clientWidth;
       if (cfi) {
@@ -366,11 +374,14 @@ export default function Reader({
           if (cancelled) return;
           const host = hostRef.current;
           const rendition = renditionRef.current;
-          if (!host || !rendition) return;
+          // Only after fit() has sized the book in this run. On first load this timer can fire
+          // while epub.js is still starting, and resizing then throws inside epub.min.js.
+          if (!host || !rendition || !lastWidth) return;
           const w = host.clientWidth;
           if (Math.abs(w - lastWidth) >= 2) {
             const h = Math.max(420, Math.floor(window.innerHeight * 0.6));
             host.style.height = `${h}px`;
+            layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
             rendition.resize(w, h);
             lastWidth = w;
           }
