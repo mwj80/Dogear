@@ -894,6 +894,33 @@ export default function Reader({
   const active = items.filter((r) => r.status === "active");
   const unlocked = items.filter((r) => r.status === "unlocked");
 
+  let rewardAhead = "";
+  {
+    let best: { left: number; face: string; type: string } | null = null;
+    for (const r of active) {
+      const target = targetOf(r, total);
+      const raw =
+        r.criteria_type === "daily_streak"
+          ? streakNow(r, readDelta)
+          : isRead(r)
+            ? (r.scope === "any" ? readAcross : readThis) + readDelta
+            : highest;
+      const current = target > 0 ? Math.min(Math.max(raw, 0), target) : 0;
+      const left = target > 0 ? Math.max(0, target - current) : 0;
+      if (target <= 0) continue;
+      if (!best || left < best.left) best = { left, face: r.face_value, type: r.criteria_type ?? "" };
+    }
+    if (best) {
+      const { left, face, type } = best;
+      if (left === 0) rewardAhead = `Ready to unlock ${face}`;
+      else if (type === "daily_streak")
+        rewardAhead = left === 1 ? `1 more day to ${face}` : `${left} more days to ${face}`;
+      else if (type === "finish_book")
+        rewardAhead = `${left} pages to finish and unlock ${face}`;
+      else rewardAhead = `${left} pages to ${face}`;
+    }
+  }
+
   const overdueCount = assignments.filter((assignment) => {
     const target =
       assignment.criteria_type === "finish_book"
@@ -922,13 +949,30 @@ export default function Reader({
         </p>
       )}
 
-      {!focus && (assignments.length > 0 || active.length > 0) && (
-        <p style={{ margin: "0.25rem 0" }}>
-          <button type="button" className="btn btn-secondary btn-sm"
-            onClick={() => setShowDetails((v) => !v)}>
-            {showDetails ? "Hide" : "Show"} progress & rewards
-          </button>
-        </p>
+      {!focus && (
+        <div className="reader-status">
+          <div>
+            {locTotal === 0 ? (
+              <p>Loading pages…</p>
+            ) : (
+              <p className={pageStatus}>
+                Page {page}
+                {total ? ` of ${total}` : ""}
+              </p>
+            )}
+            {rewardAhead ? (
+              <p className="muted">{rewardAhead}</p>
+            ) : unlocked.length > 0 && active.length === 0 ? (
+              <p className="unlocked">Unlocked: {unlocked.map((r) => r.face_value).join(", ")}</p>
+            ) : null}
+          </div>
+          {(assignments.length > 0 || active.length > 0) && (
+            <button type="button" className="btn btn-secondary btn-sm"
+              onClick={() => setShowDetails((v) => !v)}>
+              {showDetails ? "Hide" : "Show"} progress & rewards
+            </button>
+          )}
+        </div>
       )}
       {!focus && showDetails && assignments.length > 0 && (
         <div className="banner">
@@ -1013,21 +1057,6 @@ export default function Reader({
           })}
         </div>
       )}
-      {!focus && unlocked.length > 0 && active.length === 0 && (
-        <div className="banner done">
-          {unlocked.map((r) => (
-            <p key={r.id}>Unlocked: {r.face_value}</p>
-          ))}
-        </div>
-      )}
-      {!focus && !locTotal ? (
-        <p>Loading pages…</p>
-      ) : !focus ? (
-        <p className={pageStatus}>
-          Page {page}
-          {total ? ` of ${total}` : ""} · Highest reached {pct}%
-        </p>
-      ) : null}
       {loadError ? (
         <div className="banner" style={{ borderColor: "var(--bad)" }}>
           <p>Could not open the book: {loadError}</p>

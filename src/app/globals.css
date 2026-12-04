@@ -468,6 +468,12 @@ body.night .modal-card {
 }
 .progress-fill.low { background: #ef9a9a; }
 .progress-fill.mid { background: #ffb74d; }
+body.night .progress-bar {
+  background: #d7d0c6;
+}
+body.night .progress-fill {
+  background: #2e7d32;
+}
 .progress-pct {
   display: block;
   font-size: 0.75rem;
@@ -512,3 +518,18 @@ body.night .modal-card {
 }
 
 .nav .btn { flex: 1; }
+
+.reader-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.reader-status p { margin: 0; }
+.reader-status .muted { margin-top: 0.15rem; }
+body.night .reader-status { border-color: #4a453e; }
+body:has(.reader-stage) > footer { display: none; }
