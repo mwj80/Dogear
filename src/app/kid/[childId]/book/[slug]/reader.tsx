@@ -957,7 +957,9 @@ export default function Reader({
     setSize(next);
   }
 
-  const pctBase = locTotal || initialTotal;
+  // The server's book length, the same number kid home and the parent page show. The count
+  // this browser makes with epub.js differs by a few locations, so it is only the fallback.
+  const pctBase = initialTotal || locTotal;
   const pct = pctBase ? Math.min(100, Math.round(((highest + 1) / pctBase) * 100)) : 0;
   const readDelta = Math.max(0, highest - startLocation);
 
