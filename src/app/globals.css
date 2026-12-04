@@ -57,7 +57,7 @@ a { color: var(--accent); }
   min-height: 44px;
   padding: 0 0.4rem;
 }
-.top span { display: flex; align-items: center; gap: 0.75rem; }
+.top > span { display: flex; align-items: center; gap: 0.75rem; }
 .brand { display: flex; flex-direction: column; line-height: 1.15; }
 .brand strong { font-size: 1.15rem; }
 .brand small { opacity: 0.9; font-size: 0.8rem; }
@@ -509,7 +509,7 @@ body.night .progress-fill {
     flex-wrap: wrap;
     align-items: center;
   }
-  .top span {
+  .top > span {
     flex: 1 1 100%;
     flex-wrap: wrap;
     justify-content: flex-start;
