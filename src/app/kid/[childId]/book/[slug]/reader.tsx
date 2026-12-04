@@ -620,6 +620,9 @@ export default function Reader({
 
         rendition.on("relocated", (loc: { start?: { cfi?: string } }) => {
           const cfi = loc?.start?.cfi;
+          // A turn is finished once its location has been reported, even when the page did not
+          // change (Previous on the first page), so the next queued turn can start at once.
+          turnDoneRef.current?.();
           if (!cfi || !bookRef.current) return;
           if (!primedRef.current) return;
           if (cfi === lastCfiRef.current) return;
@@ -658,7 +661,6 @@ export default function Reader({
           } catch { /* private mode */ }
           turningRef.current = false;
           dirRef.current = 1;
-          turnDoneRef.current?.();
           if (at > furthestRef.current) {
             furthestRef.current = at;
             newPagesRef.current = furthestRef.current - sessionStartRef.current;
@@ -930,11 +932,11 @@ export default function Reader({
     const safe = Number.isFinite(idx) ? Math.max(0, idx) : 0;
     // High-water mark is raised by the dwell timer in the relocated handler.
     void safe;
-    // Hold the next turn until this one has been counted, or 500 ms have passed for a turn
-    // that goes nowhere, such as Previous on the first page.
+    // Hold the next turn until this one has been reported. The timer is only a safety net for
+    // a report that never comes; it must stay longer than a slow device needs to draw a page.
     if (!turningRef.current) return;
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(done, 500);
+      const timer = setTimeout(done, 1500);
       function done() {
         clearTimeout(timer);
         if (turnDoneRef.current === done) turnDoneRef.current = null;
@@ -951,8 +953,8 @@ export default function Reader({
   function updateFromRendition(direction: "next" | "prev"): Promise<void> {
     // Turns run one at a time. epub.js reads the location only after every queued turn has
     // run, so overlapping turns would all report the final page and most would not be counted.
-    // A few quick taps wait their turn; more than that are dropped.
-    if (turnQueuedRef.current >= 4) return Promise.resolve();
+    // Quick taps wait their turn; if more than 8 are waiting the extra taps are dropped.
+    if (turnQueuedRef.current >= 8) return Promise.resolve();
     turnQueuedRef.current += 1;
     const run = turnChainRef.current
       .then(() => runTurn(direction))
