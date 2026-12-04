@@ -457,7 +457,7 @@ export default function Reader({
 <style>
   body { display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; font-family: Georgia, serif; text-align: center; }
   h1 { font-size: 2rem; margin: 0 0 0.5rem; }
-  p { font-size: 1.1rem; color: #555; margin: 0; }
+  p { font-size: 1.1rem; color: inherit; margin: 0; }
 </style></head>
 <body>
   <div>

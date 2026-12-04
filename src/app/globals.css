@@ -228,6 +228,8 @@ select:focus-visible {
 a.btn { text-decoration: none; }
 
 body.night {
+  --ink: #f5f0e8;
+  --muted: #c8c0b4;
   background: #1c1916;
   color: #f5f0e8;
 }
