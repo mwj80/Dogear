@@ -32,11 +32,8 @@ function decodeEntity(code: number): string | null {
   return String.fromCodePoint(code);
 }
 
-function stripToText(html: string): string {
-  let text = html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ");
+function decodeEntities(input: string): string {
+  let text = input;
   text = text.split(AMP + "nbsp;").join(" ");
   text = text.split(AMP + "lt;").join("<");
   text = text.split(AMP + "gt;").join(">");
@@ -51,19 +48,41 @@ function stripToText(html: string): string {
     return decoded ?? m;
   });
   text = text.split(AMP + "amp;").join(AMP);
-  return text.replace(/\s+/g, " ").trim();
+  return text;
 }
 
-/** Drop the Project Gutenberg license header and footer text: everything up to the
- *  "*** START OF THE PROJECT GUTENBERG ... ***" line and from "*** END OF THE PROJECT GUTENBERG"
- *  on. The reader removes the same parts, so they are not pages a kid can reach. */
-function stripGutenbergBoilerplate(text: string): string {
-  let out = text;
-  const start = out.match(/\*\*\*\s*START OF TH(E|IS) PROJECT GUTENBERG[^*]*\*\*\*/i);
-  if (start && start.index !== undefined) out = out.slice(start.index + start[0].length);
-  const end = out.search(/\*\*\*\s*END OF TH(E|IS) PROJECT GUTENBERG/i);
-  if (end >= 0) out = out.slice(0, end);
-  return out.trim();
+/** The text nodes of one content file, the way epub.js walks them: only the body, one node per
+ *  stretch of text between tags, entities decoded, whitespace kept as written, and nodes that are
+ *  only whitespace left out. epub.js counts these characters per file, so this does too. */
+function textNodes(html: string): string[] {
+  const bodyAt = html.search(/<body\b/i);
+  const body = (bodyAt >= 0 ? html.slice(bodyAt) : html)
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "");
+  return body
+    .split(/<[^>]+>/)
+    .map(decodeEntities)
+    .filter((t) => t.trim().length > 0);
+}
+
+const NODE_BREAK = String.fromCharCode(0);
+
+/** Locations in one content file: its text characters, without the Project Gutenberg license
+ *  header and footer (everything up to the "*** START OF THE PROJECT GUTENBERG ... ***" line and
+ *  from "*** END OF THE PROJECT GUTENBERG" on, which the reader removes too), divided by 1600
+ *  and rounded up. epub.js rounds up once per file, so the book's count is the sum over files. */
+function countFileLocations(html: string): number {
+  const text = textNodes(html).join(NODE_BREAK);
+  let from = 0;
+  const start = text.match(/\*\*\*\s*START OF TH(E|IS) PROJECT GUTENBERG[^*]*\*\*\*/i);
+  if (start && start.index !== undefined) from = start.index + start[0].length;
+  let to = text.length;
+  const end = text.slice(from).search(/\*\*\*\s*END OF TH(E|IS) PROJECT GUTENBERG/i);
+  if (end >= 0) to = from + end;
+  const kept = text.slice(from, to);
+  const chars = kept.length - kept.split(NODE_BREAK).length + 1;
+  return chars > 0 ? Math.ceil(chars / CHARS_PER_LOCATION) : 0;
 }
 
 function isContentHtml(name: string): boolean {
@@ -73,7 +92,8 @@ function isContentHtml(name: string): boolean {
   return true;
 }
 
-/** Unzip an EPUB and count 1600-char locations. Close to epub.js, not identical.
+/** Unzip an EPUB and count 1600-char locations per content file, summed, like epub.js. Within a
+ *  few locations of epub.js (the reader adds one title page).
  *  Returns null when the text cannot be read (empty spine match, no content files). */
 export async function countLocationsFromEpub(buffer: Buffer): Promise<number | null> {
   let zip: JSZip;
@@ -110,33 +130,32 @@ export async function countLocationsFromEpub(buffer: Buffer): Promise<number | n
   // Spine hrefs that miss every zip entry must not produce a count of 1.
   if (names.length === 0) names = fallback;
 
-  let chars = 0;
+  let locations = 0;
   for (const name of names) {
     const file = zip.file(name);
     if (!file) continue;
     try {
       const text = await file.async("string");
-      chars += stripGutenbergBoilerplate(stripToText(text)).length;
+      locations += countFileLocations(text);
     } catch {
       // skip unreadable entry
     }
   }
-  if (chars === 0 && names !== fallback) {
-    chars = 0;
+  if (locations === 0 && names !== fallback) {
     for (const name of fallback) {
       const file = zip.file(name);
       if (!file) continue;
       try {
         const text = await file.async("string");
-        chars += stripGutenbergBoilerplate(stripToText(text)).length;
+        locations += countFileLocations(text);
       } catch {
         // skip
       }
     }
   }
 
-  if (chars <= 0) return null;
-  return Math.max(1, Math.ceil(chars / CHARS_PER_LOCATION));
+  if (locations <= 0) return null;
+  return locations;
 }
 
 async function loadEpubBytes(epubPath: string): Promise<Buffer | null> {
