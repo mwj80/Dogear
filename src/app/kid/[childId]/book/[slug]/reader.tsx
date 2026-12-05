@@ -473,8 +473,13 @@ export default function Reader({
         if (JSZip) {
           try {
             const zip = await JSZip.loadAsync(buffer);
+            // Escape the title and author for the XHTML title page. A raw "&" or "<" (for example
+            // "Romance & Adventure") makes the page invalid XHTML or lets markup through. Numeric
+            // character references are built from char codes so this file never holds entity text.
+            const esc = (s: string) =>
+              String(s ?? "").replace(/[&<>"']/g, (c) => String.fromCharCode(38) + "#" + c.charCodeAt(0) + ";");
             const titleHtml = `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>${title.replace(/</g, "<")}</title>
+<html><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>
   body { display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; font-family: Georgia, serif; text-align: center; }
   h1 { font-size: 2rem; margin: 0 0 0.5rem; }
@@ -482,8 +487,8 @@ export default function Reader({
 </style></head>
 <body>
   <div>
-    <h1>${title.replace(/</g, "<")}</h1>
-    <p>by ${author.replace(/</g, "<")}</p>
+    <h1>${esc(title)}</h1>
+    <p>by ${esc(author)}</p>
   </div>
 </body></html>`;
             // Find the OPF and put title.html next to it
