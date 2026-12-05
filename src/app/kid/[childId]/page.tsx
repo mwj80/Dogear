@@ -11,6 +11,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
 import { etDay, etDayOf, weekdayOf } from "@/lib/today";
 import { pagesText } from "@/lib/goal-pages";
+import { bookPercent } from "@/lib/progress-pct";
 import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
 import CopyCode from "@/app/copy-code";
 
@@ -277,9 +278,7 @@ export default async function KidHomePage({
     continueTitle = shelf?.title ?? continueProgress.title;
     continueAuthor = shelf?.author ?? "";
     const total = Number(continueProgress.total_locations);
-    continuePct = total > 0
-      ? Math.min(100, Math.round((Number(continueProgress.max_location) / total) * 100))
-      : 0;
+    continuePct = bookPercent(Number(continueProgress.max_location), total);
   } else if (books.length > 0) {
     const shelf = books[0] as ShelfBook;
     continueSlug = shelf.slug;
@@ -523,7 +522,9 @@ export default async function KidHomePage({
               current = streakEndingToday(source, today, Number(reward.pages ?? 0));
             }
             const shown = target > 0 ? Math.min(current, target) : current;
-            const fill = target > 0 ? Math.round((shown / target) * 100) : 0;
+            const fill = reward.criteria_type === "finish_book"
+              ? bookPercent(current, target)
+              : target > 0 ? Math.round((shown / target) * 100) : 0;
             const unlocked = reward.status === "unlocked";
             const fillClass = fill < 40 ? "low" : fill < 75 ? "mid" : "";
             return (

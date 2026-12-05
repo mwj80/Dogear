@@ -681,7 +681,7 @@ export default function Reader({
         if (cancelled) return;
         setStatus("");
 
-        rendition.on("relocated", (loc: { start?: { cfi?: string } }) => {
+        rendition.on("relocated", (loc: { start?: { cfi?: string }; atEnd?: boolean }) => {
           const cfi = loc?.start?.cfi;
           // A turn is finished once its location has been reported, even when the page did not
           // change (Previous on the first page), so the next queued turn can start at once.
@@ -712,15 +712,23 @@ export default function Reader({
             // only by how far the text moved, the same rule boot uses when it restores a position.
             pageNow = pageRef.current + Math.round((at - lastLocRef.current) * displaySplRef.current);
           }
-          let visualTotal = Math.max(totalRef.current, pageNow);
-          // Let the total follow this session's measured screens per location (up or down) when it
-          // is clearly off, and snap it on the book's last location, so it can't stay inflated.
+          // Until epub.js says this is the book's real last screen, keep the total at least one
+          // above the page, so it never reads "13 of 13" and then grows to "14 of 14".
+          let visualTotal = Math.max(totalRef.current, loc?.atEnd ? pageNow : pageNow + 1);
+          // Let the total follow this session's measured screens per location when it is clearly
+          // off, in damped steps so a noisy estimate cannot make it bounce, and snap it on the
+          // book's real last screen (epub.js atEnd), so it can't stay inflated.
           if (turningRef.current && dirRef.current === 1) {
-            if (at >= length - 1) {
+            if (loc?.atEnd) {
               visualTotal = pageNow;
-            } else if (locsFwdRef.current >= 3) {
+            } else if (at < length - 1 && locsFwdRef.current >= 3) {
               const est = pageNow + Math.round((length - 1 - at) * splRef.current);
-              if (Math.abs(est - totalRef.current) > Math.max(2, totalRef.current * 0.1)) visualTotal = Math.max(pageNow, est);
+              if (Math.abs(est - totalRef.current) > Math.max(3, totalRef.current * 0.2)) {
+                // A total far above the estimate (the unmeasured guess) drops to it at once; after
+                // that each correction moves only halfway.
+                const target = totalRef.current > est * 1.5 ? est : Math.round((totalRef.current + est) / 2);
+                visualTotal = Math.max(pageNow + 1, target);
+              }
             }
           }
           if (visualTotal !== totalRef.current) {

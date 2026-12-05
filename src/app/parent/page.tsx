@@ -17,6 +17,7 @@ import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 import { etDay, etDayOf } from "@/lib/today";
 import { pagesText } from "@/lib/goal-pages";
+import { bookPercent } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 
 export const metadata = { title: "Parent" };
@@ -747,10 +748,7 @@ export default async function ParentPage({
                         <p className="section-head">Books</p>
                         <ul className="reward-list">
                           {kidProgress.map((p) => {
-                            const pct =
-                              p.total_locations > 0
-                                ? Math.min(100, Math.round((p.max_location / p.total_locations) * 100))
-                                : 0;
+                            const pct = bookPercent(Number(p.max_location), Number(p.total_locations));
                             const bookAssignments = kidClasses.filter((a) => a.book_id === p.book_id);
                             let anyOverdue = false;
                             let bookDone = bookAssignments.length > 0;

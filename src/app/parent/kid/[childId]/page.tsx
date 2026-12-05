@@ -10,6 +10,7 @@ import { isLegacyDual } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensurePageLog } from "@/lib/page-log";
 import { streakEndingToday } from "@/lib/check-unlocks";
+import { bookPercent } from "@/lib/progress-pct";
 import CopyCode from "@/app/copy-code";
 import { PriorityAlerts, missingBookAlerts, bookAlert } from "../../priority-alerts";
 
@@ -461,7 +462,9 @@ export default async function KidProgressPage({
               current = Number(progressByBook.get(reward.book_id ?? "")?.max_location ?? 0);
             }
             const shown = target > 0 ? Math.min(current, target) : current;
-            const fill = target > 0 ? Math.round((shown / target) * 100) : 0;
+            const fill = reward.criteria_type === "finish_book"
+              ? bookPercent(current, target)
+              : target > 0 ? Math.round((shown / target) * 100) : 0;
             const unlocked = reward.status === "unlocked";
             const fillClass = fill < 40 ? "low" : fill < 75 ? "mid" : "";
             return (
@@ -500,10 +503,7 @@ export default async function KidProgressPage({
           <p>No books yet.</p>
         ) : (
           shelfBooks.map((p) => {
-            const pct =
-              p.total_locations > 0
-                ? Math.min(100, Math.round((p.max_location / p.total_locations) * 100))
-                : 0;
+            const pct = bookPercent(Number(p.max_location), Number(p.total_locations));
             const bookAssignments = assignments.filter((a) => a.book_id === p.book_id);
             let anyOverdue = false;
             let bookDone = bookAssignments.length > 0;
