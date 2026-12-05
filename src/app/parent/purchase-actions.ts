@@ -8,6 +8,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { gutenbergEpubPath } from "@/lib/gutenberg-classics";
+import { lookupGutenbergBook } from "@/lib/gutendex";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
 
@@ -200,11 +201,12 @@ export async function addCatalogBook(formData: FormData) {
 
   if (!isUuid(childId)) fail(back, "Kid and book are required.");
 
-  const gutenbergId = Number(formData.get("gutenberg_id") ?? 0);
-  const title = String(formData.get("title") ?? "").trim();
-  const author = String(formData.get("author") ?? "").trim();
-  const genre = String(formData.get("genre") ?? "").trim();
-  if (!gutenbergId || !title) fail(back, "Kid and book are required.");
+  // Only a plain positive whole number is a Gutenberg id. Title and author are NOT taken from
+  // the form (it can be edited); they come from the stored row or from Project Gutenberg below.
+  const rawId = String(formData.get("gutenberg_id") ?? "").trim();
+  const gutenbergId = /^[1-9][0-9]{0,6}$/.test(rawId) ? Number(rawId) : 0;
+  const genre = String(formData.get("genre") ?? "").trim().slice(0, 60);
+  if (!gutenbergId) fail(back, "Kid and book are required.");
 
   try {
     await ensureSchema();
@@ -216,16 +218,28 @@ export async function addCatalogBook(formData: FormData) {
 
     const slug = `gutenberg-${gutenbergId}`;
     const path = gutenbergEpubPath(gutenbergId);
-    const inserted = await db`
-      INSERT INTO books (title, author, slug, price_cents, epub_path, genre)
-      VALUES (${title}, ${author}, ${slug}, 0, ${path}, ${genre || null})
-      ON CONFLICT (slug) DO NOTHING
-      RETURNING id
-    `;
-    let bookId = (inserted[0] as { id: string } | undefined)?.id;
+    // A book already in LitLoot keeps its stored title; nothing is overwritten.
+    const existing = await db`SELECT id, title FROM books WHERE slug = ${slug} LIMIT 1`;
+    let bookId = (existing[0] as { id: string } | undefined)?.id;
+    let title = String((existing[0] as { title?: string } | undefined)?.title ?? "");
     if (!bookId) {
-      const existing = await db`SELECT id FROM books WHERE slug = ${slug} LIMIT 1`;
-      bookId = (existing[0] as { id: string } | undefined)?.id;
+      const found = await lookupGutenbergBook(gutenbergId);
+      if (found === "not_found") fail(back, "That book is not available in LitLoot.");
+      if (!found) fail(back, "Could not check that book with Project Gutenberg right now. Try again in a few minutes.");
+      title = found.title;
+      const inserted = await db`
+        INSERT INTO books (title, author, slug, price_cents, epub_path, genre)
+        VALUES (${found.title}, ${found.author}, ${slug}, 0, ${path}, ${genre || null})
+        ON CONFLICT (slug) DO NOTHING
+        RETURNING id, title
+      `;
+      bookId = (inserted[0] as { id: string } | undefined)?.id;
+      if (!bookId) {
+        // Another request added it a moment ago; use that row and its title.
+        const again = await db`SELECT id, title FROM books WHERE slug = ${slug} LIMIT 1`;
+        bookId = (again[0] as { id: string } | undefined)?.id;
+        title = String((again[0] as { title?: string } | undefined)?.title ?? title);
+      }
     }
     if (!bookId) fail(back, "Could not add that book.");
 

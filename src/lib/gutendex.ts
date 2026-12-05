@@ -20,6 +20,51 @@ function tagText(entry: string, tag: string) {
   return match ? match[1].replace(/<[^>]+>/g, "").trim() : "";
 }
 
+export type BookLookup = { title: string; author: string } | "not_found" | null;
+
+/**
+ * Read one book's title and author from Project Gutenberg by id (its OPDS page, 8 s).
+ * Returns "not_found" for an unknown id or a book that is not English text, and null when
+ * Gutenberg did not answer properly (down, slow, or a maintenance page).
+ */
+export async function lookupGutenbergBook(id: number): Promise<BookLookup> {
+  if (!Number.isInteger(id) || id < 1 || id > 9999999) return "not_found";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(`https://www.gutenberg.org/ebooks/${id}.opds`, {
+      signal: controller.signal,
+      cache: "no-store",
+      headers: {
+        "User-Agent": "LitLoot/1.0 (https://app.litloot.us)",
+        Accept: "application/atom+xml, application/xml, text/xml, */*"
+      }
+    });
+    if (res.status === 404) return "not_found";
+    if (!res.ok) {
+      console.error("OPDS lookup failed", id, res.status);
+      return null;
+    }
+    const xml = await res.text();
+    const entry = xml.match(/<entry>[\s\S]*?<\/entry>/)?.[0] ?? "";
+    const title = tagText(entry, "title");
+    if (!entry || !title) return null;
+    if (!/<p>\s*Language:\s*English\s*<\/p>/i.test(entry) || !/<p>\s*Category:\s*Text\s*<\/p>/i.test(entry)) {
+      return "not_found";
+    }
+    // The feed title is "{title} by {author}".
+    const feedTitle = tagText(xml, "title");
+    const prefix = `${title} by `;
+    const author = feedTitle.startsWith(prefix) ? feedTitle.slice(prefix.length).trim() : "";
+    return { title: title.slice(0, 200), author: (author || "Unknown").slice(0, 120) };
+  } catch (err) {
+    console.error("OPDS lookup error", id, err instanceof Error ? err.message : err);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 type GutendexBook = {
   id: number;
   title: string;
