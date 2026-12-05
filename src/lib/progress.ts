@@ -40,7 +40,9 @@ export async function saveProgressCore(input: {
   const row = prior[0] as
     | { max_advanced_at?: Date | string | null; updated_at?: Date | string | null }
     | undefined;
-  const baseline = row?.max_advanced_at ?? row?.updated_at ?? null;
+  // updated_at is refreshed by every save, so it is not a safe baseline. A row with no
+  // max_advanced_at (saved before that column existed) is treated like a first save below.
+  const baseline = row?.max_advanced_at ?? null;
   const hasPrior = Boolean(prior[0]);
   // Server length is canonical. Never raise from a client total, and never
   // keep a spoofed tiny total below the server count. Unknown length stays 0
@@ -91,7 +93,7 @@ export async function saveProgressCore(input: {
         max_location = GREATEST(p.max_location, ${capped}),
         total_locations = GREATEST(p.total_locations, ${nextTotal}),
         current_cfi = COALESCE(${cfi}, p.current_cfi),
-        max_advanced_at = CASE WHEN ${capped} > p.max_location THEN now() ELSE p.max_advanced_at END,
+        max_advanced_at = CASE WHEN ${capped} > p.max_location OR p.max_advanced_at IS NULL THEN now() ELSE p.max_advanced_at END,
         updated_at = now()
       FROM (
         SELECT child_id, book_id, max_location AS old_max

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveProgress } from "./actions";
 import { pagesText } from "@/lib/goal-pages";
+import { bookPercent } from "@/lib/progress-pct";
 
 type RewardInfo = {
   id: string;
@@ -1109,7 +1110,8 @@ export default function Reader({
             ? Math.max(0, (r.scope === "any" ? readAcross : readThis) - readBase(r)) + readDelta
             : highest;
       const current = target > 0 ? Math.min(Math.max(raw, 0), target) : 0;
-      const left = target > 0 ? Math.max(0, target - current) : 0;
+      // A finish-book goal is met at the last location (index total - 1), one before the count.
+      const left = target > 0 ? Math.max(0, target - (r.criteria_type === "finish_book" ? 1 : 0) - current) : 0;
       if (target <= 0) continue;
       if (!best || left < best.left) best = { left, face: r.face_value, type: r.criteria_type ?? "" };
     }
@@ -1193,7 +1195,9 @@ export default function Reader({
             const current = target > 0 ? Math.min(highest, target) : highest;
             const done = target > 0 && highest >= target - (assignment.criteria_type === "finish_book" ? 1 : 0);
             const overdue = !done && !!assignment.due_date && assignment.due_date < today;
-            const fill = target > 0 ? Math.round((current / target) * 100) : 0;
+            const fill = assignment.criteria_type === "finish_book"
+              ? bookPercent(current, target)
+              : target > 0 ? Math.round((current / target) * 100) : 0;
             const goal =
               assignment.criteria_type === "finish_book"
                 ? "Finish this book"
@@ -1235,7 +1239,9 @@ export default function Reader({
                   ? Math.max(0, (r.scope === "any" ? readAcross : readThis) - readBase(r)) + readDelta
                   : highest;
             const current = target > 0 ? Math.min(Math.max(raw, 0), target) : 0;
-            const fill = target > 0 ? Math.round((current / target) * 100) : 0;
+            const fill = r.criteria_type === "finish_book"
+              ? bookPercent(current, target)
+              : target > 0 ? Math.round((current / target) * 100) : 0;
             return (
               <div key={r.id} className="reward-track">
                 <p>
