@@ -52,6 +52,50 @@ const NON_ENGLISH_TITLE =
 
 export type BookLookup = { title: string; author: string } | "not_found" | null;
 
+/** One key for one book, so two editions or a curated row and a Gutenberg card of the same
+ *  work can be recognized as the same. Lowercase, accents folded, apostrophes dropped,
+ *  other punctuation turned into spaces, a leading "the" / "a" / "an" dropped from the title,
+ *  bracketed edition notes dropped, and a trailing "; or, ..." subtitle dropped (so
+ *  "Moby Dick; Or, The Whale" matches "Moby Dick"). Author words are sorted so
+ *  "Carroll, Lewis" matches "Lewis Carroll". */
+export function catalogKey(title: string, author: string): string {
+  const tidy = (value: string) =>
+    value
+      .replace(/\s*\[[^\]]*\]\s*/g, " ")
+      .replace(/\s*[;,]\s+or,\s+.*$/i, "")
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[\u2018\u2019\u201a\u201b\u2032`']/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()
+      .replace(/^(the|a|an) /, "");
+  const titleKey = tidy(title);
+  const authorKey = tidy(author).split(" ").filter(Boolean).sort().join(" ");
+  return titleKey + "\t" + authorKey;
+}
+
+/** Drop Gutenberg search hits already in LitLoot (by id, or by title and author) and
+ *  later hits that are another edition of an earlier hit. The first new title+author is kept. */
+export function freshCatalogHits(
+  hits: CatalogHit[],
+  known: { slug: string; title: string; author: string }[]
+): CatalogHit[] {
+  const knownIds = new Set(
+    known.filter((book) => book.slug.startsWith("gutenberg-")).map((book) => book.slug)
+  );
+  const seen = new Set(known.map((book) => catalogKey(book.title, book.author)));
+  const fresh: CatalogHit[] = [];
+  for (const hit of hits) {
+    if (knownIds.has("gutenberg-" + hit.gutenbergId)) continue;
+    const key = catalogKey(hit.title, hit.author);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    fresh.push(hit);
+  }
+  return fresh;
+}
+
 /**
  * Read one book's title and author from Project Gutenberg by id (its OPDS page, 8 s).
  * Returns "not_found" for an unknown id or a book that is not English text, and null when

@@ -7,7 +7,7 @@ import { assertKidAccess } from "@/lib/kid-auth";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { ensureClassics } from "@/lib/ensure-classics";
 import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
-import { searchGutendex } from "@/lib/gutendex";
+import { searchGutendex, freshCatalogHits } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "@/app/parent/purchase-actions";
 
 function money(cents: number) {
@@ -93,9 +93,8 @@ export default async function KidShopPage({
 
   // Full catalog off: no Project Gutenberg search at all (adding one would be refused anyway).
   const catalogResult = q && allowAdult ? await searchGutendex({ q, allowAdult }) : { hits: [] };
-  const knownRows = (await db`SELECT slug FROM books WHERE slug LIKE 'gutenberg-%'`) as { slug: string }[];
-  const knownSlugs = new Set(knownRows.map((row) => row.slug));
-  const freshCatalog = catalogResult.hits.filter((hit) => !knownSlugs.has(`gutenberg-${hit.gutenbergId}`));
+  const knownRows = (await db`SELECT slug, title, author FROM books`) as { slug: string; title: string; author: string }[];
+  const freshCatalog = freshCatalogHits(catalogResult.hits, knownRows);
 
   return (
     <main>

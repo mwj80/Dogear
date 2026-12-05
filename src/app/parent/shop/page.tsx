@@ -8,7 +8,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { ensureClassics } from "@/lib/ensure-classics";
 import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
-import { searchGutendex } from "@/lib/gutendex";
+import { searchGutendex, freshCatalogHits } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "../purchase-actions";
 import { ParentHeader } from "../header";
 
@@ -59,9 +59,8 @@ export default async function ParentShopPage({
   `) as { id: string; slug: string; title: string; author: string; genre: string; price_cents: number; series: string | null; series_number: number | null; teaser: string | null; cover_url: string | null; age_min: number | null; age_max: number | null; publisher: string | null; source: string | null; drm_required: boolean }[];
 
   const catalogResult = q ? await searchGutendex({ q, allowAdult: true }) : { hits: [] };
-  const knownRows = (await db`SELECT slug FROM books WHERE slug LIKE 'gutenberg-%'`) as { slug: string }[];
-  const knownSlugs = new Set(knownRows.map((row) => row.slug));
-  const freshCatalog = catalogResult.hits.filter((hit) => !knownSlugs.has(`gutenberg-${hit.gutenbergId}`));
+  const knownRows = (await db`SELECT slug, title, author FROM books`) as { slug: string; title: string; author: string }[];
+  const freshCatalog = freshCatalogHits(catalogResult.hits, knownRows);
 
   const owned = (await db`
     SELECT kb.child_id::text AS child_id, kb.book_id::text AS book_id
