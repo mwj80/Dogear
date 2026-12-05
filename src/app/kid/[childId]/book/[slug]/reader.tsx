@@ -569,10 +569,11 @@ export default function Reader({
         rendition.hooks.content.register((contents) => {
           const doc = contents.document;
           if (!doc) return;
-          const remove = (sel: string) => {
-            doc.querySelectorAll(sel).forEach((el) => el.remove());
-          };
-          remove("#pg-header, #pg-footer, .pg-boilerplate, .pgheader");
+          // Hide, don't remove: removing nodes shifts every position (CFI) after them, so the
+          // reader could not tell how far a kid had read in that file and credit stalled.
+          doc.querySelectorAll("#pg-header, #pg-footer, .pg-boilerplate, .pgheader").forEach((el) => {
+            (el as HTMLElement).style.setProperty("display", "none", "important");
+          });
           // Swipe inside the iframe (touches here do not reach the outer stage)
           let sx = 0, sy = 0;
           doc.addEventListener("touchstart", (ev: TouchEvent) => {
@@ -624,7 +625,7 @@ export default function Reader({
               /Cover of .*First Edition/i.test(t) ||
               /Title Page of .*First Edition/i.test(t)
             ) {
-              el.remove();
+              (el as HTMLElement).style.setProperty("display", "none", "important");
             }
           });
           return new Promise<void>((resolve) => {
