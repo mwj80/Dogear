@@ -96,6 +96,44 @@ export function freshCatalogHits(
   return fresh;
 }
 
+/** Words that do not have to appear in a result for it to match the search. */
+const QUERY_STOP_WORDS = new Set(["a", "an", "the", "of", "and", "or", "in", "on", "to", "for", "by", "at", "with"]);
+
+function searchWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u2018\u2019\u201a\u201b\u2032`']/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+}
+
+/** Project Gutenberg search is loose and returns books that only share a subject or a
+ *  translator with the words typed. Keep a hit only when every word of the search appears in
+ *  its title or author: a word of 4 or more letters may be the start of a word ("carro" finds
+ *  Carroll), a word of 1 to 3 letters and a number must be a whole word ("oz" finds
+ *  "Wizard of Oz" but not "Ozaki"). Words like "the" and "of" are ignored unless the search
+ *  is only such words. A search that is a book's Gutenberg id keeps that book. When no hit
+ *  matches (a topic such as "mystery", or a misspelling), the hits are returned unchanged. */
+export function relevantCatalogHits(hits: CatalogHit[], query: string): CatalogHit[] {
+  const all = searchWords(query);
+  if (all.length === 0) return hits;
+  const significant = all.filter((word) => !QUERY_STOP_WORDS.has(word));
+  const wanted = significant.length > 0 ? significant : all;
+  const kept = hits.filter((hit) => {
+    const words = searchWords(hit.title + " " + hit.author);
+    return wanted.every((word) => {
+      if (/^[0-9]+$/.test(word) && word === String(hit.gutenbergId)) return true;
+      if (word.length >= 4 && !/^[0-9]+$/.test(word)) return words.some((have) => have.startsWith(word));
+      return words.includes(word);
+    });
+  });
+  return kept.length > 0 ? kept : hits;
+}
+
 /**
  * Read one book's title and author from Project Gutenberg by id (its OPDS page, 8 s).
  * Returns "not_found" for an unknown id or a book that is not English text, and null when

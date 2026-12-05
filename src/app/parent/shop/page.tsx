@@ -8,7 +8,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { ensureClassics } from "@/lib/ensure-classics";
 import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
-import { searchGutendex, freshCatalogHits } from "@/lib/gutendex";
+import { searchGutendex, freshCatalogHits, relevantCatalogHits } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "../purchase-actions";
 import { ParentHeader } from "../header";
 
@@ -60,7 +60,7 @@ export default async function ParentShopPage({
 
   const catalogResult = q ? await searchGutendex({ q, allowAdult: true }) : { hits: [] };
   const knownRows = (await db`SELECT slug, title, author FROM books`) as { slug: string; title: string; author: string }[];
-  const freshCatalog = freshCatalogHits(catalogResult.hits, knownRows);
+  const freshCatalog = freshCatalogHits(relevantCatalogHits(catalogResult.hits, q), knownRows);
 
   const owned = (await db`
     SELECT kb.child_id::text AS child_id, kb.book_id::text AS book_id
