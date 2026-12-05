@@ -868,6 +868,9 @@ export default function Reader({
   useEffect(() => {
     const LOCATION_MS = 24000;
     const ACTIVITY_MS = 90000;
+    // Reading time only earns credit while the kid is within this many locations of the credited
+    // spot. Skimming far ahead and waiting there earns nothing.
+    const CREDIT_WINDOW = 10;
 
     function markActivity() {
       lastActivityRef.current = Date.now();
@@ -898,8 +901,13 @@ export default function Reader({
 
     function credit() {
       accumulate();
+      // Credit follows where the kid is actually reading: never past the location on screen, and
+      // only while that is close to the credited spot. Time spent far ahead is not banked.
+      const viewLoc = lastLocRef.current;
+      const farAhead = viewLoc - creditedMaxRef.current > CREDIT_WINDOW;
+      if (farAhead) readMsRef.current = 0;
       const affordable = Math.floor(readMsRef.current / LOCATION_MS);
-      const gap = furthestRef.current - creditedMaxRef.current;
+      const gap = farAhead ? 0 : Math.min(furthestRef.current, viewLoc) - creditedMaxRef.current;
       const sessionAffordable = sessionMsRef.current / LOCATION_MS;
       if (newPagesRef.current <= sessionAffordable) {
         setHint(false);
