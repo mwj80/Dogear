@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { readKidSession } from "@/lib/kid-auth";
 import { ensureSchema } from "@/lib/ensure-schema";
+import { isEpubBytes } from "@/lib/book-locations";
 
 const EPUB_URL =
   /^https:\/\/www\.gutenberg\.org\/cache\/epub\/\d+\/pg\d+\.epub$/;
@@ -58,14 +59,14 @@ export async function GET(req: NextRequest) {
     };
     let res: Response | null = null;
     try {
-      res = await fetch(url, { headers, redirect: "follow" });
+      res = await fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(10_000) });
     } catch {
       res = null;
     }
     if (!res || !res.ok) {
       const mirror = url.replace("https://www.gutenberg.org", "https://gutenberg.pglaf.org");
       try {
-        const alt = await fetch(mirror, { headers, redirect: "follow" });
+        const alt = await fetch(mirror, { headers, redirect: "follow", signal: AbortSignal.timeout(10_000) });
         if (alt.ok) res = alt;
       } catch {
         // keep the first failure
@@ -78,7 +79,13 @@ export async function GET(req: NextRequest) {
       );
     }
     const buffer = Buffer.from(await res.arrayBuffer());
-    if (buffer.length > 0 && buffer.length <= MAX_STORE) {
+    // Only a real EPUB is stored or served. An HTML error or maintenance page sent with 200
+    // would otherwise be saved in book_files and served as the book from then on.
+    if (!isEpubBytes(buffer, res.headers.get("content-type"))) {
+      console.error("EPUB proxy: upstream did not send an epub", url, res.headers.get("content-type"), buffer.length);
+      return NextResponse.json({ error: "Upstream did not send a book" }, { status: 502 });
+    }
+    if (buffer.length <= MAX_STORE) {
       try {
         await db`
           INSERT INTO book_files (url, content, size_bytes)

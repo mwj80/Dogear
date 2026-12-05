@@ -7,6 +7,20 @@ import { sql } from "./db";
 export const CHARS_PER_LOCATION = 1600;
 
 const MAX_STORE = 25 * 1024 * 1024;
+
+/** True only for a real EPUB download: a zip (starts "PK" 3 4), at least 1 KB, not sent as text or HTML.
+ *  An HTML error or maintenance page answered with 200 must never be counted, stored or served. */
+export function isEpubBytes(buffer: Buffer, contentType?: string | null): boolean {
+  if (contentType && /^\s*text\//i.test(contentType)) return false;
+  return (
+    buffer.length >= 1024 &&
+    buffer[0] === 0x50 &&
+    buffer[1] === 0x4b &&
+    buffer[2] === 0x03 &&
+    buffer[3] === 0x04
+  );
+}
+
 const EPUB_URL =
   /^https:\/\/www\.gutenberg\.org\/cache\/epub\/\d+\/pg\d+\.epub$/;
 
@@ -172,7 +186,11 @@ async function loadEpubBytes(epubPath: string): Promise<Buffer | null> {
     return null;
   }
   const buffer = Buffer.from(await res.arrayBuffer());
-  if (buffer.length > 0 && buffer.length <= MAX_STORE) {
+  if (!isEpubBytes(buffer, res.headers.get("content-type"))) {
+    console.error("book-locations not an epub", url, res.headers.get("content-type"), buffer.length);
+    return null;
+  }
+  if (buffer.length <= MAX_STORE) {
     try {
       await db`
         INSERT INTO book_files (url, content, size_bytes)
