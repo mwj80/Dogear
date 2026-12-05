@@ -15,10 +15,40 @@ export type CatalogResult = {
   error?: string;
 };
 
+const AMP = String.fromCharCode(38);
+
+function safeChar(code: number): string | null {
+  if (!Number.isFinite(code) || code < 1 || code > 0x10ffff) return null;
+  if (code >= 0xd800 && code <= 0xdfff) return null;
+  return String.fromCodePoint(code);
+}
+
+/** Decode the XML character references in OPDS text: the five named ones and numeric ones. */
+function decodeXml(text: string): string {
+  return text
+    .replace(new RegExp(AMP + "#(\\d+);", "g"), (m, digits) => safeChar(Number(digits)) ?? m)
+    .replace(new RegExp(AMP + "#[xX]([0-9a-fA-F]+);", "g"), (m, hex) => safeChar(parseInt(hex, 16)) ?? m)
+    .split(AMP + "lt;").join("<")
+    .split(AMP + "gt;").join(">")
+    .split(AMP + "quot;").join('"')
+    .split(AMP + "apos;").join("'")
+    .split(AMP + "amp;").join(AMP);
+}
+
 function tagText(entry: string, tag: string) {
   const match = entry.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "i"));
-  return match ? match[1].replace(/<[^>]+>/g, "").trim() : "";
+  return match ? decodeXml(match[1].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim() : "";
 }
+
+/** OPDS search entries put the author in <content>, but some put "3411 downloads" there instead. */
+function opdsAuthor(content: string): string {
+  const text = content.trim();
+  return !text || /^[\d,.\s]+downloads?$/i.test(text) ? "Unknown" : text;
+}
+
+/** OPDS marks books that are not in English with the language in brackets after the title. */
+const NON_ENGLISH_TITLE =
+  /\((French|Finnish|German|Spanish|Italian|Dutch|Portuguese|Latin|Tagalog|Swedish|Danish|Norwegian|Hungarian|Esperanto|Chinese|Japanese|Greek|Russian|Polish|Catalan|Czech|Welsh|Icelandic|Galician|Irish|Afrikaans|Hebrew|Arabic|Romanian|Serbian|Ukrainian|Bulgarian|Slovenian|Slovak|Croatian|Estonian|Latvian|Lithuanian|Korean|Bengali|Yiddish|Occitan|Frisian|Breton|Gaelic|Scots|Maori|Sanskrit|Old English|Middle English|Interlingua|Cebuano|Iloko|Bodo|Friulian|Turkish|Persian|Hindi|Basque|Faroese|Romani|Nahuatl|Inuktitut|Cherokee|Navajo)\)/i;
 
 export type BookLookup = { title: string; author: string } | "not_found" | null;
 
@@ -158,14 +188,14 @@ export async function searchGutendex(opts: {
       const idMatch = idUrl.match(/\/ebooks\/(\d+)\.opds/);
       if (!idMatch) continue;
       const title = tagText(entry, "title");
-      if (!title || /\(French\)|\(Finnish\)|\(German\)|\(Spanish\)|\(Italian\)/i.test(title)) {
+      if (!title || NON_ENGLISH_TITLE.test(title)) {
         continue;
       }
       const gutenbergId = Number(idMatch[1]);
       hits.push({
         gutenbergId,
         title,
-        author: tagText(entry, "content"),
+        author: opdsAuthor(tagText(entry, "content")),
         subjects: [],
         epubUrl: `https://www.gutenberg.org/cache/epub/${gutenbergId}/pg${gutenbergId}.epub`,
         coverUrl: gutenbergCoverUrl(gutenbergId),
