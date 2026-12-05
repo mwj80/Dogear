@@ -499,6 +499,33 @@ export default function Reader({
               zip.file(titlePath, titleHtml);
               let opf = await zip.file(opfName)!.async("string");
               if (!opf.includes('id="litloot-title"')) {
+                // Drop a final spine file that holds only the Project Gutenberg license. The content
+                // hook removes #pg-footer, so that file would render as a blank last page.
+                try {
+                  const refs = Array.from(opf.matchAll(/<itemref\b[^>]*idref="([^"]+)"[^>]*>/g)) as RegExpMatchArray[];
+                  const lastRef = refs[refs.length - 1];
+                  if (refs.length > 2 && lastRef) {
+                    const lastId = lastRef[1];
+                    const itemTag = Array.from(opf.matchAll(/<item\b[^>]*>/g))
+                      .map((m) => (m as RegExpMatchArray)[0])
+                      .find((t) => t.includes(`id="${lastId}"`));
+                    const href = itemTag?.match(/href="([^"]+)"/)?.[1];
+                    const file = href ? zip.file(dir + decodeURIComponent(href)) : null;
+                    if (file) {
+                      const html: string = await file.async("string");
+                      const bodyAt = html.search(/<body\b/i);
+                      const text = (bodyAt >= 0 ? html.slice(bodyAt) : html)
+                        .replace(/<[^>]*>/g, " ")
+                        .replace(/\s+/g, " ");
+                      const marker = text.search(/\*\*\*\s*END OF TH(E|IS) PROJECT GUTENBERG/i);
+                      if (html.includes('id="pg-footer"') && marker >= 0 && marker < 200) {
+                        opf = opf.replace(lastRef[0], "");
+                      }
+                    }
+                  }
+                } catch {
+                  // Keep the spine as it is
+                }
                 opf = opf.replace(
                   /<\/manifest>/,
                   '  <item id="litloot-title" href="litloot-title.html" media-type="application/xhtml+xml"/>\n</manifest>'
