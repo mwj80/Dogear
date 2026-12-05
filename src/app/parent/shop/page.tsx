@@ -26,7 +26,10 @@ export default async function ParentShopPage({
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
-  const q = String(params.q ?? "").trim();
+  // Cap the search at 100 characters, and make % and _ match themselves in the title/author
+  // search instead of acting as wildcards.
+  const q = String(params.q ?? "").trim().slice(0, 100);
+  const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const genre = String(params.genre ?? "").trim();
   const error = String(params.error ?? "").trim();
   const addedTitle = params.added === "1" ? String(params.title ?? "").trim() : "";
@@ -50,7 +53,7 @@ export default async function ParentShopPage({
            COALESCE(price_cents, 0) AS price_cents,
            series, series_number, teaser, cover_url, age_min, age_max, publisher, source, drm_required
     FROM books
-    WHERE (${q} = '' OR title ILIKE ${'%' + q + '%'} OR author ILIKE ${'%' + q + '%'})
+    WHERE (${q} = '' OR title ILIKE ${like} OR author ILIKE ${like})
       AND (${genre} = '' OR genre = ${genre})
     ORDER BY COALESCE(series, title), series_number NULLS LAST, title
   `) as { id: string; slug: string; title: string; author: string; genre: string; price_cents: number; series: string | null; series_number: number | null; teaser: string | null; cover_url: string | null; age_min: number | null; age_max: number | null; publisher: string | null; source: string | null; drm_required: boolean }[];

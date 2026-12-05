@@ -25,7 +25,10 @@ export default async function KidShopPage({
   await assertKidAccess(childId);
   if (!isUuid(childId)) notFound();
   const filters = await searchParams;
-  const q = String(filters.q ?? "").trim();
+  // Cap the search at 100 characters, and make % and _ match themselves in the title/author
+  // search instead of acting as wildcards.
+  const q = String(filters.q ?? "").trim().slice(0, 100);
+  const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const genre = String(filters.genre ?? "").trim();
   const error = String(filters.error ?? "").trim();
   const addedTitle = filters.added === "1" ? String(filters.title ?? "").trim() : "";
@@ -81,7 +84,7 @@ export default async function KidShopPage({
       SELECT 1 FROM kid_books kb
       WHERE kb.child_id = ${kid.id}::uuid AND kb.book_id = b.id
     )
-      AND (${q} = '' OR b.title ILIKE ${'%' + q + '%'} OR b.author ILIKE ${'%' + q + '%'})
+      AND (${q} = '' OR b.title ILIKE ${like} OR b.author ILIKE ${like})
       AND (${genre} = '' OR b.genre = ${genre})
       -- Full catalog off: only the curated kids classics, not books imported from Project Gutenberg.
       AND (${allowAdult} OR b.slug NOT LIKE 'gutenberg-%')
