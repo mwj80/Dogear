@@ -232,6 +232,9 @@ export default function Reader({
   const creditRef = useRef<() => void>(() => {});
   const [hint, setHint] = useState(false);
   const [total, setTotal] = useState(0);
+  // The page total is only shown once it rests on a measurement (see the relocated handler),
+  // so the unmeasured first guess is never put on screen.
+  const [totalKnown, setTotalKnown] = useState(false);
   const [locTotal, setLocTotal] = useState(0);
   const [status, setStatus] = useState("Loading book\u2026");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -437,7 +440,10 @@ export default function Reader({
     async function boot() {
       try {
         const stored = Number(localStorage.getItem(`ll-spl:${childId || "parent"}:${bookId}`));
-        if (Number.isFinite(stored) && stored > 0.5 && stored < 20) splRef.current = stored;
+        if (Number.isFinite(stored) && stored > 0.5 && stored < 20) {
+          splRef.current = stored;
+          setTotalKnown(true);
+        }
         displaySplRef.current = splRef.current;
         await loadScript(
           "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
@@ -736,6 +742,9 @@ export default function Reader({
             totalRef.current = visualTotal;
             setTotal(visualTotal);
           }
+          // Show the total once 3 locations have been measured, when a turn lands on the real last
+          // screen, or (set in boot) when this book already has a learned screens-per-location.
+          if (locsFwdRef.current >= 3 || (turningRef.current && dirRef.current === 1 && loc?.atEnd)) setTotalKnown(true);
           pageNow = Math.max(1, Math.min(visualTotal, pageNow));
           pageRef.current = pageNow;
           viewRef.current = pageNow;
@@ -1162,7 +1171,7 @@ export default function Reader({
             ) : (
               <p className={pageStatus}>
                 Page {page}
-                {total ? ` of ${total}` : ""}
+                {total && totalKnown ? ` of ${total}` : ""}
               </p>
             )}
             {rewardAhead ? (
