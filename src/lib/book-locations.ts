@@ -54,6 +54,18 @@ function stripToText(html: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
+/** Drop the Project Gutenberg license header and footer text: everything up to the
+ *  "*** START OF THE PROJECT GUTENBERG ... ***" line and from "*** END OF THE PROJECT GUTENBERG"
+ *  on. The reader removes the same parts, so they are not pages a kid can reach. */
+function stripGutenbergBoilerplate(text: string): string {
+  let out = text;
+  const start = out.match(/\*\*\*\s*START OF TH(E|IS) PROJECT GUTENBERG[^*]*\*\*\*/i);
+  if (start && start.index !== undefined) out = out.slice(start.index + start[0].length);
+  const end = out.search(/\*\*\*\s*END OF TH(E|IS) PROJECT GUTENBERG/i);
+  if (end >= 0) out = out.slice(0, end);
+  return out.trim();
+}
+
 function isContentHtml(name: string): boolean {
   const lower = name.toLowerCase();
   if (!/\.(html|xhtml|htm)$/.test(lower)) return false;
@@ -104,7 +116,7 @@ export async function countLocationsFromEpub(buffer: Buffer): Promise<number | n
     if (!file) continue;
     try {
       const text = await file.async("string");
-      chars += stripToText(text).length;
+      chars += stripGutenbergBoilerplate(stripToText(text)).length;
     } catch {
       // skip unreadable entry
     }
@@ -116,7 +128,7 @@ export async function countLocationsFromEpub(buffer: Buffer): Promise<number | n
       if (!file) continue;
       try {
         const text = await file.async("string");
-        chars += stripToText(text).length;
+        chars += stripGutenbergBoilerplate(stripToText(text)).length;
       } catch {
         // skip
       }

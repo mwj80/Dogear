@@ -526,6 +526,24 @@ export default function Reader({
                 } catch {
                   // Keep the spine as it is
                 }
+                // Remove the Project Gutenberg license header and footer from the book files themselves,
+                // so epub.js does not count them as pages a kid can never reach. book-locations.ts
+                // skips the same text when it counts the book on the server.
+                try {
+                  const names = Object.keys(zip.files).filter((n) => /\.(x?html?)$/i.test(n));
+                  for (const name of names) {
+                    const f = zip.file(name);
+                    if (!f) continue;
+                    const src: string = await f.async("string");
+                    if (!src.includes('id="pg-header"') && !src.includes('id="pg-footer"')) continue;
+                    const doc = new DOMParser().parseFromString(src, "application/xhtml+xml");
+                    if (doc.getElementsByTagName("parsererror").length) continue;
+                    doc.querySelectorAll("#pg-header, #pg-footer").forEach((el) => el.remove());
+                    zip.file(name, new XMLSerializer().serializeToString(doc));
+                  }
+                } catch {
+                  // Keep the files as they are
+                }
                 opf = opf.replace(
                   /<\/manifest>/,
                   '  <item id="litloot-title" href="litloot-title.html" media-type="application/xhtml+xml"/>\n</manifest>'
