@@ -83,10 +83,13 @@ export default async function KidShopPage({
     )
       AND (${q} = '' OR b.title ILIKE ${'%' + q + '%'} OR b.author ILIKE ${'%' + q + '%'})
       AND (${genre} = '' OR b.genre = ${genre})
+      -- Full catalog off: only the curated kids classics, not books imported from Project Gutenberg.
+      AND (${allowAdult} OR b.slug NOT LIKE 'gutenberg-%')
     ORDER BY COALESCE(b.series, b.title), b.series_number NULLS LAST, b.title
   `) as { id: string; slug: string; title: string; author: string; genre: string; price_cents: number; series: string | null; series_number: number | null; teaser: string | null; cover_url: string | null }[];
 
-  const catalogResult = q ? await searchGutendex({ q, allowAdult }) : { hits: [] };
+  // Full catalog off: no Project Gutenberg search at all (adding one would be refused anyway).
+  const catalogResult = q && allowAdult ? await searchGutendex({ q, allowAdult }) : { hits: [] };
   const knownRows = (await db`SELECT slug FROM books WHERE slug LIKE 'gutenberg-%'`) as { slug: string }[];
   const knownSlugs = new Set(knownRows.map((row) => row.slug));
   const freshCatalog = catalogResult.hits.filter((hit) => !knownSlugs.has(`gutenberg-${hit.gutenbergId}`));

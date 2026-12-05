@@ -99,10 +99,14 @@ export async function addOrBuyBook(formData: FormData) {
     const db = sql();
 
     const bookRows = await db`
-      SELECT id, title, price_cents FROM books WHERE id = ${bookId}::uuid LIMIT 1
+      SELECT id, title, price_cents, slug FROM books WHERE id = ${bookId}::uuid LIMIT 1
     `;
-    const book = bookRows[0] as { id: string; title: string; price_cents: number } | undefined;
+    const book = bookRows[0] as { id: string; title: string; price_cents: number; slug: string | null } | undefined;
     if (!book) fail(back, "Book not found.");
+    // Same rule as addCatalogBook: a kid without the full catalog cannot add an imported Gutenberg book.
+    if (by === "self" && !buyer.canBrowseAdult && String(book.slug ?? "").startsWith("gutenberg-")) {
+      fail(back, "This kid is not allowed to search the full catalog.");
+    }
 
     const price = Number(book.price_cents || 0);
     const note = `Purchase: ${book.title}`;
