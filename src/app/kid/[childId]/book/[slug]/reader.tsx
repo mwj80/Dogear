@@ -693,8 +693,18 @@ export default function Reader({
             // only by how far the text moved, the same rule boot uses when it restores a position.
             pageNow = pageRef.current + Math.round((at - lastLocRef.current) * displaySplRef.current);
           }
-          const visualTotal = Math.max(totalRef.current, pageNow);
-          if (visualTotal > totalRef.current) {
+          let visualTotal = Math.max(totalRef.current, pageNow);
+          // Let the total follow this session's measured screens per location (up or down) when it
+          // is clearly off, and snap it on the book's last location, so it can't stay inflated.
+          if (turningRef.current && dirRef.current === 1) {
+            if (at >= length - 1) {
+              visualTotal = pageNow;
+            } else if (locsFwdRef.current >= 3) {
+              const est = pageNow + Math.round((length - 1 - at) * splRef.current);
+              if (Math.abs(est - totalRef.current) > Math.max(2, totalRef.current * 0.1)) visualTotal = Math.max(pageNow, est);
+            }
+          }
+          if (visualTotal !== totalRef.current) {
             totalRef.current = visualTotal;
             setTotal(visualTotal);
           }
@@ -770,7 +780,15 @@ export default function Reader({
               } else {
                 seed = Math.max(1, saved.page);
               }
-              totalRef.current = Math.max(saved.total, seed);
+              const est = Math.max(1, Math.round(length * displaySplRef.current));
+              const learned = localStorage.getItem(`ll-spl:${childId || "parent"}:${bookId}`) !== null;
+              if (learned && saved.total > 0 && (saved.total > est * 1.25 || saved.total < est * 0.8)) {
+                // The saved numbers came from an estimate that was clearly off. Rescale them once.
+                seed = Math.max(1, Math.round(seed * est / saved.total));
+                totalRef.current = Math.max(est, seed);
+              } else {
+                totalRef.current = Math.max(saved.total, seed);
+              }
               setTotal(totalRef.current);
               restored = true;
             }
