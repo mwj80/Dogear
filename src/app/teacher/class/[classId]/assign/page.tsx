@@ -5,15 +5,19 @@ import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { requireTeacher } from "@/lib/teacher-access";
 import { AssignForm } from "./form";
+import { TeacherGutenbergSearch } from "../../../gutenberg-search";
+import { searchNewGutenbergBooks } from "@/lib/gutenberg-import";
 
 export default async function AssignPage({
   params,
   searchParams
 }: {
   params: Promise<{ classId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; q?: string }>;
 }) {
-  const formError = String((await searchParams).error ?? "").trim();
+  const query = await searchParams;
+  const formError = String(query.error ?? "").trim();
+  const q = String(query.q ?? "").trim().slice(0, 100);
   const { classId } = await params;
   if (!isUuid(classId)) notFound();
   const teacher = await requireTeacher();
@@ -31,7 +35,7 @@ export default async function AssignPage({
   // Imported books show to a teacher only when a kid in one of their classes (or their own
   // household) holds the book, or one of their classes already has it assigned.
   const books = (await db`
-    SELECT id, title FROM books
+    SELECT id, slug, title, author FROM books
     WHERE books.slug NOT LIKE 'gutenberg-%'
        OR EXISTS (
          SELECT 1 FROM kid_books kb
@@ -47,8 +51,13 @@ export default async function AssignPage({
     ORDER BY title
   `) as {
     id: string;
+    slug: string;
     title: string;
+    author: string;
   }[];
+
+  // Project Gutenberg results: the same search as the shop, minus the books this teacher can already see.
+  const catalog = q ? await searchNewGutenbergBooks(q, books) : { hits: [], error: "" };
 
   return (
     <main>
@@ -56,8 +65,19 @@ export default async function AssignPage({
       {formError && <div className="warning">{formError}</div>}
       <h1>Assign to {klass.name}</h1>
 
+      <TeacherGutenbergSearch
+        q={q}
+        hitCount={catalog.hits.length}
+        error={catalog.error}
+        clearHref={`/teacher/class/${klass.id}/assign`}
+      />
+
       <div className="card">
-        <AssignForm classId={klass.id} books={books} />
+        <AssignForm
+          classId={klass.id}
+          books={books.map((book) => ({ id: book.id, title: book.title }))}
+          gutenbergHits={catalog.hits.map((hit) => ({ gutenbergId: hit.gutenbergId, title: hit.title, author: hit.author }))}
+        />
       </div>
     </main>
   );

@@ -8,6 +8,7 @@ import { SubmitButton } from "../../../../submit-button";
 export function EditForm({
   assignment,
   books,
+  gutenbergHits = [],
   hasProgress
 }: {
   assignment: {
@@ -19,6 +20,7 @@ export function EditForm({
     due_date: string | null;
   };
   books: { id: string; title: string }[];
+  gutenbergHits?: { gutenbergId: number; title: string; author: string }[];
   hasProgress?: boolean;
 }) {
   const [goal, setGoal] = useState(
@@ -45,6 +47,15 @@ export function EditForm({
                 {book.title}
               </option>
             ))}
+            {gutenbergHits.length > 0 && (
+              <optgroup label="From Project Gutenberg (added to LitLoot when you save)">
+                {gutenbergHits.map((hit) => (
+                  <option key={hit.gutenbergId} value={`gb:${hit.gutenbergId}`}>
+                    {hit.title}{hit.author ? ` — ${hit.author}` : ""}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
         <label>

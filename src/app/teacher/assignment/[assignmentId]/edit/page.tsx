@@ -5,17 +5,20 @@ import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { requireTeacher } from "@/lib/teacher-access";
 import { EditForm } from "./form";
+import { TeacherGutenbergSearch } from "../../../gutenberg-search";
+import { searchNewGutenbergBooks } from "@/lib/gutenberg-import";
 
 export default async function EditAssignmentPage({
   params,
   searchParams
 }: {
   params: Promise<{ assignmentId: string }>;
-  searchParams: Promise<{ error?: string; saved?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; q?: string }>;
 }) {
   const query = await searchParams;
   const formError = String(query.error ?? "").trim();
   const saved = query.saved === "1";
+  const q = String(query.q ?? "").trim().slice(0, 100);
   const { assignmentId } = await params;
   if (!isUuid(assignmentId)) notFound();
   const teacher = await requireTeacher();
@@ -46,7 +49,7 @@ export default async function EditAssignmentPage({
   // Imported books show to a teacher only when a kid in one of their classes (or their own
   // household) holds the book, or one of their classes already has it assigned.
   const books = (await db`
-    SELECT id, title FROM books
+    SELECT id, slug, title, author FROM books
     WHERE books.slug NOT LIKE 'gutenberg-%'
        OR EXISTS (
          SELECT 1 FROM kid_books kb
@@ -62,8 +65,13 @@ export default async function EditAssignmentPage({
     ORDER BY title
   `) as {
     id: string;
+    slug: string;
     title: string;
+    author: string;
   }[];
+
+  // Project Gutenberg results: the same search as the shop, minus the books this teacher can already see.
+  const catalog = q ? await searchNewGutenbergBooks(q, books) : { hits: [], error: "" };
   const started = await db`
     SELECT 1
     FROM progress p
@@ -87,9 +95,21 @@ export default async function EditAssignmentPage({
       <h1>Edit assignment</h1>
       <p className="muted">{assignment.class_name} · {assignment.title}</p>
 
+      <TeacherGutenbergSearch
+        q={q}
+        hitCount={catalog.hits.length}
+        error={catalog.error}
+        clearHref={`/teacher/assignment/${assignment.id}/edit`}
+      />
+
       <div className="card">
         <h2>Details</h2>
-        <EditForm assignment={assignment} books={books} hasProgress={hasProgress} />
+        <EditForm
+          assignment={assignment}
+          books={books.map((book) => ({ id: book.id, title: book.title }))}
+          gutenbergHits={catalog.hits.map((hit) => ({ gutenbergId: hit.gutenbergId, title: hit.title, author: hit.author }))}
+          hasProgress={hasProgress}
+        />
       </div>
     </main>
   );

@@ -7,10 +7,12 @@ import { SubmitButton } from "../../../../submit-button";
 
 export function AssignForm({
   classId,
-  books
+  books,
+  gutenbergHits = []
 }: {
   classId: string;
   books: { id: string; title: string }[];
+  gutenbergHits?: { gutenbergId: number; title: string; author: string }[];
 }) {
   const [goal, setGoal] = useState("finish");
   const [added, setAdded] = useState<string | null>(null);
@@ -44,6 +46,15 @@ export function AssignForm({
                 {book.title}
               </option>
             ))}
+            {gutenbergHits.length > 0 && (
+              <optgroup label="From Project Gutenberg (added to LitLoot when you assign)">
+                {gutenbergHits.map((hit) => (
+                  <option key={hit.gutenbergId} value={`gb:${hit.gutenbergId}`}>
+                    {hit.title}{hit.author ? ` — ${hit.author}` : ""}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
         <label>
