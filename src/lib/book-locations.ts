@@ -179,6 +179,56 @@ export async function countLocationsFromEpub(buffer: Buffer): Promise<number | n
   return locations;
 }
 
+/** What came back from a Gutenberg EPUB download (see downloadGutenbergEpub). */
+export type EpubDownload = {
+  buffer: Buffer<ArrayBuffer> | null;
+  /** HTTP status when www.gutenberg.org answered with an error; null for a timeout or network error. */
+  status: number | null;
+  /** www.gutenberg.org answered 200 with something that is not an EPUB (for example an HTML page). */
+  notEpub: boolean;
+  contentType: string | null;
+  length: number;
+};
+
+/** Download an allow-listed Gutenberg EPUB URL. www.gutenberg.org is tried first (10 s, body included).
+ *  When it fails, times out, stops sending, or sends something that is not an EPUB, the same path is
+ *  tried once on gutenberg.pglaf.org (10 s). That mirror serves the same file byte for byte. The
+ *  mirror URL is built from the checked URL only, so no other host can be reached. A first-host
+ *  success makes exactly one request. The failure details returned are the first host's. */
+export async function downloadGutenbergEpub(url: string): Promise<EpubDownload> {
+  const headers = {
+    "User-Agent": "Mozilla/5.0 (compatible; LitLoot/1.0; +https://litloot.us)",
+    Accept: "application/epub+zip, application/octet-stream, */*",
+  };
+  const mirror = url.replace("https://www.gutenberg.org", "https://gutenberg.pglaf.org");
+  const out: EpubDownload = { buffer: null, status: null, notEpub: false, contentType: null, length: 0 };
+  const targets = mirror === url ? [url] : [url, mirror];
+  for (let i = 0; i < targets.length; i++) {
+    try {
+      const res = await fetch(targets[i], { headers, redirect: "follow", signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) {
+        if (i === 0) out.status = res.status;
+        continue;
+      }
+      const buffer = Buffer.from(await res.arrayBuffer());
+      // An HTML error or maintenance page sent with 200 must never be counted, stored or served.
+      if (!isEpubBytes(buffer, res.headers.get("content-type"))) {
+        if (i === 0) {
+          out.notEpub = true;
+          out.contentType = res.headers.get("content-type");
+          out.length = buffer.length;
+        }
+        continue;
+      }
+      out.buffer = buffer;
+      return out;
+    } catch {
+      // timeout, network error, or a body that stopped: try the next host
+    }
+  }
+  return out;
+}
+
 async function loadEpubBytes(epubPath: string): Promise<Buffer | null> {
   const pathStr = String(epubPath || "");
 
@@ -214,32 +264,11 @@ async function loadEpubBytes(epubPath: string): Promise<Buffer | null> {
     return row.content instanceof Buffer ? row.content : Buffer.from(row.content);
   }
 
-  const headers = {
-    "User-Agent": "Mozilla/5.0 (compatible; LitLoot/1.0; +https://litloot.us)",
-    Accept: "application/epub+zip, application/octet-stream, */*",
-  };
-  let res: Response | null = null;
-  try {
-    res = await fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(10_000) });
-  } catch {
-    res = null;
-  }
-  if (!res || !res.ok) {
-    const mirror = url.replace("https://www.gutenberg.org", "https://gutenberg.pglaf.org");
-    try {
-      const alt = await fetch(mirror, { headers, redirect: "follow", signal: AbortSignal.timeout(10_000) });
-      if (alt.ok) res = alt;
-    } catch {
-      // keep failure
-    }
-  }
-  if (!res || !res.ok) {
-    console.error("book-locations fetch failed", url, res?.status);
-    return null;
-  }
-  const buffer = Buffer.from(await res.arrayBuffer());
-  if (!isEpubBytes(buffer, res.headers.get("content-type"))) {
-    console.error("book-locations not an epub", url, res.headers.get("content-type"), buffer.length);
+  const dl = await downloadGutenbergEpub(url);
+  const buffer = dl.buffer;
+  if (!buffer) {
+    if (dl.notEpub) console.error("book-locations not an epub", url, dl.contentType, dl.length);
+    else console.error("book-locations fetch failed", url, dl.status);
     return null;
   }
   if (buffer.length <= MAX_STORE) {
