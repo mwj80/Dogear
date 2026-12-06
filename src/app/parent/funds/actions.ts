@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { stripe, hasStripe } from "@/lib/stripe";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
+import { isHouseholdFrozen } from "@/lib/fraud";
 
 export async function createCheckoutSession(formData: FormData) {
   if (!hasStripe()) {
@@ -23,6 +24,9 @@ export async function createCheckoutSession(formData: FormData) {
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
+  if (await isHouseholdFrozen(household.household_id)) {
+    redirect("/parent/funds?error=frozen");
+  }
 
   const h = await headers();
   const host = (h.get("x-forwarded-host") || h.get("host") || "").split(",")[0].trim();

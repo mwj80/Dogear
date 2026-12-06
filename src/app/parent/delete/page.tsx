@@ -44,7 +44,7 @@ export default async function DeleteAccountPage({
       </header>
       <h1>Delete account</h1>
       <p>
-        Deleting permanently removes your household, kids, reading progress, rewards, and balance records. It cannot be undone, and it is not a refund.
+        Deleting permanently removes your household, kids, reading progress, and rewards. It cannot be undone, and it is not a refund. A record of payments and gift cards is kept for fraud prevention and accounting.
       </p>
       <p>
         Available balance: {money(pot)}. Unredeemed gift cards: {open}.
@@ -65,6 +65,13 @@ export default async function DeleteAccountPage({
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">
             Still outstanding: {money(pot)} balance, {open} unredeemed gift card{open === 1 ? "" : "s"}. Nothing was deleted.
+          </p>
+        </div>
+      )}
+      {error === "frozen" && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p className="overdue">
+            This account has a payment issue under review, so it can't be deleted yet. Contact support at info@litloot.net. Nothing was deleted.
           </p>
         </div>
       )}

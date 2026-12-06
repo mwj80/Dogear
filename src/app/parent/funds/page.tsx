@@ -54,6 +54,11 @@ export default async function AddFundsPage({
           <p>Enter a whole dollar amount from $1 to $500.</p>
         </div>
       )}
+      {error === "frozen" && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p>Adding funds is paused on this account while a payment issue is reviewed. Contact support at info@litloot.net.</p>
+        </div>
+      )}
       {error === "stripe" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p>Payments are not configured yet.</p>
