@@ -7,6 +7,7 @@ import { isUuid } from "@/lib/ids";
 import { etDay } from "@/lib/today";
 import { enrolledKid, teacherUser } from "@/lib/teacher-access";
 import { ensurePageLog } from "@/lib/page-log";
+import { goalProgressLabel } from "@/lib/progress-pct";
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
@@ -180,14 +181,11 @@ export default async function TeacherKidPage({
                 ? total > 0 && max >= total - 1
                 : max >= target;
             const overdue = !done && !!assignment.due_date && assignment.due_date < today;
-            const shown =
-              assignment.criteria_type === "finish_book"
-                ? total > 0
-                  ? `${max} / ${total}`
-                  : max > 0
-                    ? `${max} / —`
-                    : "not started"
-                : `${Math.min(max, target)} / ${target}`;
+            const shown = goalProgressLabel(
+              assignment.criteria_type,
+              max,
+              assignment.criteria_type === "finish_book" ? total : target
+            );
             const due = dueLabel(assignment.due_date, today, done);
             const statusClass = done ? "unlocked" : overdue ? "overdue" : "";
             return (

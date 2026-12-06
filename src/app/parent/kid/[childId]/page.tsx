@@ -10,7 +10,7 @@ import { isLegacyDual } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensurePageLog } from "@/lib/page-log";
 import { streakEndingToday } from "@/lib/check-unlocks";
-import { bookPercent } from "@/lib/progress-pct";
+import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import CopyCode from "@/app/copy-code";
 import { PriorityAlerts, missingBookAlerts, bookAlert } from "../../priority-alerts";
 
@@ -345,10 +345,7 @@ export default async function KidProgressPage({
                         ? total > 0 && max >= total - 1
                         : max >= target;
                     const overdue = !done && !!assignment.due_date && assignment.due_date < today;
-                    const shown =
-                      assignment.criteria_type === "finish_book"
-                        ? `${max} / ${total || "?"}`
-                        : `${Math.min(max, target)} / ${target}`;
+                    const shown = goalProgressLabel(assignment.criteria_type, max, assignment.criteria_type === "finish_book" ? total : target);
                     const due = dueLabel(assignment.due_date, today, done);
                     return (
                       <li
@@ -476,7 +473,9 @@ export default async function KidProgressPage({
                 <p className={unlocked ? "unlocked" : "muted"} style={{ margin: "0 0 0.2rem", fontSize: "0.85rem" }}>
                   {unlocked
                     ? `Unlocked ${etDayOf(reward.unlocked_at)}${(reward.used_at || reward.kid_hidden_at) ? ` · Used ${etDayOf(reward.used_at ?? reward.kid_hidden_at)}` : ""}`
-                    : `${shown} / ${target || "?"}`}
+                    : reward.criteria_type === "finish_book"
+                      ? goalProgressLabel("finish_book", current, target)
+                      : `${shown} / ${target || "?"}`}
                 </p>
                 {!unlocked && target > 0 && (
                   <>
@@ -529,7 +528,7 @@ export default async function KidProgressPage({
                   {p.title}
                 </p>
                 <p className="muted" style={{ margin: "0 0 0.25rem" }}>
-                  {p.max_location} / {p.total_locations || "?"} · {pct}%
+                  {pct}%
                 </p>
                 {bookAssignments.length > 0 && (
                   <ul className="reward-list">
@@ -555,7 +554,14 @@ export default async function KidProgressPage({
                     })}
                   </ul>
                 )}
-                <div className="progress-bar">
+                <div
+                  className="progress-bar"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={pct}
+                  aria-label="Book progress"
+                >
                   <div className="progress-fill" style={{ width: `${pct}%` }} />
                 </div>
               </div>
