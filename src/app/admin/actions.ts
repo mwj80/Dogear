@@ -2,6 +2,7 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { isUuid } from "@/lib/ids";
@@ -62,6 +63,8 @@ export async function approveRelease(formData: FormData) {
   }
   revalidatePath("/admin");
   revalidatePath("/parent");
+  // P95: back to the list with a confirmation (the page words it from the database).
+  redirect(`/admin?done=${householdId ? "approved" : "noop"}&r=${releaseId}`);
 }
 
 export async function rejectRelease(formData: FormData) {
@@ -82,6 +85,7 @@ export async function rejectRelease(formData: FormData) {
   if (row?.household_id && row.reward_id) await creditBack(row.household_id, row.reward_id);
   revalidatePath("/admin");
   revalidatePath("/parent");
+  redirect(`/admin?done=${row?.household_id ? "rejected" : "noop"}&r=${releaseId}`);
 }
 
 export async function unfreezeHousehold(formData: FormData) {
@@ -96,4 +100,5 @@ export async function unfreezeHousehold(formData: FormData) {
   await processHeldReleases(householdId);
   revalidatePath("/admin");
   revalidatePath("/parent");
+  redirect(`/admin?done=unfrozen&r=${householdId}`);
 }

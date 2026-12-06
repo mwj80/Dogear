@@ -6,8 +6,12 @@ import { sql } from "@/lib/db";
 import { updateRates, approveRelease, rejectRelease, unfreezeHousehold } from "./actions";
 import { PAYOUT_RULES, holdText } from "@/lib/payout-rules";
 import { addCatalogBook } from "../parent/catalog-actions";
+import { isUuid } from "@/lib/ids";
+import { flashMessage, loadReviewSignals, SIGNAL_CARD_LIMIT } from "@/lib/review-signals";
+import { ReviewSignals } from "./review-signals";
 
 export const metadata = { title: "Admin" };
+export const dynamic = "force-dynamic";
 
 type Rates = {
   robux_dollars_per_100: string;
@@ -23,7 +27,7 @@ function updatedLabel(value: string | Date | null) {
   return iso.slice(0, 16).replace("T", " ");
 }
 
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: { searchParams?: Promise<{ done?: string; r?: string }> }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   if (!(await isAdmin())) redirect("/parent");
@@ -65,6 +69,36 @@ export default async function AdminPage() {
     WHERE h.frozen_at IS NOT NULL
     ORDER BY h.frozen_at DESC
   `) as { id: string; email: string; frozen_at: string; frozen_reason: string | null; pot_available_cents: number }[];
+  // P95: decision signals for the cards shown (first-card reviews first), and the result of the last action.
+  const signalIds = held.slice(0, SIGNAL_CARD_LIMIT).map((r) => r.id);
+  let reviews = new Map<string, import("@/lib/review-signals").Review>();
+  try {
+    reviews = await loadReviewSignals(signalIds);
+  } catch (e) {
+    console.error("admin review signals failed", e instanceof Error ? e.message : e);
+  }
+  const sp = (await searchParams) ?? {};
+  let flash: string | null = null;
+  if (sp.done && sp.r && isUuid(sp.r)) {
+    try {
+      let row: Record<string, unknown> | null = null;
+      if (sp.done === "unfrozen") {
+        row = ((await db`SELECT u.email FROM households h JOIN users u ON u.id = h.parent_user_id WHERE h.id = ${sp.r}::uuid`)[0] as Record<string, unknown>) ?? null;
+      } else if (sp.done === "approved" || sp.done === "rejected") {
+        row = ((await db`
+          SELECT rr.face_value, rr.status, rr.identifier, c.display_name AS kid,
+                 COALESCE((SELECT SUM(l.amount_cents) FROM ledger l WHERE l.reward_id = rr.reward_id AND l.kind = 'adjust' AND l.note = 'Gift card canceled after freeze (credit)'), 0)::int AS credited_cents
+          FROM reward_releases rr JOIN children c ON c.id = rr.child_id
+          WHERE rr.id = ${sp.r}::uuid
+        `)[0] as Record<string, unknown>) ?? null;
+      }
+      flash = flashMessage(sp.done, row as Parameters<typeof flashMessage>[1]);
+    } catch (e) {
+      console.error("admin flash failed", e instanceof Error ? e.message : e);
+    }
+  } else if (sp.done === "noop") {
+    flash = flashMessage("noop", null);
+  }
   const usd = (c: number) => `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toFixed(2)}`;
   const day = (v: string | null) => (v ? new Date(v).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET" : "");
 
@@ -73,6 +107,9 @@ export default async function AdminPage() {
       <header className="top">
         <Link href="/parent">Back to parent</Link>
       </header>
+      {flash && (
+        <p role="status" className="card" style={{ background: "#e8f5e9", borderColor: "#2e7d32", fontWeight: 600 }}>{flash}</p>
+      )}
       <h1>Admin rates</h1>
       <p>
         These set the cost from balance for new and edited rewards. Existing rewards keep the cost they were saved with.
@@ -122,6 +159,11 @@ export default async function AdminPage() {
               <span className="muted">
                 Unlocked {day(r.created_at)} · family since {day(r.household_created)} · loaded {usd(r.loaded)} · refunds/disputes {r.reversals} · cards sent {r.cards_sent}
               </span>
+              {signalIds.includes(r.id) ? (
+                <ReviewSignals review={reviews.get(r.id)} />
+              ) : (
+                <p className="muted" style={{ margin: "0.3rem 0" }}>Review details load for the first {SIGNAL_CARD_LIMIT} cards. Handle those first, then this one will show them.</p>
+              )}
               <div style={{ display: "flex", gap: "0.4rem", marginTop: "0.3rem", flexWrap: "wrap" }}>
                 {r.identifier === "first_review" && !r.reviewed && (
                   <form action={approveRelease}>
