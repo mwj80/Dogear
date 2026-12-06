@@ -4,7 +4,7 @@
  */
 
 export const HINT_SLOW = "Slow down a little — pages count when you read them";
-export const HINT_AHEAD = "You're ahead of your counted pages. Go back a few pages to keep earning.";
+export const HINT_AHEAD = "You're ahead of your counted pages. Go back a few pages, then close and reopen the book to keep earning.";
 export const HINT_REREAD =
   "Re-reading doesn't earn pages. Keep reading forward to new pages, or close and reopen the book to count from where you are.";
 
