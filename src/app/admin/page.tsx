@@ -3,7 +3,8 @@ import { auth } from "@clerk/nextjs/server";
 import { isAdmin } from "@/lib/admin";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { updateRates } from "./actions";
+import { updateRates, approveRelease, rejectRelease, unfreezeHousehold } from "./actions";
+import { PAYOUT_RULES, holdText } from "@/lib/payout-rules";
 import { addCatalogBook } from "../parent/catalog-actions";
 
 export const metadata = { title: "Admin" };
@@ -38,6 +39,35 @@ export default async function AdminPage() {
   };
   const updated = updatedLabel(rates.updated_at);
 
+  // P91 first-payout review queue and other held gift cards; P90 frozen households.
+  const held = (await db`
+    SELECT rr.id::text AS id, rr.identifier, rr.face_value, rr.created_at::text AS created_at,
+           rr.held_until::text AS held_until, rr.reviewed_at IS NOT NULL AS reviewed,
+           c.display_name AS kid, u.email AS parent_email, h.id::text AS household_id,
+           h.created_at::text AS household_created,
+           COALESCE((SELECT SUM(amount_cents) FROM ledger l WHERE l.household_id = h.id AND l.kind = 'load'), 0)::int AS loaded,
+           COALESCE((SELECT COUNT(*) FROM ledger l WHERE l.household_id = h.id AND l.kind = 'adjust' AND l.stripe_ref_id IS NOT NULL), 0)::int AS reversals,
+           COALESCE((SELECT COUNT(*) FROM reward_releases r2 JOIN children c2 ON c2.id = r2.child_id WHERE c2.household_id = h.id AND r2.ordered_at IS NOT NULL), 0)::int AS cards_sent
+    FROM reward_releases rr
+    JOIN children c ON c.id = rr.child_id
+    JOIN households h ON h.id = c.household_id
+    JOIN users u ON u.id = h.parent_user_id
+    WHERE rr.status = 'held'
+    ORDER BY (rr.identifier = 'first_review' AND rr.reviewed_at IS NULL) DESC, rr.created_at
+    LIMIT 100
+  `) as {
+    id: string; identifier: string; face_value: string; created_at: string; held_until: string | null; reviewed: boolean;
+    kid: string; parent_email: string; household_id: string; household_created: string; loaded: number; reversals: number; cards_sent: number;
+  }[];
+  const frozen = (await db`
+    SELECT h.id::text AS id, u.email, h.frozen_at::text AS frozen_at, h.frozen_reason, h.pot_available_cents
+    FROM households h JOIN users u ON u.id = h.parent_user_id
+    WHERE h.frozen_at IS NOT NULL
+    ORDER BY h.frozen_at DESC
+  `) as { id: string; email: string; frozen_at: string; frozen_reason: string | null; pot_available_cents: number }[];
+  const usd = (c: number) => `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toFixed(2)}`;
+  const day = (v: string | null) => (v ? new Date(v).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET" : "");
+
   return (
     <main>
       <header className="top">
@@ -69,6 +99,64 @@ export default async function AdminPage() {
         </form>
       </div>
     
+      <h2 style={{ marginTop: "2rem" }}>Gift cards on hold</h2>
+      <p className="muted">
+        A family's first gift card waits here for approval, and Approve sends it right away (no funds wait) unless the family is frozen. Later cards wait for funds to clear ({holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families, {PAYOUT_RULES.holdHoursEstablished > 0 ? holdText(PAYOUT_RULES.holdHoursEstablished) : "no wait"} once established) or for the {usd(PAYOUT_RULES.dailyPayoutCapCents)} daily limit. Reject cancels the card and returns its cost to the family balance.
+      </p>
+      {held.length === 0 ? (
+        <p className="muted">Nothing on hold.</p>
+      ) : (
+        <ul className="reward-list">
+          {held.map((r) => (
+            <li key={r.id}>
+              <strong>{r.face_value}</strong> for {r.kid} · {r.parent_email}
+              {" · "}
+              {r.identifier === "first_review" && !r.reviewed
+                ? "First gift card: needs review"
+                : r.identifier === "clearing"
+                  ? `Funds clearing${r.held_until ? ` until ${day(r.held_until)}` : ""}`
+                  : r.identifier === "daily_cap"
+                    ? "Daily limit reached"
+                    : r.identifier}
+              <br />
+              <span className="muted">
+                Unlocked {day(r.created_at)} · family since {day(r.household_created)} · loaded {usd(r.loaded)} · refunds/disputes {r.reversals} · cards sent {r.cards_sent}
+              </span>
+              <div style={{ display: "flex", gap: "0.4rem", marginTop: "0.3rem", flexWrap: "wrap" }}>
+                {r.identifier === "first_review" && !r.reviewed && (
+                  <form action={approveRelease}>
+                    <input type="hidden" name="release_id" value={r.id} />
+                    <button type="submit" className="btn btn-sm">Approve</button>
+                  </form>
+                )}
+                <form action={rejectRelease}>
+                  <input type="hidden" name="release_id" value={r.id} />
+                  <button type="submit" className="btn btn-secondary btn-sm">Reject</button>
+                </form>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h2 style={{ marginTop: "2rem" }}>Frozen families</h2>
+      <p className="muted">Frozen after a dispute or an early fraud warning: no new rewards, unlocks, gift cards, loads or account deletion.</p>
+      {frozen.length === 0 ? (
+        <p className="muted">No frozen families.</p>
+      ) : (
+        <ul className="reward-list">
+          {frozen.map((h) => (
+            <li key={h.id}>
+              {h.email} · frozen {day(h.frozen_at)} · {h.frozen_reason} · balance {usd(Number(h.pot_available_cents))}
+              <form action={unfreezeHousehold} style={{ display: "inline", marginLeft: "0.4rem" }}>
+                <input type="hidden" name="household_id" value={h.id} />
+                <button type="submit" className="btn btn-secondary btn-sm">Unfreeze</button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <h2 style={{ marginTop: "2rem" }}>Catalog</h2>
       <details open>
         <summary style={{ cursor: "pointer", fontWeight: 600 }}>Add a book to the catalog</summary>

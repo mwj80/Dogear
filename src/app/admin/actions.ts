@@ -4,6 +4,9 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { isUuid } from "@/lib/ids";
+import { creditBack } from "@/lib/fraud";
+import { processHeldReleases, tryOrderRelease } from "@/lib/check-unlocks";
 
 export async function updateRates(formData: FormData) {
   const { userId } = await auth();
@@ -32,6 +35,65 @@ export async function updateRates(formData: FormData) {
     `;
   }
 
+  revalidatePath("/admin");
+  revalidatePath("/parent");
+}
+
+// P91: first-payout review and P90 freeze, admin only.
+
+export async function approveRelease(formData: FormData) {
+  await requireAdmin();
+  const releaseId = String(formData.get("release_id") ?? "");
+  if (!isUuid(releaseId)) return;
+  const db = sql();
+  const rows = await db`
+    UPDATE reward_releases rr
+    SET reviewed_at = now(), review_result = 'approved', identifier = 'checking'
+    FROM rewards r
+    WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held' AND rr.identifier = 'first_review'
+      AND r.id = rr.reward_id
+    RETURNING r.household_id::text AS household_id
+  `;
+  const householdId = (rows[0] as { household_id?: string } | undefined)?.household_id;
+  if (householdId) {
+    // Orders now unless the funds hold or the daily cap still apply.
+    await tryOrderRelease(releaseId);
+    await processHeldReleases(householdId);
+  }
+  revalidatePath("/admin");
+  revalidatePath("/parent");
+}
+
+export async function rejectRelease(formData: FormData) {
+  await requireAdmin();
+  const releaseId = String(formData.get("release_id") ?? "");
+  if (!isUuid(releaseId)) return;
+  const db = sql();
+  const rows = await db`
+    UPDATE reward_releases rr
+    SET status = 'canceled', canceled_at = now(), reviewed_at = now(), review_result = 'rejected'
+    FROM rewards r
+    WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held'
+      AND r.id = rr.reward_id
+    RETURNING r.household_id::text AS household_id, r.id::text AS reward_id
+  `;
+  const row = rows[0] as { household_id?: string; reward_id?: string } | undefined;
+  // Nothing was ordered; what the family spent on the card goes back to its pot.
+  if (row?.household_id && row.reward_id) await creditBack(row.household_id, row.reward_id);
+  revalidatePath("/admin");
+  revalidatePath("/parent");
+}
+
+export async function unfreezeHousehold(formData: FormData) {
+  await requireAdmin();
+  const householdId = String(formData.get("household_id") ?? "");
+  if (!isUuid(householdId)) return;
+  const db = sql();
+  await db`
+    UPDATE households SET frozen_at = NULL, frozen_reason = NULL
+    WHERE id = ${householdId}::uuid
+  `;
+  await processHeldReleases(householdId);
   revalidatePath("/admin");
   revalidatePath("/parent");
 }

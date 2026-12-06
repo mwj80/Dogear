@@ -6,6 +6,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { AmountForm } from "./amount-form";
 import { hasStripe } from "@/lib/stripe";
+import { PAYOUT_RULES, holdText } from "@/lib/payout-rules";
 
 export const metadata = { title: "Add funds" };
 
@@ -20,7 +21,7 @@ function money(cents: number) {
 export default async function AddFundsPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string }>;
+  searchParams: Promise<{ error?: string; canceled?: string; left?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -54,6 +55,14 @@ export default async function AddFundsPage({
           <p>Enter a whole dollar amount from $1 to $500.</p>
         </div>
       )}
+      {error === "cap" && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p>
+            New families can add up to {`$${(PAYOUT_RULES.newFamilyFundingCapCents / 100).toFixed(0)}`} in their first {PAYOUT_RULES.fundingWindowDays} days.
+            {" "}You can add up to {`$${(Math.max(0, Number(params.left ?? 0)) / 100).toFixed(0)}`} more right now.
+          </p>
+        </div>
+      )}
       {error === "frozen" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p>Adding funds is paused on this account while a payment issue is reviewed. Contact support at info@litloot.net.</p>
@@ -66,6 +75,17 @@ export default async function AddFundsPage({
       )}
 
       <div className="card">
+        {stripeReady && (
+          <p className="muted">
+            New funds are added to your balance right away.
+            {PAYOUT_RULES.holdHoursNewFamily > 0 && (
+              <>
+                {" "}Gift cards are sent once new funds clear: {holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families
+                {PAYOUT_RULES.holdHoursEstablished > 0 ? `, ${holdText(PAYOUT_RULES.holdHoursEstablished)} after that` : ", no wait after that"}.
+              </>
+            )}
+          </p>
+        )}
         {stripeReady ? (
           <AmountForm />
         ) : (
