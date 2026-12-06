@@ -8,7 +8,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { ensureClassics } from "@/lib/ensure-classics";
 import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
-import { searchGutendex, freshCatalogHits, relevantCatalogHits } from "@/lib/gutendex";
+import { searchGutendex, freshCatalogHits, relevantCatalogHits, localSearchTerms } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "../purchase-actions";
 import { ParentHeader } from "../header";
 
@@ -30,6 +30,7 @@ export default async function ParentShopPage({
   // search instead of acting as wildcards.
   const q = String(params.q ?? "").trim().slice(0, 100);
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
+  const terms = localSearchTerms(q).join(" ");
   const genre = String(params.genre ?? "").trim();
   const error = String(params.error ?? "").trim();
   const addedTitle = params.added === "1" ? String(params.title ?? "").trim() : "";
@@ -53,7 +54,10 @@ export default async function ParentShopPage({
            COALESCE(price_cents, 0) AS price_cents,
            series, series_number, teaser, cover_url, age_min, age_max, publisher, source, drm_required
     FROM books
-    WHERE (${q} = '' OR title ILIKE ${like} OR author ILIKE ${like})
+    WHERE (${q} = '' OR title ILIKE ${like} OR author ILIKE ${like}
+           OR (${terms}::text <> '' AND NOT EXISTS (
+                 SELECT 1 FROM unnest(string_to_array(${terms}::text, ' ')) AS t(term)
+                 WHERE title NOT ILIKE '%' || t.term || '%' AND author NOT ILIKE '%' || t.term || '%')))
       AND (${genre} = '' OR genre = ${genre})
     ORDER BY COALESCE(series, title), series_number NULLS LAST, title
   `) as { id: string; slug: string; title: string; author: string; genre: string; price_cents: number; series: string | null; series_number: number | null; teaser: string | null; cover_url: string | null; age_min: number | null; age_max: number | null; publisher: string | null; source: string | null; drm_required: boolean }[];

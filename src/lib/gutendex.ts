@@ -99,16 +99,31 @@ export function freshCatalogHits(
 /** Words that do not have to appear in a result for it to match the search. */
 const QUERY_STOP_WORDS = new Set(["a", "an", "the", "of", "and", "or", "in", "on", "to", "for", "by", "at", "with"]);
 
-function searchWords(text: string): string[] {
+/** The words of a text, folded. Apostrophes split words like other punctuation ("o'henry" is
+ *  "o" and "henry", the same rule as upstreamSearchText); with joinApostrophes they are dropped
+ *  instead ("don't" is "dont"). */
+function searchWords(text: string, joinApostrophes = false): string[] {
   return text
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[\u2018\u2019\u201a\u201b\u2032`']/g, "")
+    .replace(/[\u2018\u2019\u201a\u201b\u2032`']/g, joinApostrophes ? "" : " ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
     .split(" ")
     .filter(Boolean);
+}
+
+/** A typed possessive ("alice's") means the name: the 's is removed. */
+function withoutPossessive(text: string): string {
+  return text.replace(/['\u2018\u2019\u201b\u2032`][sS](?![\p{L}\p{N}])/gu, "");
+}
+
+/** The words the shop's own book search must find, each in the title or the author. Any
+ *  punctuation splits words, like upstreamSearchText ("moby-dick" is "moby" and "dick"), so a
+ *  hyphen or dot in the search matches the space in the title. */
+export function localSearchTerms(query: string): string[] {
+  return withoutPossessive(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 }
 
 /** Project Gutenberg search is loose and returns books that only share a subject or a
@@ -119,12 +134,13 @@ function searchWords(text: string): string[] {
  *  is only such words. A search that is a book's Gutenberg id keeps that book. When no hit
  *  matches (a topic such as "mystery", or a misspelling), the hits are returned unchanged. */
 export function relevantCatalogHits(hits: CatalogHit[], query: string): CatalogHit[] {
-  const all = searchWords(query);
+  const all = searchWords(withoutPossessive(query));
   if (all.length === 0) return hits;
   const significant = all.filter((word) => !QUERY_STOP_WORDS.has(word));
   const wanted = significant.length > 0 ? significant : all;
   const kept = hits.filter((hit) => {
-    const words = searchWords(hit.title + " " + hit.author);
+    const text = hit.title + " " + hit.author;
+    const words = searchWords(text).concat(searchWords(text, true));
     return wanted.every((word) => {
       if (/^[0-9]+$/.test(word) && word === String(hit.gutenbergId)) return true;
       if (word.length >= 4 && !/^[0-9]+$/.test(word)) return words.some((have) => have.startsWith(word));

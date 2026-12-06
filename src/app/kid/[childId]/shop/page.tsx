@@ -7,7 +7,7 @@ import { assertKidAccess } from "@/lib/kid-auth";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { ensureClassics } from "@/lib/ensure-classics";
 import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
-import { searchGutendex, freshCatalogHits, relevantCatalogHits } from "@/lib/gutendex";
+import { searchGutendex, freshCatalogHits, relevantCatalogHits, localSearchTerms } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "@/app/parent/purchase-actions";
 
 function money(cents: number) {
@@ -29,6 +29,7 @@ export default async function KidShopPage({
   // search instead of acting as wildcards.
   const q = String(filters.q ?? "").trim().slice(0, 100);
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
+  const terms = localSearchTerms(q).join(" ");
   const genre = String(filters.genre ?? "").trim();
   const error = String(filters.error ?? "").trim();
   const addedTitle = filters.added === "1" ? String(filters.title ?? "").trim() : "";
@@ -84,7 +85,10 @@ export default async function KidShopPage({
       SELECT 1 FROM kid_books kb
       WHERE kb.child_id = ${kid.id}::uuid AND kb.book_id = b.id
     )
-      AND (${q} = '' OR b.title ILIKE ${like} OR b.author ILIKE ${like})
+      AND (${q} = '' OR b.title ILIKE ${like} OR b.author ILIKE ${like}
+           OR (${terms}::text <> '' AND NOT EXISTS (
+                 SELECT 1 FROM unnest(string_to_array(${terms}::text, ' ')) AS t(term)
+                 WHERE b.title NOT ILIKE '%' || t.term || '%' AND b.author NOT ILIKE '%' || t.term || '%')))
       AND (${genre} = '' OR b.genre = ${genre})
       -- Full catalog off: only the curated kids classics, not books imported from Project Gutenberg.
       AND (${allowAdult} OR b.slug NOT LIKE 'gutenberg-%')
