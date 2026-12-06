@@ -74,14 +74,18 @@ export async function creditStripeSession(session: Session) {
 }
 
 
-/** Reverse a Stripe refund or dispute. Idempotent on refId. Never takes the pot below 0,
- *  and never reverses more than the original credit minus earlier reversals of the same session. */
+/** Reverse a Stripe refund or dispute. Idempotent on refId. Never reverses more than the
+ *  original credit minus earlier reversals of the same session. With allowNegative (disputes,
+ *  refunds, fraud warnings) the full amount is recorded and the pot may go below 0, so money
+ *  already spent on gift cards shows as owed. Without it the pot is never taken below 0. */
 export async function reverseStripeCredit(opts: {
   refId: string;
   amountCents: number;
   sessionId: string | null;
   note: string;
+  allowNegative?: boolean;
 }): Promise<boolean> {
+  const allowNegative = Boolean(opts.allowNegative);
   if (!opts.refId || !opts.sessionId || !Number.isFinite(opts.amountCents) || opts.amountCents <= 0) {
     return false;
   }
@@ -114,7 +118,7 @@ export async function reverseStripeCredit(opts: {
         LEAST(
           ${opts.amountCents}::int,
           GREATEST(0, load.amount_cents - prior.reversed),
-          GREATEST(0, pot.pot_available_cents)
+          CASE WHEN ${allowNegative}::boolean THEN ${opts.amountCents}::int ELSE GREATEST(0, pot.pot_available_cents) END
         ) AS debit
       FROM load, prior, pot
     ),
@@ -127,7 +131,10 @@ export async function reverseStripeCredit(opts: {
       RETURNING amount_cents, household_id
     )
     UPDATE households
-    SET pot_available_cents = GREATEST(0, pot_available_cents - ins.amount_cents)
+    SET pot_available_cents = CASE
+      WHEN ${allowNegative}::boolean THEN pot_available_cents - ins.amount_cents
+      ELSE GREATEST(0, pot_available_cents - ins.amount_cents)
+    END
     FROM ins
     WHERE households.id = ins.household_id
     RETURNING ins.amount_cents

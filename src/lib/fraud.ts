@@ -1,0 +1,163 @@
+import { sql } from "./db";
+import { sendEmail } from "./email";
+import { cancelTremendousReward } from "./tremendous";
+
+/** True when a household is frozen after a dispute or an early fraud warning. */
+export async function isHouseholdFrozen(householdId: string | null | undefined) {
+  if (!householdId) return false;
+  const rows = await sql()`
+    SELECT 1 FROM households WHERE id = ${householdId}::uuid AND frozen_at IS NOT NULL LIMIT 1
+  `;
+  return Boolean(rows[0]);
+}
+
+/** Frozen check by kid, for the unlock path. */
+export async function isChildHouseholdFrozen(childId: string) {
+  const rows = await sql()`
+    SELECT 1 FROM children c
+    JOIN households h ON h.id = c.household_id
+    WHERE c.id = ${childId}::uuid AND h.frozen_at IS NOT NULL
+    LIMIT 1
+  `;
+  return Boolean(rows[0]);
+}
+
+/** Household that a Stripe Checkout session credited, from the ledger load row. */
+export async function householdForSession(sessionId: string | null | undefined) {
+  if (!sessionId) return null;
+  const rows = await sql()`
+    SELECT household_id::text AS household_id FROM ledger
+    WHERE stripe_session_id = ${sessionId} AND kind = 'load'
+    LIMIT 1
+  `;
+  return (rows[0] as { household_id?: string } | undefined)?.household_id ?? null;
+}
+
+function adminEmails() {
+  return (process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Freeze a household: no new rewards, no unlocks, no gift-card orders, no new
+ * loads, no account deletion. Idempotent: keeps the first freeze time and reason.
+ * Then tries to cancel gift cards that have not gone out or are unredeemed.
+ */
+export async function freezeHousehold(householdId: string, reason: string) {
+  const db = sql();
+  const rows = await db`
+    UPDATE households
+    SET frozen_at = now(), frozen_reason = ${reason.slice(0, 200)}
+    WHERE id = ${householdId}::uuid AND frozen_at IS NULL
+    RETURNING id
+  `;
+  const newlyFrozen = Boolean(rows[0]);
+  const canceled = await cancelOpenReleases(householdId);
+  if (newlyFrozen) {
+    for (const to of adminEmails()) {
+      try {
+        await sendEmail({
+          to,
+          subject: "LitLoot: household frozen",
+          text: `A household was frozen: ${reason}\nHousehold ${householdId}\nGift cards canceled: ${canceled.canceled}, could not cancel: ${canceled.kept}.`
+        });
+      } catch (e) {
+        console.error("freeze email failed", e);
+      }
+    }
+  }
+  return { newlyFrozen, ...canceled };
+}
+
+/**
+ * Cancel a frozen household's gift cards where possible.
+ * - Not ordered yet (awaiting_funds): marked canceled, nothing to call.
+ * - Ordered (pending, failed with an order, unmatched): ask Tremendous to cancel
+ *   by external_id. Tremendous refuses redeemed rewards; those stay as they are
+ *   and are counted as kept.
+ * - sent (marked used) and ordering (in flight) are left alone.
+ */
+export async function cancelOpenReleases(householdId: string) {
+  const db = sql();
+  const rows = (await db`
+    SELECT rr.id::text AS id, rr.reward_id::text AS reward_id, rr.status,
+           COALESCE(rr.retry_count, 0)::int AS retry_count
+    FROM reward_releases rr
+    JOIN children c ON c.id = rr.child_id
+    WHERE c.household_id = ${householdId}::uuid
+      AND rr.status IN ('awaiting_funds', 'pending', 'failed', 'unmatched')
+  `) as { id: string; reward_id: string; status: string; retry_count: number }[];
+  let canceled = 0;
+  let kept = 0;
+  for (const row of rows) {
+    if (row.status === "awaiting_funds") {
+      const done = await db`
+        UPDATE reward_releases SET status = 'canceled', canceled_at = now()
+        WHERE id = ${row.id}::uuid AND status = 'awaiting_funds'
+        RETURNING id
+      `;
+      if (done[0]) {
+        await creditBack(householdId, row.reward_id);
+        canceled += 1;
+      }
+      continue;
+    }
+    const ids = [`reward-${row.reward_id}`];
+    for (let n = 1; n <= row.retry_count && n <= 5; n++) ids.push(`reward-${row.reward_id}-retry-${n}`);
+    let result: "canceled" | "not_found" | "refused" = "not_found";
+    for (const externalId of ids) {
+      const r = await cancelTremendousReward(externalId);
+      if (r === "canceled") { result = "canceled"; break; }
+      if (r === "refused") result = "refused";
+    }
+    if (result === "canceled" || (result === "not_found" && row.status === "failed")) {
+      const done = await db`
+        UPDATE reward_releases SET status = 'canceled', canceled_at = now(), code = NULL
+        WHERE id = ${row.id}::uuid AND status = ${row.status}
+        RETURNING id
+      `;
+      if (done[0]) {
+        await creditBack(householdId, row.reward_id);
+        canceled += 1;
+      }
+    } else {
+      kept += 1;
+    }
+  }
+  return { canceled, kept };
+}
+
+/**
+ * A canceled gift card is not paid out, so what the household spent on it goes
+ * back to the pot (which may still be negative after a dispute). Once per reward.
+ * The note never contains a Stripe session id, so reverseStripeCredit does not
+ * count it as an earlier reversal.
+ */
+async function creditBack(householdId: string, rewardId: string) {
+  const db = sql();
+  await db`
+    WITH spent AS (
+      SELECT COALESCE(SUM(amount_cents), 0)::int AS cents
+      FROM ledger
+      WHERE reward_id = ${rewardId}::uuid AND kind = 'spend'
+    ),
+    ins AS (
+      INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
+      SELECT ${householdId}::uuid, 'adjust', spent.cents, ${rewardId}::uuid, 'Gift card canceled after freeze (credit)'
+      FROM spent
+      WHERE spent.cents > 0
+        AND NOT EXISTS (
+          SELECT 1 FROM ledger
+          WHERE reward_id = ${rewardId}::uuid AND note = 'Gift card canceled after freeze (credit)'
+        )
+      RETURNING amount_cents
+    )
+    UPDATE households
+    SET pot_available_cents = pot_available_cents + ins.amount_cents
+    FROM ins
+    WHERE households.id = ${householdId}::uuid
+  `;
+  await db`UPDATE rewards SET shortfall_cents = 0 WHERE id = ${rewardId}::uuid`;
+}

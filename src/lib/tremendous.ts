@@ -100,3 +100,35 @@ export async function createTremendousLink(opts: {
     return null;
   }
 }
+
+/**
+ * Cancel the reward of an order found by external_id. Returns "canceled",
+ * "not_found" (no such order, or no API key) or "refused" (Tremendous would not
+ * cancel it, e.g. already redeemed). Never creates an order.
+ */
+export async function cancelTremendousReward(
+  externalId: string
+): Promise<"canceled" | "not_found" | "refused"> {
+  const key = process.env.TREMENDOUS_API_KEY;
+  if (!key || !externalId) return "not_found";
+  try {
+    const res = await fetch(`${baseUrl(key)}/orders/${encodeURIComponent(externalId)}`, {
+      headers: { Authorization: `Bearer ${key}` }
+    });
+    if (res.status === 404) return "not_found";
+    if (!res.ok) return "refused";
+    const data = (await res.json()) as OrderPayload;
+    const rewardId = data.order?.rewards?.[0]?.id;
+    if (!rewardId) return "not_found";
+    const cancel = await fetch(`${baseUrl(key)}/rewards/${encodeURIComponent(rewardId)}/cancel`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` }
+    });
+    if (cancel.ok) return "canceled";
+    console.log("Tremendous cancel refused", externalId, cancel.status);
+    return "refused";
+  } catch (err) {
+    console.error("Tremendous cancel error", err instanceof Error ? err.message : err);
+    return "refused";
+  }
+}

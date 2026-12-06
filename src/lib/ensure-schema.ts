@@ -326,6 +326,46 @@ async function apply(db: ReturnType<typeof sql>) {
     ALTER TABLE progress
     ADD COLUMN IF NOT EXISTS max_advanced_at timestamptz
   `;
+  // P90: freeze after a dispute or early fraud warning, canceled gift cards, and
+  // money records kept after account deletion.
+  await db`
+    ALTER TABLE households
+    ADD COLUMN IF NOT EXISTS frozen_at timestamptz
+  `;
+  await db`
+    ALTER TABLE households
+    ADD COLUMN IF NOT EXISTS frozen_reason text
+  `;
+  await db`
+    ALTER TABLE reward_releases
+    ADD COLUMN IF NOT EXISTS canceled_at timestamptz
+  `;
+  await db`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'reward_releases_status_check'
+          AND pg_get_constraintdef(oid) LIKE '%canceled%'
+      ) THEN
+        ALTER TABLE reward_releases DROP CONSTRAINT IF EXISTS reward_releases_status_check;
+        ALTER TABLE reward_releases
+          ADD CONSTRAINT reward_releases_status_check
+          CHECK (status IN ('pending', 'sent', 'unmatched', 'failed', 'awaiting_funds', 'ordering', 'canceled'));
+      END IF;
+    END $$
+  `;
+  await db`
+    CREATE TABLE IF NOT EXISTS money_records_archive (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      household_id uuid,
+      user_email text,
+      clerk_user_id text,
+      source text NOT NULL,
+      record jsonb NOT NULL,
+      archived_at timestamptz NOT NULL DEFAULT now()
+    )
+  `;
   await db`
     CREATE TABLE IF NOT EXISTS book_files (
       url text PRIMARY KEY,
