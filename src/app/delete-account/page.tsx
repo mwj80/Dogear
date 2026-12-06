@@ -12,7 +12,7 @@ export default async function DeleteAccountPage() {
       </header>
       <h1>Delete account</h1>
       <div className="card">
-        <p>Deleting an account removes the household, the kids, reading progress, rewards, and balance records.</p>
+        <p>Deleting an account removes the household, the kids, reading progress, and rewards. A record of payments and gift cards is kept for fraud prevention and accounting.</p>
         <p>A remaining pot balance is refunded on request. Email <a href="mailto:admin@litloot.net">admin@litloot.net</a> and we will confirm before anything is removed.</p>
         {userId && (
           <p>

@@ -41,7 +41,7 @@ export default function PrivacyPage() {
 
       <h2>Deletion</h2>
       <p>
-        You can delete your account and associated data from Family Administration. This removes the household, kids, progress, rewards, and balance records. Clerk account deletion can be requested separately by contacting us.
+        You can delete your account and associated data from Family Administration. This removes the household, kids, progress, and rewards. A record of payments, refunds, disputes, and gift cards is kept for fraud prevention and accounting. Clerk account deletion can be requested separately by contacting us.
       </p>
 
       <h2>Contact</h2>
