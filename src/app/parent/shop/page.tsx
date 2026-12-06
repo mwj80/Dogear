@@ -59,11 +59,25 @@ export default async function ParentShopPage({
                  SELECT 1 FROM unnest(string_to_array(${terms}::text, ' ')) AS t(term)
                  WHERE title NOT ILIKE '%' || t.term || '%' AND author NOT ILIKE '%' || t.term || '%')))
       AND (${genre} = '' OR genre = ${genre})
+      -- Books imported from Project Gutenberg (slug gutenberg-N) are private to the family whose
+      -- kids hold them; curated books (any other slug) stay visible to every family.
+      AND (books.slug NOT LIKE 'gutenberg-%'
+           OR EXISTS (
+             SELECT 1 FROM kid_books kb JOIN children c ON c.id = kb.child_id
+             WHERE kb.book_id = books.id AND c.household_id = ${household.household_id}::uuid))
     ORDER BY COALESCE(series, title), series_number NULLS LAST, title
   `) as { id: string; slug: string; title: string; author: string; genre: string; price_cents: number; series: string | null; series_number: number | null; teaser: string | null; cover_url: string | null; age_min: number | null; age_max: number | null; publisher: string | null; source: string | null; drm_required: boolean }[];
 
   const catalogResult = q ? await searchGutendex({ q, allowAdult: true }) : { hits: [] };
-  const knownRows = (await db`SELECT slug, title, author FROM books`) as { slug: string; title: string; author: string }[];
+  // Only books this family can see count as already in LitLoot; another family's import is not
+  // hidden from the Project Gutenberg results, so adding it links this family to the shared row.
+  const knownRows = (await db`
+    SELECT slug, title, author FROM books
+    WHERE books.slug NOT LIKE 'gutenberg-%'
+       OR EXISTS (
+         SELECT 1 FROM kid_books kb JOIN children c ON c.id = kb.child_id
+         WHERE kb.book_id = books.id AND c.household_id = ${household.household_id}::uuid)
+  `) as { slug: string; title: string; author: string }[];
   const freshCatalog = freshCatalogHits(relevantCatalogHits(catalogResult.hits, q), knownRows);
 
   const owned = (await db`

@@ -92,12 +92,24 @@ export default async function KidShopPage({
       AND (${genre} = '' OR b.genre = ${genre})
       -- Full catalog off: only the curated kids classics, not books imported from Project Gutenberg.
       AND (${allowAdult} OR b.slug NOT LIKE 'gutenberg-%')
+      -- Imported books are private to the family whose kids hold them (curated books are public).
+      AND (b.slug NOT LIKE 'gutenberg-%'
+           OR EXISTS (
+             SELECT 1 FROM kid_books kb2 JOIN children c2 ON c2.id = kb2.child_id
+             WHERE kb2.book_id = b.id AND c2.household_id = ${kid.household_id}::uuid))
     ORDER BY COALESCE(b.series, b.title), b.series_number NULLS LAST, b.title
   `) as { id: string; slug: string; title: string; author: string; genre: string; price_cents: number; series: string | null; series_number: number | null; teaser: string | null; cover_url: string | null }[];
 
   // Full catalog off: no Project Gutenberg search at all (adding one would be refused anyway).
   const catalogResult = q && allowAdult ? await searchGutendex({ q, allowAdult }) : { hits: [] };
-  const knownRows = (await db`SELECT slug, title, author FROM books`) as { slug: string; title: string; author: string }[];
+  // Only books this family can see count as already in LitLoot (see the parent shop).
+  const knownRows = (await db`
+    SELECT slug, title, author FROM books b
+    WHERE b.slug NOT LIKE 'gutenberg-%'
+       OR EXISTS (
+         SELECT 1 FROM kid_books kb2 JOIN children c2 ON c2.id = kb2.child_id
+         WHERE kb2.book_id = b.id AND c2.household_id = ${kid.household_id}::uuid)
+  `) as { slug: string; title: string; author: string }[];
   const freshCatalog = freshCatalogHits(relevantCatalogHits(catalogResult.hits, q), knownRows);
 
   return (

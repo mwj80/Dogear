@@ -23,6 +23,14 @@ export default async function ParentReadPage() {
     SELECT id, slug, title, author, COALESCE(cover_url, '') AS cover_url, COALESCE(teaser, '') AS teaser
     FROM books
     WHERE COALESCE(drm_required, false) = false
+      -- Imported books show only to the family whose kids hold them, or who already read them.
+      AND (books.slug NOT LIKE 'gutenberg-%'
+           OR EXISTS (
+             SELECT 1 FROM kid_books kb JOIN children c ON c.id = kb.child_id
+             WHERE kb.book_id = books.id AND c.household_id = ${household.household_id}::uuid)
+           OR EXISTS (
+             SELECT 1 FROM parent_progress pp
+             WHERE pp.book_id = books.id AND pp.household_id = ${household.household_id}::uuid))
     ORDER BY title
   `) as { id: string; slug: string; title: string; author: string; cover_url: string; teaser: string }[];
 

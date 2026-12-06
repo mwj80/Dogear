@@ -87,7 +87,14 @@ export default async function RewardAdminPage({
   `) as { id: string; display_name: string }[];
   const rates = (await db`SELECT gift_multiplier FROM admin_rates LIMIT 1`) as { gift_multiplier: string }[];
   const markup = Number(rates[0]?.gift_multiplier || 1.2);
-  const books = (await db`SELECT id, title FROM books ORDER BY title`) as {
+  const books = (await db`
+    SELECT id, title FROM books
+    WHERE books.slug NOT LIKE 'gutenberg-%'
+       OR EXISTS (
+         SELECT 1 FROM kid_books kb JOIN children c ON c.id = kb.child_id
+         WHERE kb.book_id = books.id AND c.household_id = ${household.household_id}::uuid)
+    ORDER BY title
+  `) as {
     id: string;
     title: string;
   }[];
