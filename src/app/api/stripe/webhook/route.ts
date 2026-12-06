@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import { creditStripeSession, reverseStripeCredit } from "@/lib/credit-stripe";
 import { ensureSchema } from "@/lib/ensure-schema";
+import { freezeHousehold, householdForSession } from "@/lib/fraud";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +63,8 @@ export async function POST(req: NextRequest) {
             refId: refund.id,
             amountCents: refund.amount,
             sessionId,
-            note: `Stripe refund ${refund.id}`
+            note: `Stripe refund ${refund.id}`,
+            allowNegative: true
           });
           console.log("refund applied", refund.id, refund.amount, applied);
         }
@@ -77,13 +79,59 @@ export async function POST(req: NextRequest) {
       if (!sessionId) {
         console.log("dispute skipped, no checkout session", dispute.id);
       } else if (dispute.id && dispute.amount) {
+        // Freeze first so nothing else pays out while the debt is recorded.
+        const householdId = await householdForSession(sessionId);
+        if (householdId) {
+          const frozen = await freezeHousehold(householdId, `Stripe dispute ${dispute.id}`);
+          console.log("dispute freeze", dispute.id, frozen);
+        }
         const applied = await reverseStripeCredit({
           refId: dispute.id,
           amountCents: dispute.amount,
           sessionId,
-          note: `Stripe dispute ${dispute.id}`
+          note: `Stripe dispute ${dispute.id}`,
+          allowNegative: true
         });
         console.log("dispute applied", dispute.id, dispute.amount, applied);
+      }
+    } else if (event.type === "radar.early_fraud_warning.created") {
+      const warning = event.data.object as {
+        id: string;
+        charge?: string | { id?: string } | null;
+        payment_intent?: string | { id?: string } | null;
+      };
+      const chargeId = typeof warning.charge === "string" ? warning.charge : warning.charge?.id;
+      const intentId =
+        typeof warning.payment_intent === "string" ? warning.payment_intent : warning.payment_intent?.id;
+      const sessionId = await sessionIdForPaymentIntent(intentId);
+      const householdId = await householdForSession(sessionId);
+      if (!sessionId || !householdId || !chargeId) {
+        console.log("fraud warning skipped, no credited session", warning.id);
+      } else {
+        const frozen = await freezeHousehold(householdId, `Stripe early fraud warning ${warning.id}`);
+        console.log("fraud warning freeze", warning.id, frozen);
+        // Refund now: cheaper than a dispute (no dispute fee) and usually prevents one.
+        // The idempotency key makes a redelivered event reuse the same refund.
+        let refund: { id?: string; amount?: number; status?: string | null } | null = null;
+        try {
+          refund = await stripe().refunds.create(
+            { charge: chargeId, reason: "fraudulent" },
+            { idempotencyKey: `efw-refund-${warning.id}` }
+          );
+        } catch (err) {
+          // Already fully refunded or already disputed: the refund or dispute event records the debt.
+          console.log("fraud warning refund not made", warning.id, err instanceof Error ? err.message : err);
+        }
+        if (refund?.id && refund.amount && refund.status !== "failed" && refund.status !== "canceled") {
+          const applied = await reverseStripeCredit({
+            refId: refund.id,
+            amountCents: refund.amount,
+            sessionId,
+            note: `Stripe refund ${refund.id} (early fraud warning ${warning.id})`,
+            allowNegative: true
+          });
+          console.log("fraud warning refund applied", warning.id, refund.id, refund.amount, applied);
+        }
       }
     }
     // checkout.session.expired and checkout.session.async_payment_failed: no credit

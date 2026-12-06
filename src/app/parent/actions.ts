@@ -16,6 +16,9 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { curatedById } from "@/lib/curated-rewards";
 import { giveStarterBooks } from "@/lib/starter-books";
 import { MAX_GOAL_PAGES } from "@/lib/goal-pages";
+import { isHouseholdFrozen } from "@/lib/fraud";
+
+const FROZEN_MESSAGE = "Rewards are paused on this account while a payment issue is reviewed. Contact support.";
 
 async function householdOfUser() {
   const { userId } = await auth();
@@ -94,6 +97,7 @@ export async function createFinishReward(formData: FormData) {
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
   `;
   if (!child[0]) fail("/parent/reward/new", "Kid not in this household");
+  if (await isHouseholdFrozen(household.household_id)) fail("/parent/reward/new", FROZEN_MESSAGE);
 
   const ratesRows = await db`SELECT * FROM admin_rates LIMIT 1`;
   const rates = ratesRows[0] as {
@@ -214,6 +218,7 @@ export async function removeReward(formData: FormData) {
 
 export async function updateReward(formData: FormData) {
   const household = await householdOfUser();
+  if (await isHouseholdFrozen(household.household_id)) fail("/parent/reward/new", FROZEN_MESSAGE);
   const rewardId = String(formData.get("reward_id") ?? "");
   const faceValue = String(formData.get("face_value") ?? "").trim().slice(0, 60);
   const pages = Number(formData.get("pages") ?? 0);

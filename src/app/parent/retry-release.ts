@@ -7,12 +7,14 @@ import { recipientForChild } from "@/lib/check-unlocks";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { revalidatePath } from "next/cache";
+import { isHouseholdFrozen } from "@/lib/fraud";
 
 export async function retryRelease(releaseId: string) {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
+  if (await isHouseholdFrozen(household.household_id)) return;
 
   const db = sql();
   const claimed = await db`

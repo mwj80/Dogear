@@ -5,6 +5,7 @@ import { bookIsFinishedWithTolerance, ensureBookLocationCount } from "./book-loc
 import { createTremendousLink, getTremendousOrderLink } from "./tremendous";
 import { sendEmail } from "./email";
 import { etDayOf, shiftDay } from "./today";
+import { isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
 
 type RewardRow = {
   id: string;
@@ -198,6 +199,8 @@ export async function checkUnlocks(
   bookId: string
 ): Promise<{ id: string; face_value: string }[]> {
   const db = sql();
+  // A frozen household (dispute or fraud warning) earns no unlocks and spends nothing.
+  if (await isChildHouseholdFrozen(childId)) return [];
   await ensurePageLog();
   const progress = await db`
     SELECT max_location, total_locations
@@ -354,6 +357,7 @@ export const checkFinishBookUnlocks = checkUnlocks;
 /** Spend newly available balance against shortfalls and create gift cards. */
 export async function releaseAwaitingFunds(householdId: string) {
   const db = sql();
+  if (await isHouseholdFrozen(householdId)) return;
   const waiting = await db`
     SELECT r.id, r.child_id, r.cost_cents, r.shortfall_cents, r.criteria_json, r.face_value,
            rr.id AS release_id
