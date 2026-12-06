@@ -21,9 +21,9 @@ export async function creditStripeSession(session: Session) {
 
   const db = sql();
   // P91 funds hold: the load is in the pot at once, but it can only pay for gift
-  // cards after available_at. Established family (first load over 30 days ago and
-  // an earlier load already cleared): holdHoursEstablished (0 = no hold). Everyone else:
-  // holdHoursNewFamily.
+  // cards after available_at. Established family (first load older than
+  // PAYOUT_RULES.newFamilyDays, and an earlier load already cleared):
+  // holdHoursEstablished (0 = no hold). Everyone else: holdHoursNewFamily.
   const history = await db`
     SELECT
       COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.newFamilyDays}), false) AS old_enough,

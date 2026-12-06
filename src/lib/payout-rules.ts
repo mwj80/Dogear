@@ -9,7 +9,7 @@ export const PAYOUT_RULES = {
   /** Hours a load must clear for an established family. 0 means no hold at all. */
   holdHoursEstablished: 0,
   /** A family stays "new" until its first load is this many days old (and one load has cleared). */
-  newFamilyDays: 30,
+  newFamilyDays: 7,
   /** Total loads allowed in the first fundingWindowDays after a family's first load. */
   newFamilyFundingCapCents: 15000,
   fundingWindowDays: 7,
