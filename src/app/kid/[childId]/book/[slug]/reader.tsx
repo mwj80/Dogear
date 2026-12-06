@@ -483,12 +483,24 @@ export default function Reader({
         // Set when the file is not a readable zip. epub.js uses the same JSZip, so it would hang on
         // it too: a cut-off download or a damaged file should fail at once with a clear message.
         let zipDamaged = false;
+        // Set when the zip unpacks far larger than any real book (a zip bomb). Same limits as
+        // book-locations.ts: 100 MB in all, or 10 MB in one page file. Sizes come from the zip
+        // directory, so nothing is unpacked to check them.
+        let bookTooBig = false;
         if (JSZip) {
           try {
             const zip = await JSZip.loadAsync(buffer).catch((e: unknown) => {
               zipDamaged = true;
               throw e;
             });
+            let unpacked = 0;
+            for (const [entryName, entry] of Object.entries(zip.files)) {
+              const size = (entry as any)._data?.uncompressedSize ?? 0;
+              unpacked += size;
+              if (size > 10 * 1024 * 1024 && /\.(x?html?)$/i.test(entryName)) bookTooBig = true;
+            }
+            if (unpacked > 100 * 1024 * 1024) bookTooBig = true;
+            if (bookTooBig) throw new Error("too large");
             // Escape the title and author for the XHTML title page. A raw "&" or "<" (for example
             // "Romance & Adventure") makes the page invalid XHTML or lets markup through. Numeric
             // character references are built from char codes so this file never holds entity text.
@@ -584,6 +596,7 @@ export default function Reader({
 
 
         if (zipDamaged) throw new Error("the book file is damaged or incomplete");
+        if (bookTooBig) throw new Error("this book file is too large to open");
 
         const book = window.ePub(buffer);
         bookRef.current = book;

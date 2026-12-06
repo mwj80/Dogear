@@ -92,6 +92,23 @@ function isContentHtml(name: string): boolean {
   return true;
 }
 
+/** A real book is far below these limits: the largest test book (the complete Shakespeare) holds
+ *  7.4 MB unpacked and its biggest page file is 0.1 MB. A tiny download that unpacks to hundreds of
+ *  MB (a zip bomb) needed 3.8 GB of memory to count, so such a file is refused. The sizes come from
+ *  the zip directory, so nothing is unpacked to check them. reader.tsx uses the same limits. */
+const MAX_EPUB_UNPACKED_BYTES = 100 * 1024 * 1024;
+const MAX_EPUB_TEXT_FILE_BYTES = 10 * 1024 * 1024;
+
+function epubTooLarge(zip: JSZip): boolean {
+  let total = 0;
+  for (const [name, entry] of Object.entries(zip.files)) {
+    const size = (entry as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0;
+    total += size;
+    if (size > MAX_EPUB_TEXT_FILE_BYTES && /\.(x?html?)$/i.test(name)) return true;
+  }
+  return total > MAX_EPUB_UNPACKED_BYTES;
+}
+
 /** Unzip an EPUB and count 1600-char locations per content file, summed, like epub.js. Within a
  *  few locations of epub.js (the reader adds one title page).
  *  Returns null when the text cannot be read (empty spine match, no content files). */
@@ -100,6 +117,10 @@ export async function countLocationsFromEpub(buffer: Buffer): Promise<number | n
   try {
     zip = await JSZip.loadAsync(buffer);
   } catch {
+    return null;
+  }
+  if (epubTooLarge(zip)) {
+    console.error("book-locations refused an epub that unpacks too large", buffer.length);
     return null;
   }
   const opf = Object.keys(zip.files).find((n) => n.toLowerCase().endsWith(".opf"));
