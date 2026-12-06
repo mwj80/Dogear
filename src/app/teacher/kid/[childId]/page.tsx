@@ -73,7 +73,7 @@ export default async function TeacherKidPage({
            a.due_date::text AS due_date,
            a.book_id::text AS book_id, b.title AS book_title,
            COALESCE(p.max_location, 0) AS max_location,
-           COALESCE(p.total_locations, 0) AS total_locations
+           COALESCE(NULLIF(p.total_locations, 0), b.location_count, 0) AS total_locations
     FROM enrollments e
     JOIN classes cl ON cl.id = e.class_id
     JOIN assignments a ON a.class_id = cl.id

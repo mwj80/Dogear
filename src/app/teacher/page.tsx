@@ -111,8 +111,10 @@ export default async function TeacherPage({
   // Scoped to books assigned in this teacher's classes — no other reading.
   const progress = (await db`
     SELECT DISTINCT p.child_id::text AS child_id, p.book_id::text AS book_id,
-           p.max_location, p.total_locations
+           p.max_location,
+           COALESCE(NULLIF(p.total_locations, 0), b.location_count, 0) AS total_locations
     FROM progress p
+    JOIN books b ON b.id = p.book_id
     JOIN enrollments e ON e.child_id = p.child_id
     JOIN classes cl ON cl.id = e.class_id
     JOIN assignments a ON a.class_id = cl.id AND a.book_id = p.book_id
