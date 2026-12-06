@@ -85,11 +85,30 @@ function countFileLocations(html: string): number {
   return chars > 0 ? Math.ceil(chars / CHARS_PER_LOCATION) : 0;
 }
 
-function isContentHtml(name: string): boolean {
+/** A percent-encoded manifest href, decoded. A bare % that is not valid encoding (a file really
+ *  named "ch%1.xhtml") makes decodeURIComponent throw; the href is then kept as written, so one odd
+ *  file name cannot make the whole count fail. A valid encoding decodes exactly as before. */
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/** Only a file whose name contains nav, toc or contents can be a table-of-contents page, and it is
+ *  left out only when it really is one: the EPUB 3 manifest item marked properties="nav", or a file
+ *  whose whole name (folder and extension left out) is nav, navigation, toc, contents or
+ *  table-of-contents, with an optional number. A chapter whose name merely contains those letters
+ *  ("chapter-contents-of-nature", "nav-notes", "toc-and-index") or sits in a folder with such a
+ *  name is real text and is counted. No file is left out that the old name test did not leave out. */
+function isContentHtml(name: string, navHrefs?: Set<string>): boolean {
   const lower = name.toLowerCase();
   if (!/\.(html|xhtml|htm)$/.test(lower)) return false;
-  if (/nav|toc|contents/i.test(lower)) return false;
-  return true;
+  if (!/nav|toc|contents/.test(lower)) return true;
+  if (navHrefs?.has(name)) return false;
+  const stem = lower.slice(lower.lastIndexOf("/") + 1).replace(/\.(html|xhtml|htm)$/, "");
+  return !/^(nav|navigation|toc|contents|table[-_ ]?of[-_ ]?contents)\d*$/.test(stem);
 }
 
 /** A real book is far below these limits: the largest test book (the complete Shakespeare) holds
@@ -125,6 +144,7 @@ export async function countLocationsFromEpub(buffer: Buffer): Promise<number | n
   }
   const opf = Object.keys(zip.files).find((n) => n.toLowerCase().endsWith(".opf"));
   const ordered: string[] = [];
+  const navHrefs = new Set<string>();
 
   if (opf) {
     const opfText = await zip.file(opf)?.async("string");
@@ -136,17 +156,24 @@ export async function countLocationsFromEpub(buffer: Buffer): Promise<number | n
       let m: RegExpExecArray | null;
       while ((m = itemRe.exec(opfText))) idToHref.set(m[1], m[2]);
       while ((m = itemRe2.exec(opfText))) idToHref.set(m[2], m[1]);
+      // The EPUB 3 navigation document is the manifest item marked properties="nav".
+      const anyItemRe = /<item\b[^>]*>/gi;
+      while ((m = anyItemRe.exec(opfText))) {
+        const props = m[0].match(/\bproperties=["']([^"']*)["']/i)?.[1] ?? "";
+        const href = m[0].match(/\bhref=["']([^"']+)["']/i)?.[1];
+        if (href && /(^|\s)nav(\s|$)/i.test(props)) navHrefs.add(safeDecode(opfDir + href));
+      }
       const spineRe = /<itemref\b[^>]*\bidref=["']([^"']+)["'][^>]*>/gi;
       while ((m = spineRe.exec(opfText))) {
         const href = idToHref.get(m[1]);
-        if (href) ordered.push(decodeURIComponent(opfDir + href));
+        if (href) ordered.push(safeDecode(opfDir + href));
       }
     }
   }
 
-  const fallback = Object.keys(zip.files).filter(isContentHtml);
+  const fallback = Object.keys(zip.files).filter((n) => isContentHtml(n, navHrefs));
   let names = ordered.length
-    ? ordered.filter((n) => zip.file(n) && isContentHtml(n))
+    ? ordered.filter((n) => zip.file(n) && isContentHtml(n, navHrefs))
     : fallback;
   // Spine hrefs that miss every zip entry must not produce a count of 1.
   if (names.length === 0) names = fallback;
