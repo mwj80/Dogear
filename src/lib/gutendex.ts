@@ -132,7 +132,11 @@ export function localSearchTerms(query: string): string[] {
  *  Carroll), a word of 1 to 3 letters and a number must be a whole word ("oz" finds
  *  "Wizard of Oz" but not "Ozaki"). Words like "the" and "of" are ignored unless the search
  *  is only such words. A search that is a book's Gutenberg id keeps that book. When no hit
- *  matches (a topic such as "mystery", or a misspelling), the hits are returned unchanged. */
+ *  matches (a topic such as "mystery", or a misspelling), the hits are returned unchanged.
+ *  When some kept hits have a word in the title or in an author surname, hits that only match
+ *  a first or middle name are dropped: "alice" keeps Alice in Wonderland and drops a costume
+ *  history by Alice Morse Earle. A surname search ("carroll", "baum") is unchanged. If every
+ *  kept hit is a first-name match only, they are all kept. */
 export function relevantCatalogHits(hits: CatalogHit[], query: string): CatalogHit[] {
   const all = searchWords(withoutPossessive(query));
   if (all.length === 0) return hits;
@@ -141,13 +145,50 @@ export function relevantCatalogHits(hits: CatalogHit[], query: string): CatalogH
   const kept = hits.filter((hit) => {
     const text = hit.title + " " + hit.author;
     const words = searchWords(text).concat(searchWords(text, true));
-    return wanted.every((word) => {
-      if (/^[0-9]+$/.test(word) && word === String(hit.gutenbergId)) return true;
-      if (word.length >= 4 && !/^[0-9]+$/.test(word)) return words.some((have) => have.startsWith(word));
-      return words.includes(word);
-    });
+    return wanted.every((word) => wordIn(word, words, hit.gutenbergId));
   });
-  return kept.length > 0 ? kept : hits;
+  if (kept.length === 0) return hits;
+  // Prefer title and surname matches over a first-name-only author match, when both exist.
+  const strong = kept.filter((hit) => {
+    const titleWords = searchWords(hit.title).concat(searchWords(hit.title, true));
+    const surnames = authorSurnames(hit.author);
+    return wanted.some((word) => wordIn(word, titleWords, hit.gutenbergId) || wordIn(word, surnames, hit.gutenbergId));
+  });
+  return strong.length > 0 ? strong : kept;
+}
+
+function wordIn(word: string, words: string[], gutenbergId: number): boolean {
+  if (/^[0-9]+$/.test(word) && word === String(gutenbergId)) return true;
+  if (word.length >= 4 && !/^[0-9]+$/.test(word)) return words.some((have) => have.startsWith(word));
+  return words.includes(word);
+}
+
+/** The family name of each person in an author string. "L. Frank Baum" and "Baum, L. Frank"
+ *  both yield "baum"; "Lewis Carroll and Alice Gerstenberg" yields "carroll" and "gerstenberg".
+ *  A comma with only one name (plus a leading "von" or "de") before it is "Last, First"; a
+ *  comma with more words before it is treated as a list of people. */
+function authorSurnames(author: string): string[] {
+  const particles = new Set(["von", "van", "de", "da", "di", "del", "della", "der", "den", "ten", "ter", "le", "la", "du", "des", "bin", "al", "st", "saint"]);
+  const names: string[] = [];
+  const lastOf = (phrase: string) => {
+    for (const join of [false, true]) {
+      const words = searchWords(phrase, join);
+      if (words.length > 0) names.push(words[words.length - 1]);
+    }
+  };
+  for (const chunk of author.split(/\s*(?:;|\/|&|\band\b)\s*/i)) {
+    if (!chunk.trim()) continue;
+    if (!chunk.includes(",")) {
+      lastOf(chunk);
+      continue;
+    }
+    const before = chunk.slice(0, chunk.indexOf(","));
+    const beforeWords = searchWords(before);
+    const significant = beforeWords.filter((word) => !particles.has(word)).length;
+    if (beforeWords.length > 0 && significant <= 1) lastOf(before);
+    else for (const piece of chunk.split(",")) lastOf(piece);
+  }
+  return names;
 }
 
 /**
