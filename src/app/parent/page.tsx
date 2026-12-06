@@ -10,11 +10,13 @@ import { updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { reconcileHouseholdReleases } from "@/lib/reconcile-releases";
 import { processHeldReleases } from "@/lib/check-unlocks";
+import { isHouseholdFrozen } from "@/lib/fraud";
 import { PAYOUT_RULES } from "@/lib/payout-rules";
 import CopyCode from "@/app/copy-code";
 import { retryRelease } from "./retry-release";
 import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
 import { FundsBanner } from "./funds-banner";
+import { FrozenNotice } from "./frozen-notice";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 import { etDay, etDayOf } from "@/lib/today";
@@ -333,11 +335,13 @@ export default async function ParentPage({
   const days = lastSevenDays();
 
   const admin = await isAdmin();
+  const frozen = household ? await isHouseholdFrozen(household.household_id) : false;
 
   return (
     <main>
       <ParentHeader admin={admin} />
       <h1>{parentName ? `Hi, ${parentName}` : "Parent dashboard"}</h1>
+      {frozen && <FrozenNotice />}
       {notices.length > 0 && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           {notices.map((n) => (

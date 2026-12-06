@@ -7,6 +7,8 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { AmountForm } from "./amount-form";
 import { hasStripe } from "@/lib/stripe";
 import { PAYOUT_RULES, holdText } from "@/lib/payout-rules";
+import { isHouseholdFrozen } from "@/lib/fraud";
+import { FrozenNotice } from "@/app/parent/frozen-notice";
 
 export const metadata = { title: "Add funds" };
 
@@ -33,11 +35,13 @@ export default async function AddFundsPage({
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const available = Number(household.pot_available_cents ?? 0);
   const stripeReady = hasStripe();
+  const frozen = await isHouseholdFrozen(household.household_id);
 
   return (
     <main className="narrow">
       <ParentHeader back />
       <h1>Add Funds</h1>
+      {frozen && <FrozenNotice />}
       <p>Available balance: {money(available)}</p>
       {isTestMode() && (
         <div className="card" style={{ borderColor: "#f9a825", background: "#fff8e1" }}>
@@ -63,11 +67,6 @@ export default async function AddFundsPage({
           </p>
         </div>
       )}
-      {error === "frozen" && (
-        <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>Adding funds is paused on this account while a payment issue is reviewed. Contact support at info@litloot.net.</p>
-        </div>
-      )}
       {error === "stripe" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p>Payments are not configured yet.</p>
@@ -86,7 +85,7 @@ export default async function AddFundsPage({
             )}
           </p>
         )}
-        {stripeReady ? (
+        {frozen ? null : stripeReady ? (
           <AmountForm />
         ) : (
           <p className="muted">Payments are not configured yet. Set STRIPE_SECRET_KEY to enable real checkout.</p>
