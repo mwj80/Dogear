@@ -480,9 +480,15 @@ export default function Reader({
 
         // Inject a LitLoot title page as the first page of the book
         const JSZip = (window as any).JSZip;
+        // Set when the file is not a readable zip. epub.js uses the same JSZip, so it would hang on
+        // it too: a cut-off download or a damaged file should fail at once with a clear message.
+        let zipDamaged = false;
         if (JSZip) {
           try {
-            const zip = await JSZip.loadAsync(buffer);
+            const zip = await JSZip.loadAsync(buffer).catch((e: unknown) => {
+              zipDamaged = true;
+              throw e;
+            });
             // Escape the title and author for the XHTML title page. A raw "&" or "<" (for example
             // "Romance & Adventure") makes the page invalid XHTML or lets markup through. Numeric
             // character references are built from char codes so this file never holds entity text.
@@ -554,14 +560,18 @@ export default function Reader({
                 } catch {
                   // Keep the files as they are
                 }
-                opf = opf.replace(
-                  /<\/manifest>/,
-                  '  <item id="litloot-title" href="litloot-title.html" media-type="application/xhtml+xml"/>\n</manifest>'
-                );
-                opf = opf.replace(
-                  /<spine[^>]*>/,
-                  (m: string) => m + '\n    <itemref idref="litloot-title"/>'
-                );
+                // Add the title page only when both the manifest and the spine can take it. A spine
+                // entry with no manifest item makes epub.js stall, so skip the title page instead.
+                if (/<\/manifest>/.test(opf) && /<spine[^>]*>/.test(opf)) {
+                  opf = opf.replace(
+                    /<\/manifest>/,
+                    '  <item id="litloot-title" href="litloot-title.html" media-type="application/xhtml+xml"/>\n</manifest>'
+                  );
+                  opf = opf.replace(
+                    /<spine[^>]*>/,
+                    (m: string) => m + '\n    <itemref idref="litloot-title"/>'
+                  );
+                }
                 zip.file(opfName, opf);
               }
             }
@@ -573,9 +583,26 @@ export default function Reader({
         }
 
 
+        if (zipDamaged) throw new Error("the book file is damaged or incomplete");
+
         const book = window.ePub(buffer);
         bookRef.current = book;
-        await book.ready;
+        // For some damaged books (no spine, a bad link, a wrong file name) epub.js never finishes
+        // or fails, and the reader sat on "Loading pages" forever. Opening a book only reads the
+        // file already downloaded, so 20 s is far longer than any real book needs.
+        let readyTimer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            book.ready,
+            new Promise<never>((_, reject) => {
+              readyTimer = setTimeout(() => {
+                if (!cancelled) reject(new Error("the book file is damaged or incomplete"));
+              }, 20000);
+            })
+          ]);
+        } finally {
+          clearTimeout(readyTimer);
+        }
         if (cancelled || !hostRef.current) return;
 
         const w = hostRef.current.clientWidth || 720;
