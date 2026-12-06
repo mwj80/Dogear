@@ -50,6 +50,12 @@ export async function createCheckoutSession(formData: FormData) {
         quantity: 1
       }
     ],
+    // Ask the card issuer for 3D Secure on every load. If the card does not
+    // support it, Stripe proceeds normally; when it authenticates, fraud
+    // chargeback liability usually shifts to the issuer.
+    payment_method_options: {
+      card: { request_three_d_secure: "any" }
+    },
     metadata: {
       household_id: household.household_id,
       cents: String(cents)

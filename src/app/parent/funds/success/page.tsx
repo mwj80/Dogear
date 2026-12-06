@@ -45,6 +45,7 @@ export default async function FundsSuccessPage({
   await creditStripeSession({
     id: session.id,
     amount_total: session.amount_total,
+    currency: session.currency,
     payment_status: session.payment_status,
     metadata: { household_id: hid }
   });
