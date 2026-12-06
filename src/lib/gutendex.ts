@@ -186,12 +186,23 @@ type GutendexBook = {
   copyright?: boolean | null;
 };
 
+/** The text sent to Gutendex and OPDS: every run of characters that is not a letter or a digit
+ *  (apostrophes, hyphens, dots, quotes, ampersands, semicolons, angle brackets and so on)
+ *  becomes one space, so "moby-dick", "dr. jekyll" and "o'henry" are sent as "moby dick",
+ *  "dr jekyll" and "o henry".
+ *  Accented letters are kept. A search with no letter or digit at all gives "" (no upstream call).
+ *  Project Gutenberg's OPDS search already treats punctuation as a space, but it answers a
+ *  search such as "'; DROP TABLE x" or "x' or '1'='1" with a 504 after 5 s. */
+function upstreamSearchText(text: string): string {
+  return text.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
 /** Search the public-domain catalog. Gutendex first (fast when cached); OPDS fallback. */
 export async function searchGutendex(opts: {
   q: string;
   allowAdult: boolean;
 }): Promise<CatalogResult> {
-  const q = opts.q.trim();
+  const q = upstreamSearchText(opts.q);
   if (!q) return { hits: [] };
 
   const controller = new AbortController();
@@ -245,17 +256,22 @@ export async function searchGutendex(opts: {
   const opdsTimer = setTimeout(() => opdsController.abort(), 8000);
   try {
     const params = new URLSearchParams({ query: q });
-    const res = await fetch(
-      `https://www.gutenberg.org/ebooks/search.opds/?${params}`,
-      {
-        signal: opdsController.signal,
+    const opdsFetch = (signal: AbortSignal) =>
+      fetch(`https://www.gutenberg.org/ebooks/search.opds/?${params}`, {
+        signal,
         cache: "no-store",
         headers: {
           "User-Agent": "LitLoot/1.0 (https://app.litloot.us)",
           Accept: "application/atom+xml, application/xml, text/xml, */*"
         }
-      }
-    );
+      });
+    let res = await opdsFetch(opdsController.signal);
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      // About 1 search in 30 gets a 504 after 5 s and works on the next try: try once more.
+      console.error("OPDS search retry", res.status);
+      await res.text().catch(() => "");
+      res = await opdsFetch(AbortSignal.timeout(6000));
+    }
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       console.error("OPDS search failed", res.status, body.slice(0, 120));
