@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import { sendEmail } from "./email";
 import { releaseAwaitingFunds, recheckHousehold } from "./check-unlocks";
+import { PAYOUT_RULES } from "./payout-rules";
 
 type Session = {
   id: string;
@@ -19,15 +20,30 @@ export async function creditStripeSession(session: Session) {
   if (!cents || cents <= 0 || cents > 50000 || !householdId) return false;
 
   const db = sql();
+  // P91 funds hold: the load is in the pot at once, but it can only pay for gift
+  // cards after available_at. Established family (first load over 30 days ago and
+  // an earlier load already cleared): holdHoursEstablished (0 = no hold). Everyone else:
+  // holdHoursNewFamily.
+  const history = await db`
+    SELECT
+      COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.newFamilyDays}), false) AS old_enough,
+      COALESCE(bool_or(available_at IS NULL OR available_at <= now()), false) AS any_cleared
+    FROM ledger
+    WHERE household_id = ${householdId}::uuid AND kind = 'load'
+      AND stripe_session_id IS DISTINCT FROM ${session.id}
+  `;
+  const h = history[0] as { old_enough: boolean; any_cleared: boolean } | undefined;
+  const holdHours = h?.old_enough && h?.any_cleared ? PAYOUT_RULES.holdHoursEstablished : PAYOUT_RULES.holdHoursNewFamily;
   const inserted = await db`
     WITH ins AS (
-      INSERT INTO ledger (household_id, kind, amount_cents, note, stripe_session_id)
+      INSERT INTO ledger (household_id, kind, amount_cents, note, stripe_session_id, available_at)
       VALUES (
         ${householdId}::uuid,
         'load',
         ${cents},
         ${`Stripe ${session.id}`},
-        ${session.id}
+        ${session.id},
+        now() + make_interval(hours => ${holdHours})
       )
       ON CONFLICT (stripe_session_id) WHERE stripe_session_id IS NOT NULL DO NOTHING
       RETURNING amount_cents

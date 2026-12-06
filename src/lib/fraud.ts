@@ -95,15 +95,16 @@ export async function cancelOpenReleases(householdId: string) {
     FROM reward_releases rr
     JOIN children c ON c.id = rr.child_id
     WHERE c.household_id = ${householdId}::uuid
-      AND rr.status IN ('awaiting_funds', 'pending', 'failed', 'unmatched')
+      AND rr.status IN ('awaiting_funds', 'held', 'pending', 'failed', 'unmatched')
   `) as { id: string; reward_id: string; status: string; retry_count: number }[];
   let canceled = 0;
   let kept = 0;
   for (const row of rows) {
-    if (row.status === "awaiting_funds") {
+    if (row.status === "awaiting_funds" || row.status === "held") {
+      // Never ordered from Tremendous, so nothing to call.
       const done = await db`
         UPDATE reward_releases SET status = 'canceled', canceled_at = now()
-        WHERE id = ${row.id}::uuid AND status = 'awaiting_funds'
+        WHERE id = ${row.id}::uuid AND status = ${row.status}
         RETURNING id
       `;
       if (done[0]) {
@@ -143,7 +144,7 @@ export async function cancelOpenReleases(householdId: string) {
  * The note never contains a Stripe session id, so reverseStripeCredit does not
  * count it as an earlier reversal.
  */
-async function creditBack(householdId: string, rewardId: string) {
+export async function creditBack(householdId: string, rewardId: string) {
   const db = sql();
   await db`
     WITH spent AS (

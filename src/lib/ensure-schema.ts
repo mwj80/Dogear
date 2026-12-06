@@ -366,6 +366,34 @@ async function apply(db: ReturnType<typeof sql>) {
       archived_at timestamptz NOT NULL DEFAULT now()
     )
   `;
+  // P91: funds hold, held gift cards (first-payout review, daily cap), review trail.
+  await db`
+    ALTER TABLE ledger
+    ADD COLUMN IF NOT EXISTS available_at timestamptz
+  `;
+  await db`
+    ALTER TABLE reward_releases
+    ADD COLUMN IF NOT EXISTS ordered_at timestamptz,
+    ADD COLUMN IF NOT EXISTS amount_cents integer,
+    ADD COLUMN IF NOT EXISTS held_until timestamptz,
+    ADD COLUMN IF NOT EXISTS reviewed_at timestamptz,
+    ADD COLUMN IF NOT EXISTS review_result text
+  `;
+  await db`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'reward_releases_status_check'
+          AND pg_get_constraintdef(oid) LIKE '%held%'
+      ) THEN
+        ALTER TABLE reward_releases DROP CONSTRAINT IF EXISTS reward_releases_status_check;
+        ALTER TABLE reward_releases
+          ADD CONSTRAINT reward_releases_status_check
+          CHECK (status IN ('pending', 'sent', 'unmatched', 'failed', 'awaiting_funds', 'ordering', 'canceled', 'held'));
+      END IF;
+    END $$
+  `;
   await db`
     CREATE TABLE IF NOT EXISTS book_files (
       url text PRIMARY KEY,
