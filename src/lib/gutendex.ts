@@ -294,6 +294,12 @@ export async function searchGutendex(opts: {
       return { hits: [], error: "The online book catalog is not answering right now. Books already in LitLoot still show here. Try again in a few minutes." };
     }
     const xml = await res.text();
+    // A 200 that is not an Atom feed (a maintenance page, an empty body) is an outage, not "no results".
+    // A real search with no matches still comes back as a feed, just without book entries.
+    if (!/<feed[\s>]/i.test(xml)) {
+      console.error("OPDS search failed", res.status, "not a feed", xml.slice(0, 120));
+      return { hits: [], error: "The online book catalog is not answering right now. Books already in LitLoot still show here. Try again in a few minutes." };
+    }
     const entries = xml.match(/<entry>[\s\S]*?<\/entry>/g) ?? [];
 
     const hits: CatalogHit[] = [];
