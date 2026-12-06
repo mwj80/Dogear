@@ -33,6 +33,14 @@ export async function householdForSession(sessionId: string | null | undefined) 
   return (rows[0] as { household_id?: string } | undefined)?.household_id ?? null;
 }
 
+/** True when the household owes money: a refund or dispute took the balance below zero. */
+export async function isHouseholdPotNegative(householdId: string) {
+  const rows = await sql()`
+    SELECT pot_available_cents < 0 AS negative FROM households WHERE id = ${householdId}::uuid LIMIT 1
+  `;
+  return Boolean((rows[0] as { negative?: boolean } | undefined)?.negative);
+}
+
 function adminEmails() {
   return (process.env.ADMIN_EMAILS || "")
     .split(",")

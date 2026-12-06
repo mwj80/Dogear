@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import { creditStripeSession, reverseStripeCredit } from "@/lib/credit-stripe";
 import { ensureSchema } from "@/lib/ensure-schema";
-import { freezeHousehold, householdForSession } from "@/lib/fraud";
+import { freezeHousehold, householdForSession, isHouseholdPotNegative } from "@/lib/fraud";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +67,16 @@ export async function POST(req: NextRequest) {
             allowNegative: true
           });
           console.log("refund applied", refund.id, refund.amount, applied);
+          // A refund the balance can't cover means the money was already spent
+          // (gift cards). Freeze like a dispute. Refunds the balance covers do not freeze,
+          // and a redelivered event (applied = false) never freezes again.
+          if (applied) {
+            const householdId = await householdForSession(sessionId);
+            if (householdId && (await isHouseholdPotNegative(householdId))) {
+              const frozen = await freezeHousehold(householdId, `Stripe refund of spent funds ${refund.id}`);
+              console.log("refund freeze", refund.id, frozen);
+            }
+          }
         }
       }
     } else if (event.type === "charge.dispute.created") {
