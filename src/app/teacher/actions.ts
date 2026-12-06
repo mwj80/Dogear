@@ -13,6 +13,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { newClassCode } from "@/lib/class-code";
 import { isUuid } from "@/lib/ids";
 import { grantFreeAssignmentBooks, grantFreeBookToClass } from "@/lib/assignment-books";
+import { gutenbergChoiceId, importGutenbergBook } from "@/lib/gutenberg-import";
 
 function requireUuid(value: string, back: string, label: string) {
   if (!isUuid(value)) fail(back, `${label} is not valid`);
@@ -24,6 +25,15 @@ function validDate(value: string | null) {
 
 async function teacherOfUser() {
   return requireTeacher();
+}
+
+/** A teacher picked a Project Gutenberg hit ("gb:<id>"): put the book in LitLoot (or find the row already
+ *  there) and return its id. Called only after the teacher has been shown to own the class or assignment. */
+async function importGutenbergChoice(gutenbergId: number, back: string) {
+  await ensureSchema();
+  const result = await importGutenbergBook(gutenbergId);
+  if (!result.ok) fail(back, result.message);
+  return result.bookId;
 }
 
 function dueDate(formData: FormData) {
@@ -144,7 +154,9 @@ export async function removeEnrollment(formData: FormData) {
 export async function createAssignment(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
-  const bookId = String(formData.get("book_id") ?? "");
+  const chosenBook = String(formData.get("book_id") ?? "");
+  const gutenbergId = gutenbergChoiceId(chosenBook);
+  let bookId = chosenBook;
   const title = String(formData.get("title") ?? "").trim().slice(0, 60);
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
@@ -152,7 +164,7 @@ export async function createAssignment(formData: FormData) {
   const assignBack = classId && isUuid(classId) ? `/teacher/class/${classId}/assign` : "/teacher";
   if (!classId || !bookId || !title) fail(assignBack, "Class, book, and title are required");
   requireUuid(classId, "/teacher", "Class");
-  requireUuid(bookId, assignBack, "Book");
+  if (!gutenbergId) requireUuid(bookId, assignBack, "Book");
   if (title.length > 60) fail(assignBack, "Title must be 60 characters or fewer");
   if (!validDate(due)) fail(assignBack, "Due date must be YYYY-MM-DD");
   if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(assignBack, "Enter a page count");
@@ -163,6 +175,7 @@ export async function createAssignment(formData: FormData) {
     LIMIT 1
   `;
   if (!owned[0]) fail(assignBack, "Class not found");
+  if (gutenbergId) bookId = await importGutenbergChoice(gutenbergId, assignBack);
   const type = goal === "pages" ? "total_pages" : "finish_book";
   const criteria = goal === "pages" ? JSON.stringify({ pages }) : "{}";
   await db`
@@ -181,13 +194,16 @@ export async function createAssignment(formData: FormData) {
 
   revalidatePath("/teacher");
   revalidatePath("/kid");
+  if (gutenbergId) revalidatePath(`/teacher/class/${classId}/assign`);
   return title;
 }
 
 export async function updateAssignment(formData: FormData) {
   const teacher = await teacherOfUser();
   const assignmentId = String(formData.get("assignment_id") ?? "");
-  const bookId = String(formData.get("book_id") ?? "");
+  const chosenBook = String(formData.get("book_id") ?? "");
+  const gutenbergId = gutenbergChoiceId(chosenBook);
+  let bookId = chosenBook;
   const title = String(formData.get("title") ?? "").trim().slice(0, 60);
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
@@ -195,7 +211,7 @@ export async function updateAssignment(formData: FormData) {
   const editBack = assignmentId && isUuid(assignmentId) ? `/teacher/assignment/${assignmentId}/edit` : "/teacher";
   if (!assignmentId || !bookId || !title) fail(editBack, "Assignment, book, and title are required");
   requireUuid(assignmentId, "/teacher", "Assignment");
-  requireUuid(bookId, editBack, "Book");
+  if (!gutenbergId) requireUuid(bookId, editBack, "Book");
   if (title.length > 60) fail(editBack, "Title must be 60 characters or fewer");
   if (!validDate(due)) fail(editBack, "Due date must be YYYY-MM-DD");
   if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(editBack, "Enter a page count");
@@ -209,6 +225,10 @@ export async function updateAssignment(formData: FormData) {
     LIMIT 1
   `;
   const prior = before[0] as { book_id: string; class_id: string } | undefined;
+  if (gutenbergId) {
+    if (!prior) fail(editBack, "Assignment not found");
+    bookId = await importGutenbergChoice(gutenbergId, editBack);
+  }
   const type = goal === "pages" ? "total_pages" : "finish_book";
   const criteria = goal === "pages" ? JSON.stringify({ pages }) : "{}";
   await db`
@@ -223,7 +243,7 @@ export async function updateAssignment(formData: FormData) {
       AND a.class_id = cl.id
       AND cl.teacher_user_id = ${teacher.user_id}::uuid
   `;
-  if (prior && prior.book_id !== bookId) {
+  if (prior && (prior.book_id !== bookId || gutenbergId)) {
     await grantFreeBookToClass(prior.class_id, bookId);
   }
   revalidatePath("/teacher");
