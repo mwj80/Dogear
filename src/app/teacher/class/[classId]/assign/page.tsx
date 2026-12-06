@@ -28,7 +28,24 @@ export default async function AssignPage({
   if (!classes[0]) notFound();
   const klass = classes[0] as { id: string; name: string };
 
-  const books = (await db`SELECT id, title FROM books ORDER BY title`) as {
+  // Imported books show to a teacher only when a kid in one of their classes (or their own
+  // household) holds the book, or one of their classes already has it assigned.
+  const books = (await db`
+    SELECT id, title FROM books
+    WHERE books.slug NOT LIKE 'gutenberg-%'
+       OR EXISTS (
+         SELECT 1 FROM kid_books kb
+         JOIN enrollments e ON e.child_id = kb.child_id
+         JOIN classes cl ON cl.id = e.class_id
+         WHERE kb.book_id = books.id AND cl.teacher_user_id = ${teacher.user_id}::uuid)
+       OR EXISTS (
+         SELECT 1 FROM assignments a JOIN classes cl ON cl.id = a.class_id
+         WHERE a.book_id = books.id AND cl.teacher_user_id = ${teacher.user_id}::uuid)
+       OR EXISTS (
+         SELECT 1 FROM kid_books kb JOIN children c ON c.id = kb.child_id
+         WHERE kb.book_id = books.id AND c.household_id = ${teacher.household_id ?? null}::uuid)
+    ORDER BY title
+  `) as {
     id: string;
     title: string;
   }[];
