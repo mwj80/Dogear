@@ -52,7 +52,7 @@ export async function saveProgressCore(input: {
     ? Math.min(floorMax, serverTotal - 1)
     : floorMax;
   const elapsedSec = baseline
-    ? Math.max(0, (Date.now() - new Date(baseline).getTime()) / 1000)
+    ? Math.min(600, Math.max(0, (Date.now() - new Date(baseline).getTime()) / 1000))
     : 0;
   // 16 s per location is 50% slack over the 24 s client budget.
   const allowedJump = hasPrior
