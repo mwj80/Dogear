@@ -227,6 +227,9 @@ export default function Reader({
   const visibleFromRef = useRef(0);
   const hintShownRef = useRef(false);
   const lastActivityRef = useRef(Date.now());
+  // Reading time that may still be banked on the current screen. Only reaching a new furthest
+  // location refills it, so sitting on one screen (or paging back and forth) stops earning.
+  const allowanceMsRef = useRef(0);
   const newPagesRef = useRef(0);
   const budgetTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const creditRef = useRef<() => void>(() => {});
@@ -757,6 +760,8 @@ export default function Reader({
           turningRef.current = false;
           dirRef.current = 1;
           if (at > furthestRef.current) {
+            // 60 s of reading time for each new location this turn reached (a refill, not a sum).
+            allowanceMsRef.current = Math.max(allowanceMsRef.current, 60000 * (at - furthestRef.current));
             furthestRef.current = at;
             newPagesRef.current = furthestRef.current - sessionStartRef.current;
           }
@@ -882,7 +887,9 @@ export default function Reader({
       const focused = document.visibilityState === "visible" && (document.hasFocus() || document.activeElement?.tagName === "IFRAME") && active;
       if (focused && visibleFromRef.current) {
         const delta = Math.min(60000, now - visibleFromRef.current);
-        readMsRef.current += delta;
+        const counted = Math.min(delta, allowanceMsRef.current);
+        allowanceMsRef.current -= counted;
+        readMsRef.current += counted;
         sessionMsRef.current += delta;
       }
       visibleFromRef.current = focused ? now : 0;
