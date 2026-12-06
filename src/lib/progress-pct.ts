@@ -9,3 +9,20 @@ export function bookPercent(max: number, total: number): number {
   if (max <= 0) return 0;
   return Math.min(99, Math.max(1, Math.round((max / (total - 1)) * 100)));
 }
+
+/** Display-only "N%" for a book. Empty when the length is not known, so we never show "N / ?". */
+export function bookPercentLabel(max: number, total: number): string {
+  if (!Number.isFinite(total) || total <= 0) return "";
+  return `${bookPercent(max, total)}%`;
+}
+
+/** Display-only progress for a goal. Finish-the-book uses a percent so the estimated book
+ *  length is never shown. Page and day targets keep "N / M" (the criteria, not a book total). */
+export function goalProgressLabel(kind: string, current: number, total: number): string {
+  if (kind === "finish_book") {
+    return bookPercentLabel(current, total) || (current > 0 ? "in progress" : "not started");
+  }
+  if (!Number.isFinite(total) || total <= 0) return "";
+  const n = Math.min(Math.max(0, Number(current) || 0), total);
+  return `${n} / ${total}`;
+}

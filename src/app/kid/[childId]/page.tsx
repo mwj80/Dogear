@@ -11,7 +11,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
 import { etDay, etDayOf, weekdayOf } from "@/lib/today";
 import { pagesText } from "@/lib/goal-pages";
-import { bookPercent } from "@/lib/progress-pct";
+import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
 import CopyCode from "@/app/copy-code";
 
@@ -346,7 +346,14 @@ export default async function KidHomePage({
           {continueAuthor && <p className="muted" style={{ margin: "0 0 0.35rem" }}>{continueAuthor}</p>}
           {continueHasProgress && (
             <>
-              <div className="progress-bar">
+              <div
+                className="progress-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={continuePct}
+                aria-label="Book progress"
+              >
                 <div className="progress-fill" style={{ width: `${continuePct}%` }} />
               </div>
               <p className="muted" style={{ margin: "0.15rem 0 0.6rem" }}>{continuePct}% read</p>
@@ -419,16 +426,15 @@ export default async function KidHomePage({
                         ? total > 0 && max >= total - 1
                         : max >= target;
                     const overdue = !done && !!assignment.due_date && assignment.due_date < today;
-                    const shown =
-                      assignment.criteria_type === "finish_book"
-                        ? `${max} / ${total || "?"}`
-                        : `${Math.min(max, target)} / ${target}`;
+                    const shown = goalProgressLabel(assignment.criteria_type, max, assignment.criteria_type === "finish_book" ? total : target);
                     const goalText =
                       assignment.criteria_type === "finish_book"
                         ? `Finish ${assignment.book_title}`
                         : `Read ${target} pages in ${assignment.book_title}`;
                     const due = dueLabel(assignment.due_date, today, done);
-                    const fill = target > 0 ? Math.round((Math.min(max, target) / target) * 100) : 0;
+                    const fill = assignment.criteria_type === "finish_book"
+                      ? bookPercent(max, total)
+                      : target > 0 ? Math.round((Math.min(max, target) / target) * 100) : 0;
                     return (
                       <li key={`${assignment.slug}-${assignment.title}`}>
                         {assignment.owned ? (
@@ -455,9 +461,17 @@ export default async function KidHomePage({
                         <span className={done ? "unlocked" : overdue ? "overdue" : ""}>
                           {done ? "done" : shown}
                         </span>
-                        {!done && target > 0 && (
+                        {!done && (assignment.criteria_type === "finish_book" ? total > 0 : target > 0) && (
                           <>
-                            <div className="progress-bar" style={{ marginTop: "0.25rem" }}>
+                            <div
+                              className="progress-bar"
+                              style={{ marginTop: "0.25rem" }}
+                              role="progressbar"
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={fill}
+                              aria-label="Assignment progress"
+                            >
                               <div className="progress-fill" style={{ width: `${fill}%` }} />
                             </div>
                             <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
@@ -538,7 +552,9 @@ export default async function KidHomePage({
                 <p className={unlocked ? "unlocked" : "muted"} style={{ margin: "0 0 0.2rem", fontSize: "0.85rem" }}>
                   {unlocked
                     ? `Unlocked ${etDayOf(reward.unlocked_at)}`
-                    : `${shown} / ${target || "?"}`}
+                    : reward.criteria_type === "finish_book"
+                      ? goalProgressLabel("finish_book", current, target)
+                      : `${shown} / ${target || "?"}`}
                 </p>
                 {!unlocked && target > 0 && (
                   <>

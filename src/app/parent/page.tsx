@@ -17,7 +17,7 @@ import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 import { etDay, etDayOf } from "@/lib/today";
 import { pagesText } from "@/lib/goal-pages";
-import { bookPercent } from "@/lib/progress-pct";
+import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 
 export const metadata = { title: "Parent" };
@@ -660,12 +660,11 @@ export default async function ParentPage({
                                       ? total > 0 && max >= total - 1
                                       : max >= target;
                                   const overdue = !done && !!item.due_date && item.due_date < dueToday;
-                                  const shown =
-                                    item.criteria_type === "finish_book"
-                                      ? `${max} / ${total || "?"}`
-                                      : `${Math.min(max, target)} / ${target}`;
+                                  const shown = goalProgressLabel(item.criteria_type, max, item.criteria_type === "finish_book" ? total : target);
                                   const due = dueLabel(item.due_date, dueToday, done);
-                                  const fill = target > 0 ? Math.round((Math.min(max, target) / target) * 100) : 0;
+                                  const fill = item.criteria_type === "finish_book"
+                                    ? bookPercent(max, total)
+                                    : target > 0 ? Math.round((Math.min(max, target) / target) * 100) : 0;
                                   return (
                                     <li
                                       key={`${item.class_name}-${item.title}`}
@@ -676,8 +675,16 @@ export default async function ParentPage({
                                       <div style={{ fontSize: "0.85rem", marginTop: "0.15rem" }}>
                                         {done ? "done" : shown}
                                       </div>
-                                      {!done && target > 0 && (
-                                        <div className="progress-bar" style={{ marginTop: "0.25rem" }}>
+                                      {!done && (item.criteria_type === "finish_book" ? total > 0 : target > 0) && (
+                                        <div
+                                          className="progress-bar"
+                                          style={{ marginTop: "0.25rem" }}
+                                          role="progressbar"
+                                          aria-valuemin={0}
+                                          aria-valuemax={100}
+                                          aria-valuenow={fill}
+                                          aria-label="Assignment progress"
+                                        >
                                           <div className="progress-fill" style={{ width: `${fill}%` }} />
                                         </div>
                                       )}
@@ -773,7 +780,7 @@ export default async function ParentPage({
                                 key={p.title}
                                 className={bookStatus === "overdue" ? "overdue" : bookStatus === "done" ? "unlocked" : ""}
                               >
-                                {p.title} — {p.max_location} / {p.total_locations || "?"} ({pct}%)
+                                {p.title} — {pct}%
                               </li>
                             );
                           })}

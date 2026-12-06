@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveProgress } from "./actions";
 import { pagesText } from "@/lib/goal-pages";
-import { bookPercent } from "@/lib/progress-pct";
+import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 
 type RewardInfo = {
   id: string;
@@ -245,6 +245,8 @@ export default function Reader({
   const [items, setItems] = useState(rewards);
   const [justUnlocked, setJustUnlocked] = useState<string[]>([]);
   const [highest, setHighest] = useState(startLocation);
+  // Current location, for the visible percent bar only. Does not affect credit or saves.
+  const [atLoc, setAtLoc] = useState(startLocation);
   const [size, setSize] = useState(110);
   const [night, setNight] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -794,6 +796,7 @@ export default function Reader({
           setPage(pageNow);
           lastCfiRef.current = cfi;
           lastLocRef.current = at;
+          setAtLoc(at);
           try {
             localStorage.setItem(`ll-pos:${childId || "parent"}:${bookId}`, JSON.stringify({ cfi, loc: at, page: pageRef.current, total: totalRef.current }));
           } catch { /* private mode */ }
@@ -847,6 +850,7 @@ export default function Reader({
           newPagesRef.current = 0;
           lastCfiRef.current = shown;
           lastLocRef.current = resumeIdx;
+          setAtLoc(resumeIdx);
           let seed = Math.max(1, Math.round(resumeIdx * displaySplRef.current));
           let restored = false;
           try {
@@ -1156,7 +1160,9 @@ export default function Reader({
   // The server's book length, the same number kid home and the parent page show. The count
   // this browser makes with epub.js differs by a few locations, so it is only the fallback.
   const pctBase = initialTotal || locTotal;
-  const pct = pctBase ? Math.min(100, Math.round(((highest + 1) / pctBase) * 100)) : 0;
+  // Display only: current place in the book, using the same bookPercent as the home cards.
+  // pctBase is the stored (or generated) location count, not the visual "of M" page total.
+  const bookPct = bookPercent(atLoc, pctBase);
   const readDelta = Math.max(0, highest - startLocation);
 
   const active = items.filter((r) => r.status === "active");
@@ -1224,10 +1230,24 @@ export default function Reader({
             {locTotal === 0 ? (
               <p>Loading pages…</p>
             ) : (
+              <>
               <p className={pageStatus}>
                 Page {page}
-                {total && totalKnown ? ` of ${total}` : ""}
               </p>
+              {pctBase > 0 && (
+                <div
+                  className="progress-bar"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={bookPct}
+                  aria-label="Book progress"
+                  style={{ height: 6, margin: "0.25rem 0 0" }}
+                >
+                  <div className="progress-fill" style={{ width: `${bookPct}%` }} />
+                </div>
+              )}
+              </>
             )}
             {rewardAhead ? (
               <p className="muted">{rewardAhead}</p>
@@ -1276,7 +1296,7 @@ export default function Reader({
                 </p>
                 <div className="progress-meta" style={{ display: "block" }}>
                   <span className={statusClass}>
-                    {done ? "done" : `${current} / ${target || "?"}`}
+                    {done ? "done" : goalProgressLabel(assignment.criteria_type, current, target)}
                   </span>
                   {!done && target > 0 && (
                     <div style={{ display: "block", marginTop: "0.2rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
@@ -1315,7 +1335,7 @@ export default function Reader({
                   <>
                     <div className="progress-meta" style={{ display: "block" }}>
                       <span>
-                        {current} / {target}
+                        {goalProgressLabel(r.criteria_type ?? "", current, target)}
                         {r.criteria_type === "daily_streak" ? " days" : ""}
                       </span>
                       <div style={{ display: "block", marginTop: "0.2rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
