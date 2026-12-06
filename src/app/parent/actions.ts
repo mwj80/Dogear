@@ -15,7 +15,8 @@ import { recheckHousehold } from "@/lib/check-unlocks";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { curatedById } from "@/lib/curated-rewards";
 import { giveStarterBooks } from "@/lib/starter-books";
-import { MAX_GOAL_PAGES } from "@/lib/goal-pages";
+import { MAX_GOAL_PAGES, PAID_MIN_GOAL_PAGES } from "@/lib/goal-pages";
+import { ensureBookLocationCount } from "@/lib/book-locations";
 import { isHouseholdFrozen } from "@/lib/fraud";
 
 const FROZEN_MESSAGE = "Rewards are paused on this account while a payment issue is reviewed. Contact support.";
@@ -49,6 +50,54 @@ export async function createChild(formData: FormData) {
 
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
+}
+
+/**
+ * P92: a paid reward needs at least PAID_MIN_GOAL_PAGES of reading after it is
+ * created. Returns an error message, or null when the goal is big enough.
+ * Also returns the kid's current place in the book (the baseline for reach/finish).
+ */
+async function paidGoalCheck(input: {
+  goal: string;
+  scope: string;
+  pages: number;
+  days: number;
+  childId: string;
+  bookId: string | null;
+}): Promise<{ error: string | null; locAtCreate: number | null }> {
+  const min = PAID_MIN_GOAL_PAGES;
+  let locAtCreate: number | null = null;
+  if (input.scope !== "any" && input.bookId && (input.goal === "reach" || input.goal === "finish")) {
+    const prog = await sql()`
+      SELECT max_location FROM progress
+      WHERE child_id = ${input.childId}::uuid AND book_id = ${input.bookId}::uuid
+      LIMIT 1
+    `;
+    locAtCreate = Number((prog[0] as { max_location?: number } | undefined)?.max_location ?? 0) || 0;
+  }
+  if (input.goal === "streak") {
+    if (input.pages * input.days < min) {
+      return { error: `Paid rewards need at least ${min} pages in total (pages per day × days).`, locAtCreate };
+    }
+    return { error: null, locAtCreate };
+  }
+  if (input.goal === "finish") {
+    const total = input.bookId ? Number((await ensureBookLocationCount(input.bookId)) ?? 0) : 0;
+    if (total > 0 && total - (locAtCreate ?? 0) < min) {
+      return { error: `This kid is nearly done with this book. Paid rewards need at least ${min} pages left to read.`, locAtCreate };
+    }
+    return { error: null, locAtCreate };
+  }
+  if (input.pages < min) {
+    return { error: `Paid rewards need a goal of at least ${min} pages.`, locAtCreate };
+  }
+  if (input.goal === "reach" && locAtCreate != null && input.pages < locAtCreate + min) {
+    return {
+      error: `This kid is already on page ${locAtCreate}. Pick a page at least ${min} pages further (${locAtCreate + min} or more).`,
+      locAtCreate
+    };
+  }
+  return { error: null, locAtCreate };
 }
 
 export async function createFinishReward(formData: FormData) {
@@ -124,9 +173,18 @@ export async function createFinishReward(formData: FormData) {
     });
   }
 
+  let locAtCreate: number | null = null;
+  if (cost > 0) {
+    const check = await paidGoalCheck({ goal, scope, pages, days, childId, bookId: scope === "any" ? null : bookId });
+    if (check.error) fail("/parent/reward/new", check.error);
+    locAtCreate = check.locAtCreate;
+  }
+
   const type =
     goal === "finish" ? "finish_book" : goal === "streak" ? "daily_streak" : "total_pages";
   const base: Record<string, unknown> = goal === "finish" ? {} : goal === "streak" ? { pages, days } : { pages, mode: goal };
+  // P92: progress made before the reward existed does not count toward it.
+  if (locAtCreate != null) (base as any).loc_at_create = locAtCreate;
   if (goal === "read") {
     if (scope === "any") {
       const total = await db`
@@ -228,7 +286,7 @@ export async function updateReward(formData: FormData) {
 
   const db = sql();
   const rows = await db`
-    SELECT reward_type, scope, criteria_type
+    SELECT reward_type, scope, criteria_type, child_id::text AS child_id, book_id::text AS book_id, cost_cents, criteria_json
     FROM rewards
     WHERE id = ${rewardId}::uuid
       AND household_id = ${household.household_id}::uuid
@@ -236,7 +294,15 @@ export async function updateReward(formData: FormData) {
     LIMIT 1
   `;
   const current = rows[0] as
-    | { reward_type: "robux" | "gift_card" | "pizza" | "custom"; scope: string; criteria_type: string }
+    | {
+        reward_type: "robux" | "gift_card" | "pizza" | "custom";
+        scope: string;
+        criteria_type: string;
+        child_id: string;
+        book_id: string | null;
+        cost_cents: number;
+        criteria_json: unknown;
+      }
     | undefined;
   if (!current) fail("/parent/reward/new", "Active reward not found");
 
@@ -280,6 +346,24 @@ export async function updateReward(formData: FormData) {
     const json = (existing[0] as { criteria_json?: unknown } | undefined)?.criteria_json;
     const parsed = typeof json === "string" ? JSON.parse(json || "{}") : (json || {});
     if (!parsed.tremendous_product_id) fail("/parent/reward/new", "Choose a gift card");
+  }
+
+  // P92: an edit cannot turn a paid reward into an instant or tiny one.
+  const finalCost = costSet ? cost : Number(current.cost_cents || 0);
+  if (finalCost > 0) {
+    const check = await paidGoalCheck({ goal, scope: current.scope, pages, days, childId: current.child_id, bookId: current.book_id });
+    if (check.error) fail("/parent/reward/new", check.error);
+    const prior = typeof current.criteria_json === "string"
+      ? JSON.parse(current.criteria_json || "{}")
+      : ((current.criteria_json as Record<string, unknown>) || {});
+    // Keep the original baseline; set one only if this reward never had it.
+    if (check.locAtCreate != null && prior.loc_at_create == null) patch.loc_at_create = check.locAtCreate;
+    if (goal === "read" && prior.pages_at_create == null) {
+      const total = current.scope === "any"
+        ? await db`SELECT COALESCE(SUM(pages), 0)::int AS pages FROM page_log WHERE child_id = ${current.child_id}::uuid`
+        : await db`SELECT COALESCE(SUM(pages), 0)::int AS pages FROM page_log WHERE child_id = ${current.child_id}::uuid AND book_id = ${current.book_id}::uuid`;
+      patch.pages_at_create = Number((total[0] as { pages: number } | undefined)?.pages ?? 0);
+    }
   }
 
   const type =

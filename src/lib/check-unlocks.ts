@@ -288,6 +288,18 @@ export async function checkUnlocks(
       met = pages > 0 && maxLoc >= pages;
     }
     if (!met) continue;
+    // P92: a paid reach/finish goal needs reading past where the kid was when the
+    // reward was created, so earlier progress cannot unlock it on the spot.
+    const locAtCreate = (json as { loc_at_create?: number }).loc_at_create;
+    if (
+      Number(reward.cost_cents) > 0 &&
+      locAtCreate != null &&
+      reward.scope !== "any" &&
+      (reward.criteria_type === "finish_book" || (reward.criteria_type === "total_pages" && mode === "reach")) &&
+      maxLoc <= Number(locAtCreate)
+    ) {
+      continue;
+    }
 
     const note =
       reward.criteria_type === "daily_streak"

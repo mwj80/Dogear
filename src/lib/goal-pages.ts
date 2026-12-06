@@ -8,3 +8,6 @@ export function pagesText(n: number) {
 }
 
 export const MAX_GOAL_PAGES = 5000;
+
+// P92: paid rewards (cost > 0) need a real goal. Free/custom rewards are unchanged.
+export const PAID_MIN_GOAL_PAGES = 20;
