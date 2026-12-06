@@ -9,6 +9,8 @@ import { ensurePageLog } from "@/lib/page-log";
 import { updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { reconcileHouseholdReleases } from "@/lib/reconcile-releases";
+import { processHeldReleases } from "@/lib/check-unlocks";
+import { PAYOUT_RULES } from "@/lib/payout-rules";
 import CopyCode from "@/app/copy-code";
 import { retryRelease } from "./retry-release";
 import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
@@ -144,6 +146,7 @@ export default async function ParentPage({
     face_value: string;
     status: string;
     code: string | null;
+    held_until?: string | null;
   }[] = [];
 
   try {
@@ -152,6 +155,11 @@ export default async function ParentPage({
       await reconcileHouseholdReleases(household.household_id);
     } catch (err) {
       console.error("reconcile releases failed", err instanceof Error ? err.message : err);
+    }
+    try {
+      await processHeldReleases(household.household_id);
+    } catch (err) {
+      console.error("held releases check failed", err instanceof Error ? err.message : err);
     }
     await ensurePageLog();
     await ensureSchema();
@@ -243,11 +251,11 @@ export default async function ParentPage({
     `) as typeof usedRewards;
     releases = (await db`
       SELECT rr.id::text AS id, c.display_name, rr.provider, rr.identifier,
-             rr.face_value, rr.status, rr.code
+             rr.face_value, rr.status, rr.code, rr.held_until::text AS held_until
       FROM reward_releases rr
       JOIN children c ON c.id = rr.child_id
       WHERE c.household_id = ${household.household_id}::uuid
-        AND rr.status IN ('pending', 'unmatched', 'failed', 'awaiting_funds', 'ordering')
+        AND rr.status IN ('pending', 'unmatched', 'failed', 'awaiting_funds', 'ordering', 'held')
       ORDER BY rr.created_at DESC
     `) as typeof releases;
   } catch (err) {
@@ -389,8 +397,21 @@ export default async function ParentPage({
                     {" · "}
                     {release.provider === "roblox" || release.provider === "clash_royale" ? "Gift card" : "Gift card"}
                     {" · "}
-                    <span style={{ textTransform: "capitalize" }}>{release.status === "pending" ? "Ready" : release.status.replace(/_/g, " ")}</span>
-                    {release.status === "ordering" ? (
+                    <span style={{ textTransform: "capitalize" }}>{release.status === "pending" ? "Ready" : release.status === "held" ? "On hold" : release.status.replace(/_/g, " ")}</span>
+                    {release.status === "held" ? (
+                      <>
+                        {" · "}
+                        <span className="muted">
+                          {release.identifier === "first_review"
+                            ? "Your family's first gift card gets a quick check by LitLoot before it's sent."
+                            : release.identifier === "clearing"
+                              ? `New funds are clearing${release.held_until ? `; it sends after ${new Date(release.held_until).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : ""}.`
+                              : release.identifier === "daily_cap"
+                                ? `Daily gift card limit (${`$${(PAYOUT_RULES.dailyPayoutCapCents / 100).toFixed(0)}`}) reached; it sends tomorrow.`
+                                : "Being checked before it's sent."}
+                        </span>
+                      </>
+                    ) : release.status === "ordering" ? (
                       <>
                         {" · "}
                         <span className="muted">Still creating the gift card.</span>

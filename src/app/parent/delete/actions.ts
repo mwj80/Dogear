@@ -29,7 +29,7 @@ export async function deleteAccount(formData: FormData) {
     JOIN children c ON c.id = rr.child_id
     WHERE c.household_id = ${household.household_id}::uuid
       AND (
-        rr.status IN ('pending', 'awaiting_funds', 'ordering')
+        rr.status IN ('pending', 'awaiting_funds', 'ordering', 'held')
         OR (rr.status = 'unmatched' AND rr.code IS NOT NULL AND rr.code <> '')
       )
   `;

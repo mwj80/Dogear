@@ -6,6 +6,7 @@ import { createTremendousLink, getTremendousOrderLink } from "./tremendous";
 import { sendEmail } from "./email";
 import { etDayOf, shiftDay } from "./today";
 import { isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
+import { PAYOUT_RULES } from "./payout-rules";
 
 type RewardRow = {
   id: string;
@@ -162,25 +163,16 @@ async function queueRelease(reward: RewardRow, childId: string) {
       status = "failed";
       note = "needs_email";
     } else {
-      const link = await createTremendousLink({
-        amount,
-        productId,
-        recipientName: recipient.name,
-        recipientEmail: recipient.email,
-        externalId: `reward-${reward.id}`
-      });
-      if (link) {
-        code = link;
-        status = "pending";
-      } else {
-        console.error("Tremendous order failed for reward", reward.id, productId, amount);
-        status = "failed";
-      }
+      // P91: never order straight away. Park the release as held, then let
+      // tryOrderRelease apply the first-payout review, the funds hold and the
+      // daily cap before it calls Tremendous.
+      status = "held";
+      note = "checking";
     }
   }
 
-  await db`
-    INSERT INTO reward_releases (reward_id, child_id, provider, identifier, face_value, status, code)
+  const inserted = await db`
+    INSERT INTO reward_releases (reward_id, child_id, provider, identifier, face_value, status, code, amount_cents)
     VALUES (
       ${reward.id}::uuid,
       ${childId}::uuid,
@@ -188,10 +180,197 @@ async function queueRelease(reward: RewardRow, childId: string) {
       ${note || identifier},
       ${reward.face_value},
       ${status},
-      ${code}
+      ${code},
+      ${Math.round(amount * 100)}
     )
     ON CONFLICT (reward_id) DO NOTHING
+    RETURNING id::text AS id
   `;
+  const releaseId = (inserted[0] as { id?: string } | undefined)?.id;
+  if (releaseId && status === "held") await tryOrderRelease(releaseId);
+}
+
+type HoldReason = "frozen" | "first_review" | "clearing" | "daily_cap";
+
+/** Why a release may not be ordered yet, or null when it may. */
+async function holdReason(release: {
+  id: string;
+  reward_id: string;
+  household_id: string;
+  amount_cents: number;
+  reviewed_at: string | null;
+  review_result?: string | null;
+}): Promise<{ reason: HoldReason; until: string | null } | null> {
+  const db = sql();
+  if (await isHouseholdFrozen(release.household_id)) return { reason: "frozen", until: null };
+
+  if (PAYOUT_RULES.firstPayoutReview && !release.reviewed_at) {
+    const prior = await db`
+      SELECT 1
+      FROM reward_releases rr
+      JOIN rewards r ON r.id = rr.reward_id
+      WHERE r.household_id = ${release.household_id}::uuid
+        AND rr.id <> ${release.id}::uuid
+        AND rr.status <> 'canceled'
+        AND (rr.ordered_at IS NOT NULL OR rr.review_result = 'approved')
+      LIMIT 1
+    `;
+    if (!prior[0]) return { reason: "first_review", until: null };
+  }
+
+  // Gift cards can only be paid from loads that have cleared, net of refunds and
+  // disputes and of gift cards already ordered. Loads from before P91 have no
+  // available_at and count as cleared. A card an admin approved skips the wait:
+  // its loads count as cleared (reversals and cards already sent still count).
+  const approved = release.review_result === "approved";
+  const funds = await db`
+    SELECT
+      COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'load' AND (l.available_at IS NULL OR l.available_at <= now() OR ${approved}::boolean)), 0)::int AS cleared,
+      COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'adjust' AND l.stripe_ref_id IS NOT NULL), 0)::int AS reversed,
+      COALESCE(SUM(l.amount_cents) FILTER (
+        WHERE l.kind = 'spend' AND l.reward_id IN (
+          SELECT rr.reward_id FROM reward_releases rr
+          WHERE rr.ordered_at IS NOT NULL AND rr.status <> 'canceled' AND rr.id <> ${release.id}::uuid
+        )
+      ), 0)::int AS paid_out,
+      COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'spend' AND l.reward_id = ${release.reward_id}::uuid), 0)::int AS need,
+      MIN(l.available_at) FILTER (WHERE l.kind = 'load' AND l.available_at > now())::text AS next_clear
+    FROM ledger l
+    WHERE l.household_id = ${release.household_id}::uuid
+  `;
+  const f = funds[0] as { cleared: number; reversed: number; paid_out: number; need: number; next_clear: string | null };
+  if (Number(f.cleared) - Number(f.reversed) - Number(f.paid_out) < Number(f.need)) {
+    return { reason: "clearing", until: f.next_clear };
+  }
+
+  const today = await db`
+    SELECT COALESCE(SUM(rr.amount_cents), 0)::int AS cents
+    FROM reward_releases rr
+    JOIN rewards r ON r.id = rr.reward_id
+    WHERE r.household_id = ${release.household_id}::uuid
+      AND rr.id <> ${release.id}::uuid
+      AND rr.status <> 'canceled'
+      AND rr.ordered_at >= ((now() AT TIME ZONE 'America/New_York')::date)::timestamp AT TIME ZONE 'America/New_York'
+  `;
+  const orderedToday = Number((today[0] as { cents: number }).cents);
+  if (orderedToday > 0 && orderedToday + Number(release.amount_cents) > PAYOUT_RULES.dailyPayoutCapCents) {
+    return { reason: "daily_cap", until: null };
+  }
+  return null;
+}
+
+/**
+ * Order a held gift card if the review, hold and cap allow it; otherwise leave it
+ * held with the reason in identifier. Safe to call repeatedly: the row is claimed
+ * (held -> ordering) before anything else happens.
+ * onFailure "refund_shortfall" keeps the old releaseAwaitingFunds behaviour when
+ * Tremendous fails right after a shortfall was covered.
+ */
+export async function tryOrderRelease(
+  releaseId: string,
+  opts: { onFailure?: "failed" | "refund_shortfall"; shortfallCents?: number } = {}
+) {
+  const db = sql();
+  const claimed = await db`
+    UPDATE reward_releases rr
+    SET status = 'ordering'
+    FROM rewards r
+    WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held' AND r.id = rr.reward_id
+    RETURNING rr.id::text AS id, rr.reward_id::text AS reward_id, rr.child_id::text AS child_id,
+              r.household_id::text AS household_id, r.criteria_json, r.cost_cents,
+              COALESCE(rr.amount_cents, 0)::int AS amount_cents, rr.reviewed_at::text AS reviewed_at, rr.review_result
+  `;
+  const row = claimed[0] as
+    | { id: string; reward_id: string; child_id: string; household_id: string; criteria_json: unknown; cost_cents: number; amount_cents: number; reviewed_at: string | null; review_result: string | null }
+    | undefined;
+  if (!row) return "skipped" as const;
+
+  const json = typeof row.criteria_json === "string"
+    ? JSON.parse(row.criteria_json || "{}")
+    : (row.criteria_json as Record<string, unknown>) || {};
+  const productId = json.tremendous_product_id as string | undefined;
+  const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(row.cost_cents || 0) / 100 || 5);
+  const amountCents = row.amount_cents || Math.round(amount * 100);
+
+  const hold = await holdReason({ ...row, amount_cents: amountCents });
+  if (hold) {
+    await db`
+      UPDATE reward_releases
+      SET status = 'held', identifier = ${hold.reason}, held_until = ${hold.until}::timestamptz, amount_cents = ${amountCents}
+      WHERE id = ${row.id}::uuid AND status = 'ordering'
+    `;
+    return hold.reason;
+  }
+  if (!productId) {
+    await db`UPDATE reward_releases SET status = 'failed', identifier = 'needs_product' WHERE id = ${row.id}::uuid`;
+    return "failed" as const;
+  }
+  const recipient = await recipientForChild(row.child_id);
+  if (!emailOk(recipient.email)) {
+    await db`UPDATE reward_releases SET status = 'failed', identifier = 'needs_email' WHERE id = ${row.id}::uuid`;
+    return "failed" as const;
+  }
+  // Mark the attempt before calling out, so the cap and the funds check count it
+  // even if the process dies mid-order (reconcile then finds the order by external_id).
+  await db`
+    UPDATE reward_releases
+    SET ordered_at = now(), amount_cents = ${amountCents}, identifier = '', held_until = NULL
+    WHERE id = ${row.id}::uuid
+  `;
+  let link: string | null = null;
+  try {
+    link = await createTremendousLink({
+      amount,
+      productId,
+      recipientName: recipient.name,
+      recipientEmail: recipient.email,
+      externalId: `reward-${row.reward_id}`
+    });
+  } catch (e) {
+    console.error("Tremendous threw", row.reward_id, e);
+  }
+  if (!link) link = await getTremendousOrderLink(`reward-${row.reward_id}`);
+  if (link) {
+    await db`UPDATE reward_releases SET status = 'pending', code = ${link} WHERE id = ${row.id}::uuid`;
+    return "ordered" as const;
+  }
+  console.error("Tremendous order failed for reward", row.reward_id, productId, amount);
+  const short = Number(opts.shortfallCents ?? 0);
+  if (opts.onFailure === "refund_shortfall" && short > 0) {
+    await db`UPDATE reward_releases SET status = 'awaiting_funds', ordered_at = NULL WHERE id = ${row.id}::uuid`;
+    await db`UPDATE households SET pot_available_cents = pot_available_cents + ${short} WHERE id = ${row.household_id}::uuid`;
+    await db`
+      INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
+      VALUES (${row.household_id}::uuid, 'adjust', ${short}, ${row.reward_id}::uuid, 'Refund shortfall after order failure')
+    `;
+    await db`UPDATE rewards SET shortfall_cents = ${short} WHERE id = ${row.reward_id}::uuid`;
+  } else {
+    await db`UPDATE reward_releases SET status = 'failed' WHERE id = ${row.id}::uuid`;
+  }
+  return "failed" as const;
+}
+
+/** Re-check a household's held gift cards (funds cleared, new day, admin approval). */
+export async function processHeldReleases(householdId: string) {
+  const db = sql();
+  const rows = (await db`
+    SELECT rr.id::text AS id
+    FROM reward_releases rr
+    JOIN rewards r ON r.id = rr.reward_id
+    WHERE r.household_id = ${householdId}::uuid
+      AND rr.status = 'held'
+      AND (rr.identifier <> 'first_review' OR rr.reviewed_at IS NOT NULL)
+      AND (rr.held_until IS NULL OR rr.held_until <= now())
+    ORDER BY rr.created_at
+    LIMIT 10
+  `) as { id: string }[];
+  for (const r of rows) {
+    try {
+      await tryOrderRelease(r.id);
+    } catch (e) {
+      console.error("held release check failed", r.id, e instanceof Error ? e.message : e);
+    }
+  }
 }
 
 export async function checkUnlocks(
@@ -201,6 +380,13 @@ export async function checkUnlocks(
   const db = sql();
   // A frozen household (dispute or fraud warning) earns no unlocks and spends nothing.
   if (await isChildHouseholdFrozen(childId)) return [];
+  try {
+    const hh = await db`SELECT household_id::text AS household_id FROM children WHERE id = ${childId}::uuid LIMIT 1`;
+    const householdId = (hh[0] as { household_id?: string } | undefined)?.household_id;
+    if (householdId) await processHeldReleases(householdId);
+  } catch (e) {
+    console.error("held release sweep failed", e instanceof Error ? e.message : e);
+  }
   await ensurePageLog();
   const progress = await db`
     SELECT max_location, total_locations
@@ -417,78 +603,12 @@ export async function releaseAwaitingFunds(householdId: string) {
     await db`
       UPDATE rewards SET shortfall_cents = 0 WHERE id = ${row.id}::uuid
     `;
-    const json = typeof row.criteria_json === "string"
-      ? JSON.parse(row.criteria_json || "{}")
-      : (row.criteria_json as Record<string, unknown>) || {};
-    const productId = json.tremendous_product_id as string | undefined;
-    const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(row.cost_cents || 0) / 100 || 5);
-    if (!productId) {
-      await db`
-        UPDATE reward_releases
-        SET status = 'failed', identifier = 'needs_product'
-        WHERE id = ${row.release_id}::uuid
-      `;
-      continue;
-    }
-    const recipient = await recipientForChild(String(row.child_id));
-    if (!emailOk(recipient.email)) {
-      await db`
-        UPDATE reward_releases
-        SET status = 'failed', identifier = 'needs_email'
-        WHERE id = ${row.release_id}::uuid
-      `;
-      continue;
-    }
-    let link: string | null = null;
-    try {
-      link = await createTremendousLink({
-        amount,
-        productId,
-        recipientName: recipient.name,
-        recipientEmail: recipient.email,
-        externalId: `reward-${row.id}`
-      });
-    } catch (e) {
-      console.error("Tremendous threw after funding", row.id, e);
-      await db`
-        UPDATE reward_releases SET status = 'awaiting_funds' WHERE id = ${row.release_id}::uuid
-      `;
-      await db`
-        UPDATE households
-        SET pot_available_cents = pot_available_cents + ${short}
-        WHERE id = ${householdId}::uuid
-      `;
-      await db`
-        INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
-        VALUES (${householdId}::uuid, 'adjust', ${short}, ${row.id}::uuid, 'Refund shortfall after order failure')
-      `;
-      await db`UPDATE rewards SET shortfall_cents = ${short} WHERE id = ${row.id}::uuid`;
-      continue;
-    }
-    if (!link) {
-      link = await getTremendousOrderLink(`reward-${row.id}`);
-    }
-    if (link) {
-      await db`
-        UPDATE reward_releases
-        SET status = 'pending', code = ${link}
-        WHERE id = ${row.release_id}::uuid
-      `;
-    } else {
-      console.error("Tremendous order failed after funding", row.id);
-      await db`
-        UPDATE reward_releases SET status = 'awaiting_funds' WHERE id = ${row.release_id}::uuid
-      `;
-      await db`
-        UPDATE households
-        SET pot_available_cents = pot_available_cents + ${short}
-        WHERE id = ${householdId}::uuid
-      `;
-      await db`
-        INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
-        VALUES (${householdId}::uuid, 'adjust', ${short}, ${row.id}::uuid, 'Refund shortfall after order failure')
-      `;
-      await db`UPDATE rewards SET shortfall_cents = ${short} WHERE id = ${row.id}::uuid`;
-    }
+    // P91: covered, now held; tryOrderRelease applies the review, hold and cap.
+    await db`
+      UPDATE reward_releases SET status = 'held', identifier = 'checking'
+      WHERE id = ${row.release_id}::uuid AND status = 'ordering'
+    `;
+    await tryOrderRelease(String(row.release_id), { onFailure: "refund_shortfall", shortfallCents: short });
   }
+  await processHeldReleases(householdId);
 }

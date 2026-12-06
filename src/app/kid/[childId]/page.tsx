@@ -11,6 +11,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
 import { etDay, etDayOf, weekdayOf } from "@/lib/today";
 import { pagesText } from "@/lib/goal-pages";
+import { KID_HELD_MESSAGE } from "@/lib/payout-rules";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
 import CopyCode from "@/app/copy-code";
@@ -158,7 +159,7 @@ export default async function KidHomePage({
            r.unlocked_at::text AS unlocked_at,
            r.kid_hidden_at::text AS kid_hidden_at,
            b.title, b.slug,
-           rr.code
+           rr.code, rr.status AS release_status
     FROM rewards r
     LEFT JOIN books b ON b.id = r.book_id
     LEFT JOIN reward_releases rr ON rr.reward_id = r.id
@@ -181,6 +182,7 @@ export default async function KidHomePage({
     title: string | null;
     slug: string | null;
     code: string | null;
+    release_status: string | null;
   }[];
   const visible = rewards.filter((r) => !(r.status === "unlocked" && r.kid_hidden_at));
   const hidden = rewards.filter((r) => r.status === "unlocked" && r.kid_hidden_at);
@@ -574,7 +576,10 @@ export default async function KidHomePage({
                     )}
                   </p>
                 )}
-                {unlocked && !kid.show_reward_codes && (
+                {unlocked && reward.release_status === "held" && (
+                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>{KID_HELD_MESSAGE}</p>
+                )}
+                {unlocked && !kid.show_reward_codes && reward.release_status !== "held" && (
                   <p className="muted" style={{ margin: "0.45rem 0 0" }}>Unlocked — ask a parent</p>
                 )}
                 {unlocked && (
