@@ -190,6 +190,7 @@ export default async function BookPage({
         initialTotal={Number((progress[0] as { total_locations?: number } | undefined)?.total_locations ?? 0)}
         readThis={readThis}
         readAcross={readAcross}
+        todayPages={anyByDay.get(today) ?? 0}
         title={book.title}
         author={book.author}
         coverUrl={book.cover_url}

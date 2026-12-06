@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveProgress } from "./actions";
 import { pagesText } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
+import { REREAD_AFTER_MS, countedText, pickHint, rereadStalled, type HintKind } from "@/lib/reader-hints";
 
 type RewardInfo = {
   id: string;
@@ -41,6 +42,7 @@ type Props = {
   initialTotal?: number;
   readThis: number;
   readAcross: number;
+  todayPages?: number;
   rewards: RewardInfo[];
   assignments: AssignmentInfo[];
   today: string;
@@ -187,6 +189,7 @@ export default function Reader({
   initialTotal = 0,
   readThis,
   readAcross,
+  todayPages = 0,
   rewards,
   assignments,
   today
@@ -234,6 +237,9 @@ export default function Reader({
   const budgetTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const creditRef = useRef<() => void>(() => {});
   const [hint, setHint] = useState(false);
+  // P96: which of the "ahead" / "re-reading" hints applies. Set on the existing credit tick only.
+  const [hintKind, setHintKind] = useState<HintKind>("");
+  const stallSinceRef = useRef(0);
   const [total, setTotal] = useState(0);
   // The page total is only shown once it rests on a measurement (see the relocated handler),
   // so the unmeasured first guess is never put on screen.
@@ -971,6 +977,11 @@ export default function Reader({
         hintShownRef.current = true;
         setHint(true);
       }
+      // P96: hints only read the values above. They change no credit input and make no request.
+      const stalled = !farAhead && rereadStalled({ viewLoc, furthest: furthestRef.current, allowanceMs: allowanceMsRef.current, affordable });
+      if (!stalled) stallSinceRef.current = 0;
+      else if (!stallSinceRef.current) stallSinceRef.current = Date.now();
+      setHintKind(farAhead ? "ahead" : stalled && Date.now() - stallSinceRef.current >= REREAD_AFTER_MS ? "reread" : "");
       if (gap > 0 && affordable > 0) {
         const advance = Math.min(gap, affordable);
         creditedMaxRef.current += advance;
@@ -1174,6 +1185,8 @@ export default function Reader({
   const unlocked = items.filter((r) => r.status === "unlocked");
 
   let rewardAhead = "";
+  // P96: the nearest active page goal, for the "Counted: X of Y" line.
+  let countedGoal: { left: number; current: number; target: number } | null = null;
   {
     let best: { left: number; face: string; type: string } | null = null;
     for (const r of active) {
@@ -1189,6 +1202,7 @@ export default function Reader({
       const left = target > 0 ? Math.max(0, target - (r.criteria_type === "finish_book" ? 1 : 0) - current) : 0;
       if (target <= 0) continue;
       if (!best || left < best.left) best = { left, face: r.face_value, type: r.criteria_type ?? "" };
+      if (r.criteria_type === "total_pages" && (!countedGoal || left < countedGoal.left)) countedGoal = { left, current, target };
     }
     if (best) {
       const { left, face, type } = best;
@@ -1223,9 +1237,9 @@ export default function Reader({
 
   return (
     <div className={[focus && "reader-focus", night && "night"].filter(Boolean).join(" ") || undefined}>
-      {!focus && hint && (
-        <p className="muted" style={{ margin: "0.25rem 0" }}>
-          Slow down a little — pages count when you read them
+      {!focus && pickHint(hintKind, hint) && (
+        <p className="muted" role="status" style={{ margin: "0.25rem 0", overflowWrap: "anywhere" }}>
+          {pickHint(hintKind, hint)}
         </p>
       )}
 
@@ -1238,6 +1252,9 @@ export default function Reader({
               <>
               <p className={pageStatus}>
                 Page {page}
+              </p>
+              <p className="muted" style={{ margin: "0.1rem 0", overflowWrap: "anywhere" }}>
+                {countedText(countedGoal, todayPages + readDelta)}
               </p>
               {pctBase > 0 && (
                 <div
