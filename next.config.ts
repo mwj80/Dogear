@@ -3,7 +3,8 @@ import type { NextConfig } from "next";
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://*.clerk.accounts.dev https://clerk.litloot.us https://*.clerk.com https://js.stripe.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net",
-  "style-src 'self' 'unsafe-inline'",
+  // epub.js loads each book chapter's stylesheet from a blob: URL inside the reader's iframe.
+  "style-src 'self' 'unsafe-inline' blob:",
   "img-src 'self' data: blob: https://img.clerk.com https://gutenberg.pglaf.org https://www.gutenberg.org",
   "font-src 'self' data: blob:",
   "connect-src 'self' data: blob: https://*.clerk.accounts.dev https://clerk.litloot.us https://*.clerk.com https://api.stripe.com https://checkout.stripe.com",
