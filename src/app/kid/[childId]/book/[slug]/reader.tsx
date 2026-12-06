@@ -955,7 +955,12 @@ export default function Reader({
       // Credit follows where the kid is actually reading: never past the location on screen, and
       // only while that is close to the credited spot. Time spent far ahead is not banked.
       const viewLoc = lastLocRef.current;
-      const farAhead = viewLoc - creditedMaxRef.current > CREDIT_WINDOW;
+      // The window is measured from the credited spot, or from where this visit opened when that is
+      // further on. A book reopened ahead of its credit (the saved position is saved on every turn,
+      // the credit lags behind it) would otherwise count as far ahead before the first page turn,
+      // and could never earn again. Skimming ahead during a visit is still far ahead.
+      const windowFrom = Math.max(creditedMaxRef.current, sessionStartRef.current);
+      const farAhead = viewLoc - windowFrom > CREDIT_WINDOW;
       if (farAhead) readMsRef.current = 0;
       const affordable = Math.floor(readMsRef.current / LOCATION_MS);
       const gap = farAhead ? 0 : Math.min(furthestRef.current, viewLoc) - creditedMaxRef.current;
