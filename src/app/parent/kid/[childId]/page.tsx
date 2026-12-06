@@ -119,7 +119,8 @@ export default async function KidProgressPage({
   }
 
   const progress = (await db`
-    SELECT p.book_id::text AS book_id, b.title, p.max_location, p.total_locations
+    SELECT p.book_id::text AS book_id, b.title, p.max_location,
+           COALESCE(NULLIF(p.total_locations, 0), b.location_count, 0) AS total_locations
     FROM progress p
     JOIN books b ON b.id = p.book_id
     WHERE p.child_id = ${kid.id}::uuid
@@ -156,7 +157,7 @@ export default async function KidProgressPage({
            a.due_date::text AS due_date,
            a.book_id::text AS book_id, b.title AS book_title,
            COALESCE(p.max_location, 0) AS max_location,
-           COALESCE(p.total_locations, 0) AS total_locations
+           COALESCE(NULLIF(p.total_locations, 0), b.location_count, 0) AS total_locations
     FROM enrollments e
     JOIN classes cl ON cl.id = e.class_id
     JOIN assignments a ON a.class_id = cl.id

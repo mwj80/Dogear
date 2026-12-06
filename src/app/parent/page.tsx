@@ -183,7 +183,9 @@ export default async function ParentPage({
     `) as typeof rewards;
     progress = (await db`
       SELECT p.child_id, p.book_id::text AS book_id, b.title,
-             p.max_location, p.total_locations, p.updated_at
+             p.max_location,
+             COALESCE(NULLIF(p.total_locations, 0), b.location_count, 0) AS total_locations,
+             p.updated_at
       FROM progress p
       JOIN children c ON c.id = p.child_id
       JOIN books b ON b.id = p.book_id
@@ -205,7 +207,7 @@ export default async function ParentPage({
              (a.criteria_json->>'pages')::int AS pages,
              a.due_date::text AS due_date,
              COALESCE(p.max_location, 0) AS max_location,
-             COALESCE(p.total_locations, 0) AS total_locations
+             COALESCE(NULLIF(p.total_locations, 0), b.location_count, 0) AS total_locations
       FROM enrollments e
       JOIN classes cl ON cl.id = e.class_id
       JOIN children c ON c.id = e.child_id
