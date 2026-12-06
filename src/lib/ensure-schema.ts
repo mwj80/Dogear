@@ -286,6 +286,15 @@ async function apply(db: ReturnType<typeof sql>) {
     CREATE UNIQUE INDEX IF NOT EXISTS ledger_stripe_ref_unique
     ON ledger(stripe_ref_id) WHERE stripe_ref_id IS NOT NULL
   `;
+  // P95: opaque Stripe card fingerprint of a load, cached by the admin review page to spot repeat cards.
+  await db`
+    ALTER TABLE ledger
+    ADD COLUMN IF NOT EXISTS card_fingerprint text
+  `;
+  await db`
+    CREATE INDEX IF NOT EXISTS ledger_card_fingerprint_idx
+    ON ledger(card_fingerprint) WHERE card_fingerprint IS NOT NULL AND card_fingerprint <> ''
+  `;
   await db`
     ALTER TABLE households
     ADD COLUMN IF NOT EXISTS family_code text
