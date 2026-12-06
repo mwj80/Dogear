@@ -7,6 +7,8 @@ import { stripe, hasStripe } from "@/lib/stripe";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { isHouseholdFrozen } from "@/lib/fraud";
+import { sql } from "@/lib/db";
+import { PAYOUT_RULES } from "@/lib/payout-rules";
 
 export async function createCheckoutSession(formData: FormData) {
   if (!hasStripe()) {
@@ -26,6 +28,26 @@ export async function createCheckoutSession(formData: FormData) {
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   if (await isHouseholdFrozen(household.household_id)) {
     redirect("/parent/funds?error=frozen");
+  }
+  // P91 new-family cap: loads in the first fundingWindowDays after the first load
+  // may total at most newFamilyFundingCapCents. Checked before Stripe is opened.
+  const window = await sql()`
+    WITH first AS (
+      SELECT MIN(created_at) AS at FROM ledger
+      WHERE household_id = ${household.household_id}::uuid AND kind = 'load'
+    )
+    SELECT
+      (first.at IS NULL OR first.at > now() - make_interval(days => ${PAYOUT_RULES.fundingWindowDays})) AS in_window,
+      COALESCE((
+        SELECT SUM(amount_cents) FROM ledger l
+        WHERE l.household_id = ${household.household_id}::uuid AND l.kind = 'load'
+      ), 0)::int AS loaded
+    FROM first
+  `;
+  const w = window[0] as { in_window: boolean; loaded: number } | undefined;
+  if (w?.in_window && Number(w.loaded) + cents > PAYOUT_RULES.newFamilyFundingCapCents) {
+    const left = Math.max(0, PAYOUT_RULES.newFamilyFundingCapCents - Number(w.loaded));
+    redirect(`/parent/funds?error=cap&left=${left}`);
   }
 
   const h = await headers();
