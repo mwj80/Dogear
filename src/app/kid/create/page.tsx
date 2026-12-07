@@ -16,7 +16,9 @@ export default async function CreateKidPage({
         ? "That name is already in use. Try a different name or sign in."
         : params.error === "young"
           ? "You must be 13 or older to create an account without a parent. Ask a parent to set one up for you."
-          : null;
+          : params.error === "limit"
+            ? "Too many accounts were made from this connection today. Try again tomorrow, or ask a parent to set one up for you."
+            : null;
 
   return (
     <main className="narrow">
