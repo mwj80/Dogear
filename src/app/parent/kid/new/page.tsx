@@ -16,6 +16,7 @@ import { ErrorBanner } from "./error-banner";
 import { PinForm } from "./pin-form";
 import { rememberDevice, forgetDevice } from "../../device-actions";
 import { readFamilyDevice } from "@/lib/family-device";
+import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES, dailyGoalPages } from "@/lib/goal-pages";
 
 export const metadata = { title: "Kids" };
 
@@ -296,7 +297,7 @@ export default async function FamilyAdminPage({
                 <input type="hidden" name="child_id" value={kid.id} />
                 <label>
                   Pages a day
-                  <input name="pages" type="number" min="1" step="1" defaultValue={Number(kid.daily_goal_pages) || 5} />
+                  <input name="pages" type="number" min={MIN_DAILY_GOAL_PAGES} max={MAX_DAILY_GOAL_PAGES} step="1" defaultValue={dailyGoalPages(kid.daily_goal_pages)} />
                 </label>
                 <button type="submit" className="btn">
                   Save goal

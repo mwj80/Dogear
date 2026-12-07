@@ -9,6 +9,7 @@ import { assertKidAccess } from "@/lib/kid-auth";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { markRewardUsed, restoreReward } from "@/lib/reward-used";
+import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES } from "@/lib/goal-pages";
 
 const KID_HAS_GIFT_CARDS_MESSAGE =
   "This kid can't be removed because they have gift card history. Contact support if you need help.";
@@ -48,7 +49,11 @@ export async function setDailyGoal(formData: FormData) {
   if (!userId) throw new Error("Not signed in");
   const childId = String(formData.get("child_id") ?? "");
   const pages = Number(formData.get("pages") ?? 0);
-  if (!childId || !pages || pages < 1) fail("/parent/kid/new", "Enter at least 1 page");
+  if (!childId) fail("/parent/kid/new", "Kid not found");
+  // P152: a daily goal is a whole number of pages from 1 to 200 (the form also has this max).
+  if (!Number.isInteger(pages) || pages < MIN_DAILY_GOAL_PAGES || pages > MAX_DAILY_GOAL_PAGES) {
+    fail("/parent/kid/new", `Enter a whole page count from ${MIN_DAILY_GOAL_PAGES} to ${MAX_DAILY_GOAL_PAGES}.`);
+  }
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });

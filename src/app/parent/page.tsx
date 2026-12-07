@@ -20,7 +20,7 @@ import { FrozenNotice } from "./frozen-notice";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 import { etDay, etDayOf } from "@/lib/today";
-import { pagesText } from "@/lib/goal-pages";
+import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 
@@ -583,7 +583,7 @@ export default async function ParentPage({
                 const kidLog = log.filter((l) => l.child_id === kid.id);
                 const kidClasses = classes.filter((c) => c.child_id === kid.id);
                 const today = days[days.length - 1];
-                const goal = Number(kid.daily_goal_pages) || 5;
+                const goal = dailyGoalPages(kid.daily_goal_pages);
                 const todayPages = kidLog
                   .filter((l) => l.day === today)
                   .reduce((n, l) => n + Number(l.pages), 0);

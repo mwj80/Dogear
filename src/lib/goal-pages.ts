@@ -11,3 +11,18 @@ export const MAX_GOAL_PAGES = 5000;
 
 // P92: paid rewards (cost > 0) need a real goal. Free/custom rewards are unchanged.
 export const PAID_MIN_GOAL_PAGES = 20;
+
+
+/** P152: a parent's daily reading goal for a kid (pages a day). Separate from MAX_GOAL_PAGES,
+ *  which is the cap on a reward's page goal. */
+export const MIN_DAILY_GOAL_PAGES = 1;
+export const MAX_DAILY_GOAL_PAGES = 200;
+export const DEFAULT_DAILY_GOAL_PAGES = 5;
+
+/** The daily goal used for display and "goal met" (a stored value above 200 is shown as 200;
+ *  missing or invalid values fall back to 5). The stored number is left alone until a parent saves. */
+export function dailyGoalPages(raw: unknown) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < MIN_DAILY_GOAL_PAGES) return DEFAULT_DAILY_GOAL_PAGES;
+  return Math.min(MAX_DAILY_GOAL_PAGES, Math.floor(n));
+}
