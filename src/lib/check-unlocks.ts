@@ -216,6 +216,7 @@ async function holdReason(release: {
       WHERE r.household_id = ${release.household_id}::uuid
         AND rr.id <> ${release.id}::uuid
         AND rr.status <> 'canceled'
+        AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
         AND (rr.ordered_at IS NOT NULL OR rr.review_result = 'approved')
       LIMIT 1
     `;
@@ -310,6 +311,7 @@ export async function tryOrderRelease(
     SET status = 'ordering'
     FROM rewards r
     WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held' AND r.id = rr.reward_id
+      AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
     RETURNING rr.id::text AS id, rr.reward_id::text AS reward_id, rr.child_id::text AS child_id,
               r.household_id::text AS household_id, r.criteria_json, r.cost_cents,
               COALESCE(rr.amount_cents, 0)::int AS amount_cents, rr.reviewed_at::text AS reviewed_at, rr.review_result
@@ -423,6 +425,7 @@ export async function processHeldReleases(householdId: string) {
     JOIN rewards r ON r.id = rr.reward_id
     WHERE r.household_id = ${householdId}::uuid
       AND rr.status = 'held'
+      AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
       AND (rr.identifier NOT IN ('first_review', 'review') OR rr.reviewed_at IS NOT NULL)
       AND (rr.held_until IS NULL OR rr.held_until <= now())
     ORDER BY rr.created_at
@@ -629,6 +632,7 @@ export async function releaseAwaitingFunds(householdId: string) {
       AND r.status = 'unlocked'
       AND r.shortfall_cents > 0
       AND rr.status = 'awaiting_funds'
+      AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
     ORDER BY r.unlocked_at ASC
   `;
   for (const row of waiting as {

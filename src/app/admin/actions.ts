@@ -53,6 +53,7 @@ export async function approveRelease(formData: FormData) {
     FROM rewards r
     WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held' AND rr.identifier IN ('first_review', 'review')
       AND r.id = rr.reward_id
+      AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
     RETURNING r.household_id::text AS household_id
   `;
   let householdId = (rows[0] as { household_id?: string } | undefined)?.household_id;
@@ -69,6 +70,7 @@ export async function approveRelease(formData: FormData) {
       FROM rewards r
       WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held' AND rr.identifier = 'site_cap'
         AND r.id = rr.reward_id
+        AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
       RETURNING r.household_id::text AS household_id
     `;
     householdId = (queued[0] as { household_id?: string } | undefined)?.household_id;
@@ -91,6 +93,7 @@ export async function rejectRelease(formData: FormData) {
     FROM rewards r
     WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held'
       AND r.id = rr.reward_id
+      AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
     RETURNING r.household_id::text AS household_id, r.id::text AS reward_id
   `;
   const row = rows[0] as { household_id?: string; reward_id?: string } | undefined;
