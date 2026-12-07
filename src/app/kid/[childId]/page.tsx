@@ -243,6 +243,17 @@ export default async function KidHomePage({
     };
   });
   const chartMax = Math.max(goal, ...last14.map((d) => d.pages), 1);
+  // P130: classes the kid has joined that have no assignments yet were invisible (only classes with
+  // assignments were listed), so a kid who just joined saw nothing but a one-time banner.
+  const enrolledRows = (await db`
+    SELECT cl.name AS class_name
+    FROM enrollments e JOIN classes cl ON cl.id = e.class_id
+    WHERE e.child_id = ${childId}::uuid
+    ORDER BY cl.name
+  `) as { class_name: string }[];
+  const emptyClasses = [...new Set(enrolledRows.map((r) => r.class_name))].filter(
+    (name) => !assignments.some((a) => a.class_name === name)
+  );
   const classNames = [...new Set(assignments.map((a) => a.class_name))];
   const classStatuses = classNames.map((name) => {
     const rows = assignments.filter((a) => a.class_name === name);
@@ -407,6 +418,18 @@ export default async function KidHomePage({
           })}
         </div>
       </div>
+      {emptyClasses.length > 0 && (
+        <div className="card">
+          <h2>{assignments.length > 0 ? "Other classes" : "Classes"}</h2>
+          <ul className="reward-list">
+            {emptyClasses.map((name) => (
+              <li key={name}>
+                {name} <span className="muted">· no assignments yet</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {assignments.length > 0 && (
         <div className="card">
           <h2>Classes</h2>
