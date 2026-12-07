@@ -21,7 +21,7 @@ import { ensureBookLocationCount } from "@/lib/book-locations";
 import { isHouseholdFrozen } from "@/lib/fraud";
 import { rewardFormErrorUrl } from "@/lib/reward-form-state";
 import { hashPin } from "@/lib/kid-auth";
-import { USERNAME_MESSAGES, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
+import { USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, claimUsernameProbe, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 
 const FROZEN_MESSAGE = "Rewards are paused on this account while a payment issue is reviewed. Contact support.";
 
@@ -61,6 +61,9 @@ export async function createChild(formData: FormData) {
     fail("/parent/kid/new", `You can add up to ${MAX_KIDS_PER_HOUSEHOLD} kids. Contact support at info@litloot.net if you need more.`);
   }
 
+  // P146: every try at a name counts against this account's hourly allowance (a try that works counts too).
+  const probe = await claimUsernameProbe(`user:${userId}`);
+  if (probe.over) fail("/parent/kid/new", USERNAME_TRIES_MESSAGE);
   const taken = await sql()`SELECT 1 FROM children WHERE lower(username) = ${username} LIMIT 1`;
   if (taken[0] || (await usernameHeld(sql(), username))) fail("/parent/kid/new", USERNAME_MESSAGES.utaken);
   let created: Record<string, unknown>[];

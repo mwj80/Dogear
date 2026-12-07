@@ -9,6 +9,7 @@ const RESERVED_USERNAMES = new Set(["admin", "administrator", "litloot", "suppor
 const BLOCKED_USERNAME_PARTS = ["fuck", "shit", "bitch", "cunt", "nigg", "fag", "porn", "sex", "dick", "cock", "pussy", "slut", "whore", "rape", "nazi", "penis", "vagina", "anal", "cum"];
 
 import { sql } from "./db";
+import { claimAttempts, clientIp } from "./rate-limit";
 
 export type UsernameProblem = "missing" | "uformat" | "ublocked" | "urealname";
 
@@ -51,11 +52,25 @@ export async function usernameHeld(db: ReturnType<typeof sql>, username: string,
 }
 
 
+/** P146: how many username tries one account (and one network address) gets per hour. Every try that
+ *  reaches the "is it taken?" check counts, whatever the answer, so a script can't walk through names
+ *  to find which ones belong to kids (a try that works counts too: 30 an hour is plenty for a family). */
+export const USERNAME_PROBES_PER_HOUR = 30;
+export const USERNAME_PROBES_PER_IP_PER_HOUR = 200;
+export const USERNAME_TRIES_MESSAGE = "Too many username tries. Wait an hour and try again.";
+
+export async function claimUsernameProbe(who: string) {
+  return claimAttempts([
+    { key: `uprobe:${who}`, max: USERNAME_PROBES_PER_HOUR, windowSeconds: 3600 },
+    { key: `uprobeip:${await clientIp()}`, max: USERNAME_PROBES_PER_IP_PER_HOUR, windowSeconds: 3600 }
+  ]);
+}
+
 export const MAX_USERNAME_CHANGES = 3; // per kid per 30 days (parents and unlinked teens; admins may bypass)
 export const USERNAME_HOLD_DAYS = 30;
 export const USERNAME_REASON_MAX = 200;
 
-export type UsernameChangeError = UsernameProblem | "utaken" | "notfound" | "none" | "same" | "limit" | "stale" | "noreason";
+export type UsernameChangeError = UsernameProblem | "utaken" | "notfound" | "none" | "same" | "limit" | "stale" | "noreason" | "tries";
 
 export const USERNAME_CHANGE_MESSAGES: Record<UsernameChangeError, string> = {
   ...USERNAME_MESSAGES,
@@ -64,7 +79,8 @@ export const USERNAME_CHANGE_MESSAGES: Record<UsernameChangeError, string> = {
   same: "That is already this account's username.",
   limit: "This username was already changed 3 times in the last 30 days. Try again later.",
   stale: "That username just changed. Reload the page and try again.",
-  noreason: "Enter a short reason (at least 3 letters)."
+  noreason: "Enter a short reason (at least 3 letters).",
+  tries: USERNAME_TRIES_MESSAGE
 };
 
 export function normalizeReason(raw: string) {
@@ -109,7 +125,18 @@ export type UsernameOwner = "household" | "unlinked" | "any";
  * the whole statement if the new name is taken. The old name is held 30 days and the change is logged.
  * owner "household" = that family's kid; "unlinked" = no family yet; "any" = admin, any kid.
  */
-export async function applyUsernameChange(input: {
+export async function applyUsernameChange(input: UsernameChangeInput): Promise<UsernameChangeResult> {
+  if (!input.probeBy) return applyUsernameChangeNow(input);
+  // P146: parents and teens are limited in how many names they can try (admins pass no probeBy).
+  const problem = usernameProblem(input.raw, input.displayName);
+  if (problem) return { ok: false, error: problem };
+  const probe = await claimUsernameProbe(input.probeBy);
+  if (probe.over) return { ok: false, error: "tries" };
+  return applyUsernameChangeNow(input);
+}
+
+type UsernameChangeResult = { ok: true; next: string; old: string } | { ok: false; error: UsernameChangeError };
+type UsernameChangeInput = {
   db: ReturnType<typeof sql>;
   childId: string;
   raw: string;
@@ -120,7 +147,11 @@ export async function applyUsernameChange(input: {
   householdId?: string;
   skipLimit?: boolean;
   reason?: string | null;
-}): Promise<{ ok: true; next: string; old: string } | { ok: false; error: UsernameChangeError }> {
+  /** P146: who to count this try against ("user:<clerk id>" or "kid:<id>"); left out for admins. */
+  probeBy?: string;
+};
+
+async function applyUsernameChangeNow(input: UsernameChangeInput): Promise<UsernameChangeResult> {
   const problem = usernameProblem(input.raw, input.displayName);
   if (problem) return { ok: false, error: problem };
   const next = normalizeUsername(input.raw);

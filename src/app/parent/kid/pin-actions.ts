@@ -10,7 +10,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { hashPin } from "@/lib/kid-auth";
 import { isAvatarKey } from "@/lib/avatars";
-import { USERNAME_CHANGE_MESSAGES, USERNAME_MESSAGES, applyUsernameChange, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
+import { USERNAME_CHANGE_MESSAGES, USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, applyUsernameChange, claimUsernameProbe, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 
 export async function setKidPin(formData: FormData) {
   const { userId } = await auth();
@@ -71,6 +71,9 @@ export async function setKidUsername(formData: FormData) {
   const problem = usernameProblem(raw, kid.display_name);
   if (problem) fail("/parent/kid/new", USERNAME_MESSAGES[problem]);
   const username = normalizeUsername(raw);
+  // P146: every try at a name counts against this account's hourly allowance (a try that works counts too).
+  const probe = await claimUsernameProbe(`user:${userId}`);
+  if (probe.over) fail("/parent/kid/new", USERNAME_TRIES_MESSAGE);
   if (await usernameHeld(db, username, childId)) fail("/parent/kid/new", USERNAME_MESSAGES.utaken);
 
   let updated: Record<string, unknown>[];
@@ -122,7 +125,8 @@ export async function changeKidUsername(formData: FormData) {
     current: kid.username,
     changedBy: userId,
     owner: "household",
-    householdId: household.household_id
+    householdId: household.household_id,
+    probeBy: `user:${userId}`
   });
   if (!result.ok) {
     if (result.error === "none") fail("/parent/kid/new", `${kid.display_name} has no username yet. Pick one first.`);

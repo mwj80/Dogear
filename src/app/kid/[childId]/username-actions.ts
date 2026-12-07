@@ -34,7 +34,8 @@ export async function changeMyUsername(formData: FormData) {
     displayName: kid.display_name,
     current: kid.username,
     changedBy: `kid:${childId}`,
-    owner: "unlinked"
+    owner: "unlinked",
+    probeBy: `kid:${childId}`
   });
   if (!result.ok) redirect(`/kid/${childId}?uname=${result.error}`);
   revalidatePath(`/kid/${childId}`);
