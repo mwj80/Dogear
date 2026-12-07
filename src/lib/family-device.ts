@@ -11,6 +11,30 @@ import { sql } from "./db";
 export const DEVICE_COOKIE = "lit_device";
 export const DEVICE_MAX_AGE = 60 * 60 * 24 * 180;
 export const MAX_DEVICES_PER_FAMILY = 10;
+/** P153: forgotten devices are dropped this many days after they were revoked. Active ones are never removed. */
+export const REVOKED_DEVICE_KEEP_DAYS = 30;
+const PRUNE_REVOKED_LIMIT = 50;
+
+/** Drop forgotten devices older than REVOKED_DEVICE_KEEP_DAYS, at most PRUNE_REVOKED_LIMIT at a time.
+ *  Safe to call from a parent page or when a device is remembered: never touches active rows
+ *  (revoked_at IS NULL), and a failure is ignored so a cleanup miss cannot block sign-in. */
+export async function pruneRevokedDevices() {
+  try {
+    const days = REVOKED_DEVICE_KEEP_DAYS;
+    const cap = PRUNE_REVOKED_LIMIT;
+    await sql()`
+      DELETE FROM family_devices
+      WHERE id IN (
+        SELECT id FROM family_devices
+        WHERE revoked_at IS NOT NULL
+          AND revoked_at < now() - make_interval(days => ${days})
+        LIMIT ${cap}
+      )
+    `;
+  } catch (err) {
+    console.error("prune revoked family devices failed", err instanceof Error ? err.message : err);
+  }
+}
 
 export function deviceTokenHash(token: string) {
   return createHmac("sha256", `device:${process.env.KID_AUTH_SECRET ?? ""}`).update(token).digest("hex");

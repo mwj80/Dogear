@@ -10,7 +10,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { isUuid } from "@/lib/ids";
-import { DEVICE_COOKIE, DEVICE_MAX_AGE, MAX_DEVICES_PER_FAMILY, deviceTokenHash, newDeviceToken, readFamilyDevice } from "@/lib/family-device";
+import { DEVICE_COOKIE, DEVICE_MAX_AGE, MAX_DEVICES_PER_FAMILY, deviceTokenHash, newDeviceToken, pruneRevokedDevices, readFamilyDevice } from "@/lib/family-device";
 
 async function householdId() {
   const { userId } = await auth();
@@ -24,6 +24,7 @@ async function householdId() {
 export async function rememberDevice(formData: FormData) {
   const hid = await householdId();
   await ensureSchema();
+  await pruneRevokedDevices();
   const db = sql();
   const label = String(formData.get("label") ?? "").trim().slice(0, 40) || "Family device";
 
@@ -59,6 +60,7 @@ export async function rememberDevice(formData: FormData) {
 export async function forgetDevice(formData: FormData) {
   const hid = await householdId();
   await ensureSchema();
+  await pruneRevokedDevices();
   const deviceId = String(formData.get("device_id") ?? "");
   if (!isUuid(deviceId)) fail("/parent/kid/new", "Device not found");
   await sql()`

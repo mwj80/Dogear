@@ -15,7 +15,7 @@ import { RemoveKidForm } from "./remove-kid-form";
 import { ErrorBanner } from "./error-banner";
 import { PinForm } from "./pin-form";
 import { rememberDevice, forgetDevice } from "../../device-actions";
-import { readFamilyDevice } from "@/lib/family-device";
+import { pruneRevokedDevices, readFamilyDevice } from "@/lib/family-device";
 import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES, dailyGoalPages } from "@/lib/goal-pages";
 
 export const metadata = { title: "Kids" };
@@ -52,6 +52,7 @@ export default async function FamilyAdminPage({
     ORDER BY created_at
   `) as { id: string; display_name: string; daily_goal_pages: number; can_self_purchase: boolean; can_browse_adult: boolean; show_reward_codes: boolean; has_pin: boolean; username: string | null; avatar: string | null }[];
 
+  await pruneRevokedDevices();
   const thisDevice = await readFamilyDevice();
   const thisDeviceIsOurs = !!thisDevice && thisDevice.householdId === household.household_id;
   let devices: { id: string; label: string | null; created_at: string; last_used_at: string | null }[] = [];
