@@ -32,10 +32,12 @@ function dueLabel(due: string | null, today: string, done: boolean) {
 export default async function TeacherPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; added?: string }>;
 }) {
   const params = await searchParams;
   const formError = String(params.error ?? "").trim();
+  // P158: confirmation after createAssignment (shown as text only).
+  const addedTitle = String(params.added ?? "").trim().slice(0, 60);
   const teacher = await requireTeacher();
   const db = sql();
   const householdId = teacher.household_id;
@@ -140,6 +142,9 @@ export default async function TeacherPage({
       <TeacherHeader dual={teacher.dual} />
       <h1>Teacher</h1>
       {formError && <div className="warning">{formError}</div>}
+      {addedTitle && (
+        <div className="banner unlocked">Assignment {addedTitle} added.</div>
+      )}
       <p>Create a class and share the join code. Parents add their kids.</p>
 
       <div className="card">

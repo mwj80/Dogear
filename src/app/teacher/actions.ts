@@ -204,7 +204,8 @@ export async function createAssignment(formData: FormData) {
   revalidatePath("/teacher");
   revalidatePath("/kid");
   if (gutenbergId) revalidatePath(`/teacher/class/${classId}/assign`);
-  return title;
+  // P158: go to the teacher dashboard, which lists each class's assignments.
+  redirect(`/teacher?added=${encodeURIComponent(title)}`);
 }
 
 export async function updateAssignment(formData: FormData) {

@@ -15,24 +15,9 @@ export function AssignForm({
   gutenbergHits?: { gutenbergId: number; title: string; author: string }[];
 }) {
   const [goal, setGoal] = useState("finish");
-  const [added, setAdded] = useState<string | null>(null);
-
-  async function handleSubmit(formData: FormData) {
-    const title = await createAssignment(formData);
-    setAdded(title);
-    const form = document.querySelector("form");
-    if (form instanceof HTMLFormElement) form.reset();
-    setGoal("finish");
-  }
 
   return (
-    <>
-      {added && (
-        <div className="banner unlocked">
-          Assignment {added} Added.
-        </div>
-      )}
-      <form action={handleSubmit} className="stack">
+    <form action={createAssignment} className="stack">
         <input type="hidden" name="class_id" value={classId} />
         <label>
           Assignment title
@@ -76,7 +61,6 @@ export function AssignForm({
           <input name="due_date" type="date" />
         </label>
         <SubmitButton>Assign</SubmitButton>
-      </form>
-    </>
+    </form>
   );
 }
