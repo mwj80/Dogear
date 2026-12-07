@@ -416,6 +416,19 @@ async function apply(db: ReturnType<typeof sql>) {
       stored_at timestamptz NOT NULL DEFAULT now()
     )
   `;
+  // P131: admin-only log of when a teen's claim code is revealed for recovery.
+  await db`
+    CREATE TABLE IF NOT EXISTS claim_code_reveals (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      admin_clerk_user_id text NOT NULL,
+      child_id uuid NOT NULL,
+      revealed_at timestamptz NOT NULL DEFAULT now()
+    )
+  `;
+  await db`
+    CREATE INDEX IF NOT EXISTS claim_code_reveals_admin_child_at
+    ON claim_code_reveals (admin_clerk_user_id, child_id, revealed_at DESC)
+  `;
 }
 
 export function ensureSchema() {

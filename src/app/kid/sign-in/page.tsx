@@ -75,6 +75,7 @@ export default async function KidSignInPage({
               <input name="claim_code" maxLength={6} autoComplete="off" placeholder="Optional" style={{ textTransform: "uppercase" }} />
             </label>
             <p className="muted">Teens without a family enter the claim code from account setup and leave the family code blank.</p>
+            <p className="muted">Lost your claim code? Ask a grown-up to contact LitLoot support.</p>
           </details>
           <button type="submit" className="btn btn-lg btn-block">
             Sign in
