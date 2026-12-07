@@ -79,8 +79,9 @@ export default async function AddFundsPage({
             New funds are added to your balance right away.
             {PAYOUT_RULES.holdHoursNewFamily > 0 && (
               <>
-                {" "}Gift cards are sent once new funds clear: {holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families
-                {PAYOUT_RULES.holdHoursEstablished > 0 ? `, ${holdText(PAYOUT_RULES.holdHoursEstablished)} after that` : ", no wait after that"}.
+                {" "}Gift cards are paid only from funds that have cleared: {holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families; after the first week,{" "}
+                {PAYOUT_RULES.holdHoursEstablished > 0 ? `${holdText(PAYOUT_RULES.holdHoursEstablished)} on a card you've used before` : "no wait on a card you've used before"}, and{" "}
+                {holdText(PAYOUT_RULES.newCardHoldHours)} on a card this family hasn&apos;t used before.
               </>
             )}
           </p>
