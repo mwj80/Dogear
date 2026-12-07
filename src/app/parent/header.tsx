@@ -30,7 +30,7 @@ export async function ParentHeader({
       ) : (
         <Link href="/">✨ LitLoot</Link>
       )}
-      <span>
+      <span className="parent-nav">
         <Link href="/parent/read">Read</Link>
         {showTeacher && <Link href="/teacher">Teacher</Link>}
         {admin && <Link href="/admin">Admin</Link>}

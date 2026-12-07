@@ -622,3 +622,43 @@ summary.kid-setting-toggle::after {
   margin-left: 0.15rem;
 }
 details[open] > summary.kid-setting-toggle::after { content: "▴"; }
+
+/* P161: mobile and tablet tap targets and header layout (outside the reader, except Exit focus contrast). */
+footer a,
+.tap-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.35rem;
+}
+.dash-links a,
+.dash-kids .kid-block > p:first-child a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+form.stack select,
+form.stack select option {
+  width: 100%;
+}
+/* Exit focus: full opacity so the label has clear contrast in light and night. */
+.exit-focus { opacity: 1; background: rgba(28, 25, 22, 0.85); }
+.reader-focus.night .exit-focus { background: rgba(0, 0, 0, 0.6); color: #fff; }
+
+@media (max-width: 600px) {
+  /* Parent nav stays on one row under the logo (two header rows in total) and scrolls sideways if needed. */
+  .top > span.parent-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 0.1rem;
+  }
+  .top > span.parent-nav::-webkit-scrollbar { display: none; }
+  .top > span.parent-nav > a { flex: 0 0 auto; white-space: nowrap; }
+}
+/* P161: the account (avatar) menu button gets a 44px tap target. */
+.cl-userButtonTrigger {
+  min-width: 44px;
+  min-height: 44px;
+}
