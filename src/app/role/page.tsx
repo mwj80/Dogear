@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
+import { UserButton } from "@clerk/nextjs";
 import { redirect } from "next/navigation";
 import { ensureUser } from "@/lib/ensure-user";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -22,6 +23,10 @@ export default async function RolePage() {
           <strong>✨ LitLoot</strong>
           <small>Choose your role</small>
         </div>
+        {/* P118: the account menu (with Sign out) so a signed-in account with no role is not stuck here. */}
+        <span className="top-end">
+          <UserButton />
+        </span>
       </header>
       <h1>How will you use LitLoot?</h1>
       {!hasRole ? (
