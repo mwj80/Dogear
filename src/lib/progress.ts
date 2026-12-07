@@ -67,7 +67,22 @@ export async function saveProgressCore(input: {
       ? Math.floor(elapsedSec / 16)
       : FIRST_SAVE_ALLOWANCE
     : FIRST_SAVE_ALLOWANCE;
-  const capped = Math.min(clamped, previousMax + allowedJump);
+  // M2: the pace above is per book, so a script could post progress for many books at once and
+  // multiply the credit. The child as a whole earns at most one location per 16 s, measured from
+  // the last time ANY of their books advanced. A book that has not moved (max_location 0) is not an
+  // advance. With no advance anywhere yet there is nothing to measure from.
+  const lastAdvance = await db`
+    SELECT max(max_advanced_at) AS at
+    FROM progress
+    WHERE child_id = ${input.childId}::uuid AND max_location > 0
+  `;
+  const lastAdvanceAt = (lastAdvance[0] as { at?: Date | string | null } | undefined)?.at ?? null;
+  const childJump = lastAdvanceAt
+    ? Math.floor(
+        Math.min(600, Math.max(0, (Date.now() - new Date(lastAdvanceAt).getTime()) / 1000)) / 16
+      )
+    : Number.POSITIVE_INFINITY;
+  const capped = Math.min(clamped, previousMax + Math.min(allowedJump, childJump));
   // Persist the server length (GREATEST in the UPDATE raises a 0 or a spoof
   // up to it and never lowers a stored total that already matches). Unknown
   // length stays 0 so finish-book cannot unlock.
