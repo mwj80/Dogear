@@ -262,7 +262,9 @@ export default async function ParentPage({
     `) as typeof releases;
   } catch (err) {
     unstable_rethrow(err);
-    dbError = err instanceof Error ? err.message : "Database error";
+    // Log the details for us; show families a generic message only.
+    console.error("parent page data load failed", err instanceof Error ? err.message : err);
+    dbError = "Database error";
   }
 
   const availableCents = household ? Number(household.pot_available_cents) : 0;
@@ -511,7 +513,7 @@ export default async function ParentPage({
       <div className="dash-grid">
       <div className="card dash-money">
         {dbError ? (
-          <p>Could not reach the database: {dbError}</p>
+          <p>We could not load your dashboard right now. Please refresh in a moment, and contact info@litloot.net if it keeps happening.</p>
         ) : (
           <>
             <div className="balance-strip">
