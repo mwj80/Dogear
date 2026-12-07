@@ -1,8 +1,8 @@
 /**
  * P150: every new PIN is exactly 4 digits, and the easy ones (all the same, a straight
  * run, or a short list of common choices) are refused. Existing PINs are not changed
- * and still work at sign-in. Used by teen sign-up, forgot-PIN reset, Add a kid, and
- * a parent setting a PIN. There is no separate teen "change my PIN" path today.
+ * and still work at sign-in. Used by teen sign-up, a teen changing their PIN, forgot-PIN reset, Add a kid, and
+ * a parent setting a PIN.
  */
 export const PIN_RE = /^\d{4}$/;
 
