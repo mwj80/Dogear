@@ -4,7 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { etDay, etDayOf, weekdayOf } from "@/lib/today";
-import { pagesText } from "@/lib/goal-pages";
+import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { isLegacyDual } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -107,7 +107,7 @@ export default async function KidProgressPage({
     display_name: string;
     daily_goal_pages: number;
   };
-  const goal = Number(kid.daily_goal_pages) || 5;
+  const goal = dailyGoalPages(kid.daily_goal_pages);
 
   const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { dailyGoalPages } from "@/lib/goal-pages";
 import { notFound, redirect } from "next/navigation";
 import { TeacherHeader } from "../../header";
 import { auth, currentUser } from "@clerk/nextjs/server";
@@ -61,7 +62,7 @@ export default async function TeacherKidPage({
 
   const kid = await enrolledKid(teacher.id, childId);
   if (!kid) notFound();
-  const goal = Number(kid.daily_goal_pages) || 5;
+  const goal = dailyGoalPages(kid.daily_goal_pages);
 
   const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);

@@ -10,7 +10,7 @@ import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
 import { etDay, etDayOf, weekdayOf } from "@/lib/today";
-import { pagesText } from "@/lib/goal-pages";
+import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { KID_HELD_MESSAGE } from "@/lib/payout-rules";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
@@ -267,7 +267,7 @@ export default async function KidHomePage({
     }
   }
   const linkLimited = query.link === "limit";
-  const goal = Number(kid.daily_goal_pages) || 5;
+  const goal = dailyGoalPages(kid.daily_goal_pages);
   const pagesToday = byDay.get(today) ?? 0;
   const goalMet = pagesToday >= goal;
   const streak = streakEndingToday(byDay, today, goal);
