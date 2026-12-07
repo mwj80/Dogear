@@ -12,9 +12,7 @@ export default async function CreateKidPage({
   const error =
     params.error === "missing"
       ? "Enter a username, name, age, and a PIN of at least 4 digits."
-      : params.error === "taken"
-        ? "That name is already in use. Try a different name or sign in."
-        : params.error === "young"
+      : params.error === "young"
           ? "You must be 13 or older to create an account without a parent. Ask a parent to set one up for you."
           : params.error === "limit"
             ? "Too many accounts were made from this connection today. Try again tomorrow, or ask a parent to set one up for you."

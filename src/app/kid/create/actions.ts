@@ -36,7 +36,7 @@ export async function createKidAccount(formData: FormData) {
   const db = sql();
 
   // P109: self-registration is limited per IP per day (a classroom sharing one IP still fits);
-  // every attempt that gets this far counts, so the "name taken" answer can't be used to list names.
+  // every attempt that gets this far counts, so the "username taken" answer can't be used to list usernames fast.
   const createKey = `kidcreate:ip:${await clientIp()}`;
   // P126: recorded before it is counted, so simultaneous sign-ups cannot all pass the check.
   const claim = await claimAttempts([{ key: createKey, max: KID_CREATE_PER_IP_PER_DAY, windowSeconds: 86400 }]);
@@ -44,14 +44,6 @@ export async function createKidAccount(formData: FormData) {
     redirect("/kid/create?error=limit");
   }
 
-  const existing = await db`
-    SELECT id FROM children
-    WHERE lower(display_name) = lower(${name}) AND pin_hash IS NOT NULL
-    LIMIT 1
-  `;
-  if (existing[0]) {
-    redirect("/kid/create?error=taken");
-  }
   const uTaken = await db`SELECT 1 FROM children WHERE lower(username) = ${username} LIMIT 1`;
   if (uTaken[0]) redirect("/kid/create?error=utaken");
 
@@ -69,18 +61,8 @@ export async function createKidAccount(formData: FormData) {
     throw e;
   }
   const childId = (created[0] as { id: string }).id;
-  // P126: two sign-ups with the same name at the same instant both pass the check above. Each one now
-  // looks again after inserting; if another account with the name exists, it removes its own and
-  // answers "taken" (at worst both back out and one retries). Names must be unique for sign-in.
-  const clash = await db`
-    SELECT id FROM children
-    WHERE lower(display_name) = lower(${name}) AND pin_hash IS NOT NULL AND id <> ${childId}::uuid
-    LIMIT 1
-  `;
-  if (clash[0]) {
-    await db`DELETE FROM children WHERE id = ${childId}::uuid`;
-    redirect("/kid/create?error=taken");
-  }
+  // P137: display names no longer have to be unique across all kids (sign-in is by username, and a
+  // "name taken" answer told anyone whether a kid with that name had an account).
 
   await giveStarterBooks(childId, "self");
 
