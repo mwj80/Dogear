@@ -8,6 +8,9 @@ import { sendEmail } from "@/lib/email";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { giveStarterBooks } from "@/lib/starter-books";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
+import { clientIp, overLimit, recordAttempts } from "@/lib/rate-limit";
+
+const KID_CREATE_PER_IP_PER_DAY = 30;
 
 function newClaimCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -29,6 +32,14 @@ export async function createKidAccount(formData: FormData) {
   }
   await ensureSchema();
   const db = sql();
+
+  // P109: self-registration is limited per IP per day (a classroom sharing one IP still fits);
+  // every attempt that gets this far counts, so the "name taken" answer can't be used to list names.
+  const createKey = `kidcreate:ip:${await clientIp()}`;
+  if (await overLimit([{ key: createKey, max: KID_CREATE_PER_IP_PER_DAY, windowSeconds: 86400 }])) {
+    redirect("/kid/create?error=limit");
+  }
+  await recordAttempts([createKey]);
 
   const existing = await db`
     SELECT id FROM children

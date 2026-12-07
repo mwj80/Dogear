@@ -26,6 +26,9 @@ export const PAYOUT_RULES = {
   siteDailyPayoutCapCents: 50000
 } as const;
 
+/** P109: most kids one household can have. */
+export const MAX_KIDS_PER_HOUSEHOLD = 10;
+
 /** "24 hours", "1 hour", "3 days": whole days read as days, anything else as hours. */
 export function holdText(hours: number) {
   if (hours >= 24 && hours % 24 === 0) {

@@ -4,6 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fail } from "@/lib/form-error";
+import { MAX_KIDS_PER_HOUSEHOLD } from "@/lib/payout-rules";
 import { isUuid } from "@/lib/ids";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
@@ -40,6 +41,12 @@ export async function createChild(formData: FormData) {
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
+
+  // P109: a household can have at most MAX_KIDS_PER_HOUSEHOLD kids (kid creation was unlimited).
+  const kidCount = await sql()`SELECT count(*)::int AS n FROM children WHERE household_id = ${household.household_id}::uuid`;
+  if (Number((kidCount[0] as { n: number } | undefined)?.n ?? 0) >= MAX_KIDS_PER_HOUSEHOLD) {
+    fail("/parent/kid/new", `You can add up to ${MAX_KIDS_PER_HOUSEHOLD} kids. Contact support at info@litloot.net if you need more.`);
+  }
 
   const created = await sql()`
     INSERT INTO children (household_id, display_name)

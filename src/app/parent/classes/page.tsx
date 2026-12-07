@@ -50,7 +50,9 @@ export default async function ClassesPage({
         ? "That class code was not found."
         : join === "missing"
           ? "Enter a class code and pick a kid."
-          : null;
+          : join === "locked"
+            ? "Too many wrong class codes. Try again in an hour."
+            : null;
 
   const claimBanner =
     claim === "ok"
