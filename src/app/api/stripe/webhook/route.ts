@@ -3,6 +3,7 @@ import { stripe } from "@/lib/stripe";
 import { creditStripeSession, reverseStripeCredit } from "@/lib/credit-stripe";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { freezeHousehold, householdForSession, isHouseholdPotNegative } from "@/lib/fraud";
+import { handleUnknownFamilyPayment } from "@/lib/deleted-family";
 
 export const dynamic = "force-dynamic";
 
@@ -94,6 +95,10 @@ export async function POST(req: NextRequest) {
         if (householdId) {
           const frozen = await freezeHousehold(householdId, `Stripe dispute ${dispute.id}`);
           console.log("dispute freeze", dispute.id, frozen);
+        } else {
+          // P105: no live family (account deleted, or never credited): look in the archive and alert the admins.
+          const found = await handleUnknownFamilyPayment({ kind: "dispute", eventId: dispute.id, sessionId, amountCents: dispute.amount, chargeId: (dispute as { charge?: string }).charge ?? null });
+          console.log("dispute without live family", dispute.id, found);
         }
         const applied = await reverseStripeCredit({
           refId: dispute.id,
@@ -115,7 +120,11 @@ export async function POST(req: NextRequest) {
         typeof warning.payment_intent === "string" ? warning.payment_intent : warning.payment_intent?.id;
       const sessionId = await sessionIdForPaymentIntent(intentId);
       const householdId = await householdForSession(sessionId);
-      if (!sessionId || !householdId || !chargeId) {
+      if (sessionId && !householdId) {
+        // P105: no live family: look in the archive and alert the admins (no refund: nothing was credited here).
+        const found = await handleUnknownFamilyPayment({ kind: "early fraud warning", eventId: warning.id, sessionId, chargeId: chargeId ?? null });
+        console.log("fraud warning without live family", warning.id, found);
+      } else if (!sessionId || !householdId || !chargeId) {
         console.log("fraud warning skipped, no credited session", warning.id);
       } else {
         const frozen = await freezeHousehold(householdId, `Stripe early fraud warning ${warning.id}`);
