@@ -662,3 +662,64 @@ form.stack select option {
   min-width: 44px;
   min-height: 44px;
 }
+
+/* P162: reader layout. Outside Focus, the reader page fills the screen height and Previous/Next sit
+   in a bar fixed to the bottom, so they show without scrolling. The book area takes the space left
+   between the tools and that bar (reader.tsx sizes the book to its box). Focus mode is unchanged. */
+html:has(main > .reader-shell:not(.reader-focus)),
+body:has(main > .reader-shell:not(.reader-focus)) {
+  height: 100%;
+  overflow: hidden;
+}
+main:has(> .reader-shell:not(.reader-focus)) {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  /* Room for the fixed Previous/Next bar. */
+  padding-bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  flex-direction: column;
+  overflow: hidden;
+}
+main:has(> .reader-shell:not(.reader-focus)) > h1,
+main:has(> .reader-shell:not(.reader-focus)) > p {
+  flex: 0 0 auto;
+}
+/* The shell scrolls only if opened panels (progress & rewards) need more room; the nav stays fixed. */
+.reader-shell:not(.reader-focus) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.reader-shell:not(.reader-focus) > * { flex: 0 0 auto; }
+.reader-shell:not(.reader-focus) > .reader-stage {
+  flex: 1 1 auto;
+  min-height: 200px;
+}
+.reader-shell:not(.reader-focus) > .reader-stage > .reader {
+  height: 100% !important;
+  min-height: 0;
+}
+.reader-shell:not(.reader-focus) > .nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 0.5rem 1.25rem calc(0.5rem + env(safe-area-inset-bottom));
+  background: var(--bg, #fff);
+  border-top: 1px solid var(--line);
+}
+.reader-shell.night:not(.reader-focus) > .nav {
+  background: #1c1916;
+  border-color: #4a453e;
+}
+/* Tablets and small laptops: let the book use the full screen width. */
+@media (min-width: 721px) and (max-width: 1180px) {
+  main.narrow:has(> .reader-shell) {
+    max-width: none;
+  }
+}

@@ -130,6 +130,12 @@ function themeFor(size: number, night: boolean) {
   };
 }
 
+// P162: outside Focus the book box fills the space between the tools and the fixed Previous/Next
+// bar (CSS), so the book is sized to its box instead of 60% of the screen.
+function boxHeight(host: HTMLElement) {
+  return host.clientHeight > 0 ? host.clientHeight : Math.max(420, Math.floor(window.innerHeight * 0.6));
+}
+
 function applyTheme(rendition: EpubRendition | null, size: number, night: boolean) {
   if (!rendition) return;
   const theme = themeFor(size, night);
@@ -374,8 +380,8 @@ export default function Reader({
       const stage = host.parentElement;
       const h = focus
         ? (stage?.clientHeight || Math.max(420, Math.floor(window.innerHeight * 0.6)))
-        : Math.max(420, Math.floor(window.innerHeight * 0.6));
-      host.style.height = `${h}px`;
+        : boxHeight(host);
+      if (focus) host.style.height = `${h}px`;
       // A re-flow can land well after Focus was switched (a slow fullscreen change). Its page
       // reports are not reading, so skip them from now, not only from the moment of the switch.
       layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
@@ -388,11 +394,9 @@ export default function Reader({
     const frame = requestAnimationFrame(() => {
       requestAnimationFrame(() => { if (!cancelled) fit(); });
     });
-    function onResize() { if (focus) fit(); }
-    if (focus) {
-      window.addEventListener("resize", onResize);
-      window.addEventListener("orientationchange", onResize);
-    }
+    function onResize() { fit(); }
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
     // After Exit focus, the overlay may still be closing, so re-measure once.
     let settled = false;
     let settleTimer: number | undefined;
@@ -414,8 +418,7 @@ export default function Reader({
           if (!host || !rendition || !lastWidth) return;
           const w = host.clientWidth;
           if (Math.abs(w - lastWidth) >= 2) {
-            const h = Math.max(420, Math.floor(window.innerHeight * 0.6));
-            host.style.height = `${h}px`;
+            const h = boxHeight(host);
             layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
             rendition.resize(w, h);
             lastWidth = w;
@@ -438,11 +441,11 @@ export default function Reader({
       cancelAnimationFrame(frame);
       settleFrames.forEach((id) => cancelAnimationFrame(id));
       if (restoreTimer) clearTimeout(restoreTimer);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
       if (settleTimer) clearTimeout(settleTimer);
       if (hardStop) clearTimeout(hardStop);
       document.removeEventListener("fullscreenchange", onFullscreen);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("orientationchange", onResize);
     };
   }, [focus]);
 
@@ -643,8 +646,7 @@ export default function Reader({
         if (cancelled || !hostRef.current) return;
 
         const w = hostRef.current.clientWidth || 720;
-        const h = Math.max(420, Math.floor(window.innerHeight * 0.6));
-        hostRef.current.style.height = `${h}px`;
+        const h = boxHeight(hostRef.current);
 
         hostRef.current.replaceChildren();
         const rendition = book.renderTo(hostRef.current, {
@@ -1292,11 +1294,11 @@ export default function Reader({
   const sizeIdx = SIZES.indexOf(size);
 
   return (
-    <div className={[focus && "reader-focus", night && "night"].filter(Boolean).join(" ") || undefined}>
+    <div className={["reader-shell", focus && "reader-focus", night && "night"].filter(Boolean).join(" ")}>
       {/* P97: the hint slot is always there (outside Focus), so a hint appearing or clearing moves nothing.
           4rem holds three lines of the muted text (3 x 1.5 x 0.875rem), the longest hint at a 370px column. */}
       {!focus && (
-        <div role="status" data-hint-slot="" style={{ minHeight: "4rem", margin: "0.25rem 0" }}>
+        <div role="status" data-hint-slot="" style={{ margin: "0.25rem 0" }}>
           {pickHint(hintKind, hint) && (
             <p className="muted" style={{ margin: 0, overflowWrap: "anywhere" }}>
               {pickHint(hintKind, hint)}
