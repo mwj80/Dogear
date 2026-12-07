@@ -2,9 +2,12 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { requireAdmin } from "@/lib/admin";
+import { isAdmin, requireAdmin } from "@/lib/admin";
+import { ensureSchema } from "@/lib/ensure-schema";
+import { claimAttempts } from "@/lib/rate-limit";
+import { createHmac, randomInt } from "crypto";
 import { isUuid } from "@/lib/ids";
 import { creditBack } from "@/lib/fraud";
 import { processHeldReleases, tryOrderRelease } from "@/lib/check-unlocks";
@@ -117,4 +120,48 @@ export async function unfreezeHousehold(formData: FormData) {
   revalidatePath("/admin");
   revalidatePath("/parent");
   redirect(`/admin?done=unfrozen&r=${householdId}`);
+}
+
+// P135: one-time PIN reset code for a kid who forgot their PIN. 10 characters from a 32-character
+// alphabet (~50 bits), stored only as a keyed hash, valid 24 hours, single use. The plain code goes back
+// to the admin's browser in this one response and is never stored or shown again. Limited to 20 per
+// admin per hour and 5 per kid per day; each code is a row in pin_reset_codes (the audit log).
+export type PinResetState = { childId: string; code?: string; error?: string } | null;
+
+export async function makePinResetCode(_prev: PinResetState, formData: FormData): Promise<PinResetState> {
+  const { userId } = await auth();
+  if (!userId || !(await isAdmin())) notFound();
+  const childId = String(formData.get("child_id") ?? "");
+  if (!isUuid(childId)) return { childId: "", error: "Unknown account." };
+  await ensureSchema();
+  const db = sql();
+  const kids = await db`
+    SELECT 1 FROM children WHERE id = ${childId}::uuid AND username IS NOT NULL LIMIT 1
+  `;
+  if (!kids[0]) return { childId, error: "This account has no username yet, so it cannot use a reset code." };
+
+  const limit = await claimAttempts([
+    { key: `pinreset:admin:${userId}`, max: 20, windowSeconds: 3600 },
+    { key: `pinreset:kid:${childId}`, max: 5, windowSeconds: 86400 }
+  ]);
+  if (limit.over) return { childId, error: "Too many reset codes. Try again later." };
+
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 10; i++) code += alphabet[randomInt(alphabet.length)];
+  const hash = createHmac("sha256", `pinreset:${process.env.KID_AUTH_SECRET ?? ""}`).update(code).digest("hex");
+  const made = await db`
+    INSERT INTO pin_reset_codes (child_id, code_hash, created_by, expires_at)
+    VALUES (${childId}::uuid, ${hash}, ${userId}, now() + interval '24 hours')
+    RETURNING id::text AS id
+  `;
+  const mine = made[0] as { id: string };
+  // Only the newest code for a kid stays usable (also when two are made at the same moment).
+  await db`
+    UPDATE pin_reset_codes SET canceled_at = now()
+    WHERE child_id = ${childId}::uuid AND id <> ${mine.id}::uuid
+      AND used_at IS NULL AND canceled_at IS NULL
+      AND (created_at, id) < (SELECT created_at, id FROM pin_reset_codes WHERE id = ${mine.id}::uuid)
+  `;
+  return { childId, code: `${code.slice(0, 5)}-${code.slice(5)}` };
 }

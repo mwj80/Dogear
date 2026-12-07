@@ -439,6 +439,24 @@ async function apply(db: ReturnType<typeof sql>) {
       used_by_household uuid
     )
   `;
+  // P135: one-time PIN reset codes an admin makes for a kid (hash only, 24 hours, single use). Rows are
+  // kept as the audit log: who made it (admin Clerk id), when, and when it was used or replaced.
+  await db`
+    CREATE TABLE IF NOT EXISTS pin_reset_codes (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      child_id uuid NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+      code_hash text NOT NULL UNIQUE,
+      created_by text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      expires_at timestamptz NOT NULL,
+      used_at timestamptz,
+      canceled_at timestamptz
+    )
+  `;
+  await db`
+    CREATE INDEX IF NOT EXISTS pin_reset_codes_child_at
+    ON pin_reset_codes (child_id, created_at DESC)
+  `;
   // P134: the P131 claim_code_reveals table is no longer created (claim codes are gone); an existing
   // table is left in place.
 }
