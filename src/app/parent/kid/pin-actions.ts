@@ -10,7 +10,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { hashPin } from "@/lib/kid-auth";
 import { isAvatarKey } from "@/lib/avatars";
-import { USERNAME_MESSAGES, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
+import { USERNAME_CHANGE_MESSAGES, USERNAME_MESSAGES, applyUsernameChange, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 
 export async function setKidPin(formData: FormData) {
   const { userId } = await auth();
@@ -91,13 +91,8 @@ export async function setKidUsername(formData: FormData) {
   redirect(`/parent/kid/new?uname=set&name=${encodeURIComponent(kid.display_name)}`);
 }
 
-const MAX_USERNAME_CHANGES = 3; // per kid per 30 days
-const USERNAME_HOLD_DAYS = 30;
-
-/** P140: a parent changes a kid's username (same rules as picking one). One statement does everything:
- *  it only fires if the username is still the one the parent saw and fewer than 3 changes happened in the
- *  last 30 days, moves the name (the unique index refuses a taken one and undoes the whole statement),
- *  holds the old name for 30 days and logs the change. Two simultaneous changes can't both win. */
+/** P140: a parent changes a kid's username (same rules as picking one). Delegates to applyUsernameChange
+ *  (household-owned, 3-per-30-days limit, 30-day hold, audit log). */
 export async function changeKidUsername(formData: FormData) {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
@@ -118,47 +113,22 @@ export async function changeKidUsername(formData: FormData) {
   const kid = rows[0] as { display_name: string; username: string | null } | undefined;
   if (!kid) fail("/parent/kid/new", "Kid not found");
   if (!kid.username) fail("/parent/kid/new", `${kid.display_name} has no username yet. Pick one first.`);
-  const current = kid.username.toLowerCase();
 
-  const problem = usernameProblem(raw, kid.display_name);
-  if (problem) fail("/parent/kid/new", USERNAME_MESSAGES[problem]);
-  const next = normalizeUsername(raw);
-  if (next === current) fail("/parent/kid/new", `That is already ${kid.display_name}'s username.`);
-  const taken = await db`SELECT 1 FROM children WHERE lower(username) = ${next} LIMIT 1`;
-  if (taken[0] || (await usernameHeld(db, next, childId))) fail("/parent/kid/new", USERNAME_MESSAGES.utaken);
-
-  let changed: Record<string, unknown>[];
-  try {
-    changed = await db`
-      WITH upd AS (
-        UPDATE children SET username = ${next}
-        WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
-          AND lower(username) = ${current}
-          AND (SELECT count(*) FROM username_changes
-               WHERE child_id = ${childId}::uuid AND created_at > now() - make_interval(days => ${USERNAME_HOLD_DAYS})) < ${MAX_USERNAME_CHANGES}
-        RETURNING id
-      ), hold AS (
-        INSERT INTO username_holds (username, child_id, held_until)
-        SELECT ${current}::text, id, now() + make_interval(days => ${USERNAME_HOLD_DAYS}) FROM upd
-      ), logged AS (
-        INSERT INTO username_changes (child_id, old_username, new_username, changed_by)
-        SELECT id, ${current}::text, ${next}::text, ${userId}::text FROM upd
-      )
-      SELECT id::text AS id FROM upd
-    `;
-  } catch (e) {
-    if (isUniqueViolation(e)) fail("/parent/kid/new", USERNAME_MESSAGES.utaken);
-    throw e;
-  }
-  if (!changed[0]) {
-    const n = await db`
-      SELECT count(*)::int AS n FROM username_changes
-      WHERE child_id = ${childId}::uuid AND created_at > now() - make_interval(days => ${USERNAME_HOLD_DAYS})
-    `;
-    if (Number((n[0] as { n: number }).n) >= MAX_USERNAME_CHANGES) {
-      fail("/parent/kid/new", `${kid.display_name}'s username was already changed ${MAX_USERNAME_CHANGES} times in the last 30 days. Try again later.`);
-    }
-    fail("/parent/kid/new", "That username just changed. Reload the page and try again.");
+  const result = await applyUsernameChange({
+    db,
+    childId,
+    raw,
+    displayName: kid.display_name,
+    current: kid.username,
+    changedBy: userId,
+    owner: "household",
+    householdId: household.household_id
+  });
+  if (!result.ok) {
+    if (result.error === "none") fail("/parent/kid/new", `${kid.display_name} has no username yet. Pick one first.`);
+    if (result.error === "same") fail("/parent/kid/new", `That is already ${kid.display_name}'s username.`);
+    if (result.error === "limit") fail("/parent/kid/new", `${kid.display_name}'s username was already changed 3 times in the last 30 days. Try again later.`);
+    fail("/parent/kid/new", USERNAME_CHANGE_MESSAGES[result.error]);
   }
 
   revalidatePath("/parent/kid/new");

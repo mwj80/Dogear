@@ -500,6 +500,23 @@ async function apply(db: ReturnType<typeof sql>) {
     ALTER TABLE children
     ADD COLUMN IF NOT EXISTS avatar text
   `;
+  // P142: optional reason on username changes (admins fill it in; parents and teens leave it empty)
+  // and a log of holds an admin released early.
+  await db`
+    ALTER TABLE username_changes
+    ADD COLUMN IF NOT EXISTS reason text
+  `;
+  await db`
+    CREATE TABLE IF NOT EXISTS username_hold_releases (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      hold_id uuid,
+      username text NOT NULL,
+      child_id uuid NOT NULL,
+      released_by text NOT NULL,
+      reason text NOT NULL,
+      released_at timestamptz NOT NULL DEFAULT now()
+    )
+  `;
   // P134: the P131 claim_code_reveals table is no longer created (claim codes are gone); an existing
   // table is left in place.
 }

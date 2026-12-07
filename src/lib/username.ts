@@ -49,3 +49,134 @@ export async function usernameHeld(db: ReturnType<typeof sql>, username: string,
   `;
   return !!rows[0];
 }
+
+
+export const MAX_USERNAME_CHANGES = 3; // per kid per 30 days (parents and unlinked teens; admins may bypass)
+export const USERNAME_HOLD_DAYS = 30;
+export const USERNAME_REASON_MAX = 200;
+
+export type UsernameChangeError = UsernameProblem | "utaken" | "notfound" | "none" | "same" | "limit" | "stale" | "noreason";
+
+export const USERNAME_CHANGE_MESSAGES: Record<UsernameChangeError, string> = {
+  ...USERNAME_MESSAGES,
+  notfound: "Kid not found",
+  none: "This account has no username yet.",
+  same: "That is already this account's username.",
+  limit: "This username was already changed 3 times in the last 30 days. Try again later.",
+  stale: "That username just changed. Reload the page and try again.",
+  noreason: "Enter a short reason (at least 3 letters)."
+};
+
+export function normalizeReason(raw: string) {
+  return raw.trim().slice(0, USERNAME_REASON_MAX);
+}
+
+export function reasonProblem(raw: string) {
+  return normalizeReason(raw).length < 3 ? "noreason" as const : null;
+}
+
+export type UsernameOwner = "household" | "unlinked" | "any";
+
+/**
+ * P140/P142/P143: move a username in one statement. It only fires if the username is still the one
+ * the caller saw (and, unless skipLimit, fewer than 3 changes in 30 days). The unique index undoes
+ * the whole statement if the new name is taken. The old name is held 30 days and the change is logged.
+ * owner "household" = that family's kid; "unlinked" = no family yet; "any" = admin, any kid.
+ */
+export async function applyUsernameChange(input: {
+  db: ReturnType<typeof sql>;
+  childId: string;
+  raw: string;
+  displayName: string;
+  current: string;
+  changedBy: string;
+  owner: UsernameOwner;
+  householdId?: string;
+  skipLimit?: boolean;
+  reason?: string | null;
+}): Promise<{ ok: true; next: string; old: string } | { ok: false; error: UsernameChangeError }> {
+  const problem = usernameProblem(input.raw, input.displayName);
+  if (problem) return { ok: false, error: problem };
+  const next = normalizeUsername(input.raw);
+  const current = input.current.toLowerCase();
+  if (next === current) return { ok: false, error: "same" };
+  const taken = await input.db`SELECT 1 FROM children WHERE lower(username) = ${next} LIMIT 1`;
+  if (taken[0] || (await usernameHeld(input.db, next, input.childId))) return { ok: false, error: "utaken" };
+
+  const hid = input.householdId ?? "00000000-0000-0000-0000-000000000000";
+  const any = input.owner === "any";
+  const unlinked = input.owner === "unlinked";
+  const skip = !!input.skipLimit;
+  const reason = input.reason ?? null;
+  const limit = MAX_USERNAME_CHANGES;
+  const days = USERNAME_HOLD_DAYS;
+
+  let changed: Record<string, unknown>[];
+  try {
+    changed = await input.db`
+      WITH upd AS (
+        UPDATE children SET username = ${next}
+        WHERE id = ${input.childId}::uuid
+          AND lower(username) = ${current}
+          AND (
+            ${any}::boolean
+            OR (${unlinked}::boolean AND household_id IS NULL)
+            OR (NOT ${any}::boolean AND NOT ${unlinked}::boolean AND household_id = ${hid}::uuid)
+          )
+          AND (
+            ${skip}::boolean
+            OR (SELECT count(*) FROM username_changes
+                WHERE child_id = ${input.childId}::uuid
+                  AND created_at > now() - make_interval(days => ${days})) < ${limit}
+          )
+        RETURNING id
+      ), hold AS (
+        INSERT INTO username_holds (username, child_id, held_until)
+        SELECT ${current}::text, id, now() + make_interval(days => ${days}) FROM upd
+      ), logged AS (
+        INSERT INTO username_changes (child_id, old_username, new_username, changed_by, reason)
+        SELECT id, ${current}::text, ${next}::text, ${input.changedBy}::text, ${reason} FROM upd
+      )
+      SELECT id::text AS id FROM upd
+    `;
+  } catch (e) {
+    if (isUniqueViolation(e)) return { ok: false, error: "utaken" };
+    throw e;
+  }
+  if (!changed[0]) {
+    if (!skip) {
+      const n = await input.db`
+        SELECT count(*)::int AS n FROM username_changes
+        WHERE child_id = ${input.childId}::uuid
+          AND created_at > now() - make_interval(days => ${days})
+      `;
+      if (Number((n[0] as { n: number }).n) >= limit) return { ok: false, error: "limit" };
+    }
+    return { ok: false, error: "stale" };
+  }
+  return { ok: true, next, old: current };
+}
+
+/** P142: an admin ends a 30-day username hold early (atomic: only if still held). Logged with who and why. */
+export async function releaseUsernameHold(input: {
+  db: ReturnType<typeof sql>;
+  holdId: string;
+  releasedBy: string;
+  reason: string;
+}): Promise<{ ok: true; username: string } | { ok: false }> {
+  const reason = normalizeReason(input.reason);
+  const rows = await input.db`
+    WITH rel AS (
+      UPDATE username_holds
+      SET held_until = now()
+      WHERE id = ${input.holdId}::uuid AND held_until > now()
+      RETURNING id, username, child_id
+    ), logged AS (
+      INSERT INTO username_hold_releases (hold_id, username, child_id, released_by, reason)
+      SELECT id, username, child_id, ${input.releasedBy}::text, ${reason} FROM rel
+    )
+    SELECT username FROM rel
+  `;
+  const username = (rows[0] as { username?: string } | undefined)?.username;
+  return username ? { ok: true, username } : { ok: false };
+}
