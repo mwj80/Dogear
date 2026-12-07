@@ -18,6 +18,8 @@ import CopyCode from "@/app/copy-code";
 import { createHmac } from "crypto";
 import { cookies } from "next/headers";
 import { createLinkCode } from "./link-actions";
+import { setMyAvatar } from "./avatar-actions";
+import { Avatar, AvatarPicker } from "@/app/avatar";
 
 const LINK_COOKIE = "lit_link"; // set by createLinkCode
 
@@ -85,7 +87,7 @@ export default async function KidHomePage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string }>;
+  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string; avatar?: string }>;
 }) {
   const { childId } = await params;
   await assertKidAccess(childId);
@@ -105,7 +107,7 @@ export default async function KidHomePage({
     SELECT id, display_name, daily_goal_pages,
            COALESCE(can_self_purchase, false) AS can_self_purchase,
            COALESCE(show_reward_codes, false) AS show_reward_codes,
-           household_id, username, linked_at::text AS linked_at,
+           household_id, username, avatar, linked_at::text AS linked_at,
            (linked_at IS NOT NULL AND linked_at > now() - interval '14 days') AS recently_linked
     FROM children WHERE id = ${childId}::uuid LIMIT 1
   `;
@@ -241,6 +243,7 @@ export default async function KidHomePage({
     show_reward_codes: boolean;
     household_id: string | null;
     username: string | null;
+    avatar: string | null;
     linked_at: string | null;
     recently_linked: boolean;
   };
@@ -350,9 +353,18 @@ export default async function KidHomePage({
           <Link href="/parent">Back to parent</Link>
         )}
       </header>
-      <h1 style={{ color: "var(--ink)" }}>
-        Hi, {kid.display_name}
+      <h1 style={{ color: "var(--ink)", display: "flex", alignItems: "center", gap: "0.6rem" }}>
+        <Avatar id={kid.id} name={kid.display_name} avatar={kid.avatar} size={44} />
+        <span>Hi, {kid.display_name}</span>
       </h1>
+      {isOwnSession && (
+        <details style={{ marginBottom: "0.5rem" }}>
+          <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>
+            {kid.avatar ? "Change my avatar" : "Pick my avatar"}
+          </summary>
+          <AvatarPicker childId={kid.id} current={kid.avatar} action={setMyAvatar} />
+        </details>
+      )}
       <p>{kid.household_id ? "Pick a book and earn your rewards." : "Pick a book. Join a class with your teacher’s code for assignments."}</p>
       {isOwnSession && !kid.household_id && (
         <p className="muted" style={{ marginTop: "0.5rem" }}>

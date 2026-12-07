@@ -4,7 +4,9 @@ import { signInKid, signInDeviceKid } from "./actions";
 import { readKidSession } from "@/lib/kid-auth";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
-import { avatarColor, readFamilyDevice } from "@/lib/family-device";
+import { readFamilyDevice } from "@/lib/family-device";
+import { Avatar } from "@/app/avatar";
+import { ensureSchema } from "@/lib/ensure-schema";
 
 export const metadata = { title: "Kid sign in" };
 
@@ -26,12 +28,13 @@ export default async function KidSignInPage({
   // P138: on a device a parent chose to remember, kids tap their picture and enter their PIN.
   const device = params.manual ? null : await readFamilyDevice();
   if (device) {
+    await ensureSchema();
     const kids = (await sql()`
-      SELECT id::text AS id, display_name
+      SELECT id::text AS id, display_name, avatar
       FROM children
       WHERE household_id = ${device.householdId}::uuid AND pin_hash IS NOT NULL
       ORDER BY created_at
-    `) as { id: string; display_name: string }[];
+    `) as { id: string; display_name: string; avatar: string | null }[];
     const picked = kids.find((k) => k.id === params.kid);
     const deviceError =
       params.error === "no"
@@ -56,7 +59,7 @@ export default async function KidSignInPage({
                 </div>
               )}
               <div className="card" style={{ textAlign: "center" }}>
-                <Avatar id={picked.id} name={picked.display_name} size={96} />
+                <Avatar id={picked.id} name={picked.display_name} avatar={picked.avatar} size={96} />
                 <form action={signInDeviceKid} className="stack" style={{ marginTop: "0.75rem" }}>
                   <input type="hidden" name="kid_id" value={picked.id} />
                   <label>
@@ -93,7 +96,7 @@ export default async function KidSignInPage({
                     href={`/kid/sign-in?kid=${k.id}`}
                     style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.35rem", minWidth: "96px", textDecoration: "none", color: "inherit" }}
                   >
-                    <Avatar id={k.id} name={k.display_name} size={80} />
+                    <Avatar id={k.id} name={k.display_name} avatar={k.avatar} size={80} />
                     <span style={{ fontWeight: 600 }}>{k.display_name}</span>
                   </Link>
                 ))}
@@ -167,27 +170,5 @@ export default async function KidSignInPage({
       </div>
           <p><Link href="/kid/create">Create a kid account</Link> (no parent needed)</p>
     </main>
-  );
-}
-
-function Avatar({ id, name, size }: { id: string; name: string; size: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: "50%",
-        background: avatarColor(id),
-        color: "#fff",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: size * 0.45,
-        fontWeight: 700
-      }}
-    >
-      {(name.trim()[0] ?? "?").toUpperCase()}
-    </span>
   );
 }

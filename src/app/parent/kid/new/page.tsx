@@ -9,7 +9,8 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { createChild } from "../../actions";
 import { removeKid, addGameAccount, removeGameAccount, approveGameRequest, rejectGameRequest, toggleShowRewardCodes, renameKid, setDailyGoal } from "../actions";
 import { toggleSelfPurchase, toggleFullCatalog } from "../../purchase-actions";
-import { setKidPin, setKidUsername, changeKidUsername } from "../pin-actions";
+import { setKidPin, setKidUsername, changeKidUsername, setKidAvatarByParent } from "../pin-actions";
+import { Avatar, AvatarPicker } from "@/app/avatar";
 import { RemoveKidForm } from "./remove-kid-form";
 import { ErrorBanner } from "./error-banner";
 import { PinForm } from "./pin-form";
@@ -21,7 +22,7 @@ export const metadata = { title: "Kids" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; codes?: string; error?: string; uname?: string; device?: string }>;
+  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; codes?: string; error?: string; uname?: string; device?: string; avatar?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -44,11 +45,11 @@ export default async function FamilyAdminPage({
            COALESCE(can_self_purchase, false) AS can_self_purchase,
            COALESCE(can_browse_adult, false) AS can_browse_adult,
            COALESCE(show_reward_codes, false) AS show_reward_codes,
-           (pin_hash IS NOT NULL) AS has_pin, username
+           (pin_hash IS NOT NULL) AS has_pin, username, avatar
     FROM children
     WHERE household_id = ${household.household_id}::uuid
     ORDER BY created_at
-  `) as { id: string; display_name: string; daily_goal_pages: number; can_self_purchase: boolean; can_browse_adult: boolean; show_reward_codes: boolean; has_pin: boolean; username: string | null }[];
+  `) as { id: string; display_name: string; daily_goal_pages: number; can_self_purchase: boolean; can_browse_adult: boolean; show_reward_codes: boolean; has_pin: boolean; username: string | null; avatar: string | null }[];
 
   const thisDevice = await readFamilyDevice();
   const thisDeviceIsOurs = !!thisDevice && thisDevice.householdId === household.household_id;
@@ -82,7 +83,9 @@ export default async function FamilyAdminPage({
   `) as { id: string; child_id: string; provider: string; identifier: string }[];
 
   const banner =
-    params.uname === "changed"
+    params.avatar === "set"
+      ? `Saved ${changedName || "kid"}'s avatar.`
+      : params.uname === "changed"
       ? `Changed ${changedName || "kid"}'s username. Their old username is held for 30 days. They'll see a note on their page.`
       : params.device === "on"
       ? "This device is remembered. Kids can now tap their picture at Kid sign in and enter their PIN."
@@ -232,7 +235,10 @@ export default async function FamilyAdminPage({
         ) : (
           kids.map((kid) => (
             <div key={kid.id} className="kid-block">
-              <p className="kid-name">{kid.display_name}</p>
+              <p className="kid-name" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <Avatar id={kid.id} name={kid.display_name} avatar={kid.avatar} size={32} />
+                <span>{kid.display_name}</span>
+              </p>
               <p className="muted">
                 {kid.username ? `Username: ${kid.username}` : "No username yet."} {kid.has_pin ? "PIN is set." : "No PIN yet."}
               </p>
@@ -248,6 +254,10 @@ export default async function FamilyAdminPage({
                   : "No PIN yet. Set a 4-digit PIN so they can sign in on their own device."}
               </p>
               <PinForm childId={kid.id} hasPin={!!kid.has_pin} action={setKidPin} />
+
+              <p className="section-head">Avatar</p>
+              <p className="muted">The picture shown on "Who's reading?". Kids can also pick their own on their page.</p>
+              <AvatarPicker childId={kid.id} current={kid.avatar} action={setKidAvatarByParent} />
 
               {kid.username && (
                 <>
