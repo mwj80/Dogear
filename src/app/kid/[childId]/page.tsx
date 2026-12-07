@@ -20,7 +20,7 @@ import { cookies } from "next/headers";
 import { createLinkCode } from "./link-actions";
 import { setMyAvatar } from "./avatar-actions";
 import { changeMyUsername } from "./username-actions";
-import { USERNAME_CHANGE_MESSAGES, type UsernameChangeError } from "@/lib/username";
+import { USERNAME_CHANGE_MESSAGES, usernameChangeNotice, type UsernameChangeError } from "@/lib/username";
 import { Avatar, AvatarPicker } from "@/app/avatar";
 
 const LINK_COOKIE = "lit_link"; // set by createLinkCode
@@ -115,13 +115,14 @@ export default async function KidHomePage({
   `;
   if (!kids[0]) notFound();
 
-  // P140: tell the kid when a parent changed their username (shown for 14 days).
+  // P140/P144: tell the kid when their username changed (shown for 14 days). Wording depends on who did it.
   const unameChange = (isOwnSession
     ? await db`
-        SELECT new_username FROM username_changes
+        SELECT new_username, changed_by, reason FROM username_changes
         WHERE child_id = ${childId}::uuid AND created_at > now() - interval '14 days'
         ORDER BY created_at DESC LIMIT 1`
-    : []) as { new_username: string }[];
+    : []) as { new_username: string; changed_by: string; reason: string | null }[];
+  const unameNotice = unameChange[0] ? usernameChangeNotice(unameChange[0]) : null;
 
   const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
@@ -403,10 +404,10 @@ export default async function KidHomePage({
           </form>
         </details>
       )}
-      {unameChange[0] && (
+      {unameNotice && (
         <div className="card" style={{ borderColor: "#f9a825" }}>
           <p>
-            A parent changed your username. From now on sign in with <strong>{unameChange[0].new_username}</strong> and your
+            {unameNotice.lead} From now on sign in with <strong>{unameNotice.username}</strong> and your
             same PIN.
           </p>
         </div>

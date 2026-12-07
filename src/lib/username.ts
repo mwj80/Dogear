@@ -75,6 +75,32 @@ export function reasonProblem(raw: string) {
   return normalizeReason(raw).length < 3 ? "noreason" as const : null;
 }
 
+/** P144: who last changed this username, from the username_changes row.
+ *  Teens log changed_by as "kid:<id>". Admins always store a reason; parents and teens leave it null. */
+export type UsernameChangeActor = "self" | "parent" | "admin";
+
+export function usernameChangeActor(row: { changed_by: string; reason?: string | null }): UsernameChangeActor {
+  if (row.changed_by.startsWith("kid:")) return "self";
+  if (row.reason != null && String(row.reason).trim() !== "") return "admin";
+  return "parent";
+}
+
+/** P144: 14-day notice on the kid's own page. Parent wording is unchanged; self and admin get their own lead-in. */
+export function usernameChangeNotice(row: { new_username: string; changed_by: string; reason?: string | null }): {
+  actor: UsernameChangeActor;
+  lead: string;
+  username: string;
+} {
+  const actor = usernameChangeActor(row);
+  const lead =
+    actor === "self"
+      ? "You changed your username."
+      : actor === "admin"
+        ? "LitLoot support changed your username."
+        : "A parent changed your username.";
+  return { actor, lead, username: row.new_username };
+}
+
 export type UsernameOwner = "household" | "unlinked" | "any";
 
 /**
