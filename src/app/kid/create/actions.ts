@@ -10,7 +10,7 @@ import { giveStarterBooks } from "@/lib/starter-books";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
 import { MAX_KIDS_PER_HOUSEHOLD } from "@/lib/payout-rules";
-import { isUniqueViolation, normalizeUsername, usernameProblem } from "@/lib/username";
+import { isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 
 const KID_CREATE_PER_IP_PER_DAY = 30;
 
@@ -45,7 +45,7 @@ export async function createKidAccount(formData: FormData) {
   }
 
   const uTaken = await db`SELECT 1 FROM children WHERE lower(username) = ${username} LIMIT 1`;
-  if (uTaken[0]) redirect("/kid/create?error=utaken");
+  if (uTaken[0] || (await usernameHeld(db, username))) redirect("/kid/create?error=utaken");
 
   // P133: no claim code any more (a parent links a teen with a one-time code the teen makes on their
   // page). The unique index on lower(username) settles two simultaneous sign-ups with the same username.

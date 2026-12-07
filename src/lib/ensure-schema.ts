@@ -469,6 +469,32 @@ async function apply(db: ReturnType<typeof sql>) {
       revoked_at timestamptz
     )
   `;
+  // P140: a parent can change a kid's username (3 per kid per 30 days). The old name is held for 30 days
+  // so nobody else can take it right away; every change is logged.
+  await db`
+    CREATE TABLE IF NOT EXISTS username_changes (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      child_id uuid NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+      old_username text NOT NULL,
+      new_username text NOT NULL,
+      changed_by text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  `;
+  await db`
+    CREATE INDEX IF NOT EXISTS username_changes_child_at ON username_changes (child_id, created_at DESC)
+  `;
+  await db`
+    CREATE TABLE IF NOT EXISTS username_holds (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      username text NOT NULL,
+      child_id uuid NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+      held_until timestamptz NOT NULL
+    )
+  `;
+  await db`
+    CREATE INDEX IF NOT EXISTS username_holds_username ON username_holds (username, held_until)
+  `;
   // P134: the P131 claim_code_reveals table is no longer created (claim codes are gone); an existing
   // table is left in place.
 }

@@ -8,6 +8,8 @@ export const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 const RESERVED_USERNAMES = new Set(["admin", "administrator", "litloot", "support", "moderator", "teacher", "parent", "root", "staff"]);
 const BLOCKED_USERNAME_PARTS = ["fuck", "shit", "bitch", "cunt", "nigg", "fag", "porn", "sex", "dick", "cock", "pussy", "slut", "whore", "rape", "nazi", "penis", "vagina", "anal", "cum"];
 
+import { sql } from "./db";
+
 export type UsernameProblem = "missing" | "uformat" | "ublocked" | "urealname";
 
 export function normalizeUsername(raw: string) {
@@ -35,4 +37,15 @@ export const USERNAME_MESSAGES: Record<UsernameProblem | "utaken", string> = {
 export function isUniqueViolation(e: unknown) {
   const code = (e as { code?: string } | null)?.code;
   return code === "23505" || /duplicate key|unique/i.test(e instanceof Error ? e.message : String(e));
+}
+
+/** P140: true when the name was another kid's username within the last 30 days (a changed-away name is
+ *  held so nobody can take it at once). The kid it came from may take it back. */
+export async function usernameHeld(db: ReturnType<typeof sql>, username: string, exceptChildId = "00000000-0000-0000-0000-000000000000") {
+  const rows = await db`
+    SELECT 1 FROM username_holds
+    WHERE username = ${username} AND held_until > now() AND child_id <> ${exceptChildId}::uuid
+    LIMIT 1
+  `;
+  return !!rows[0];
 }
