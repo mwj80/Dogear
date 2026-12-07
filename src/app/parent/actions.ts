@@ -18,6 +18,7 @@ import { giveStarterBooks } from "@/lib/starter-books";
 import { MAX_GOAL_PAGES, PAID_MIN_GOAL_PAGES } from "@/lib/goal-pages";
 import { ensureBookLocationCount } from "@/lib/book-locations";
 import { isHouseholdFrozen } from "@/lib/fraud";
+import { rewardFormErrorUrl } from "@/lib/reward-form-state";
 
 const FROZEN_MESSAGE = "Rewards are paused on this account while a payment issue is reviewed. Contact support.";
 
@@ -93,7 +94,7 @@ async function paidGoalCheck(input: {
   }
   if (input.goal === "reach" && locAtCreate != null && input.pages < locAtCreate + min) {
     return {
-      error: `This kid is already on page ${locAtCreate}. Pick a page at least ${min} pages further (${locAtCreate + min} or more).`,
+      error: `This kid has already reached goal page ${locAtCreate} in this book. Pick goal page ${locAtCreate + min} or later.`,
       locAtCreate
     };
   }
@@ -114,27 +115,41 @@ export async function createFinishReward(formData: FormData) {
   let goal = String(formData.get("goal") ?? "reach");
   const pages = Number(formData.get("pages") ?? 0);
   const days = Number(formData.get("days") ?? 0);
-  if (!childId || !faceValue) fail("/parent/reward/new", "Kid and reward value are required");
-  if (!isUuid(childId)) fail("/parent/reward/new", "Kid is not valid");
-  if (bookId && !isUuid(bookId)) fail("/parent/reward/new", "Book is not valid");
+  // P99: a failed save returns to the form with the message and the parent's choices (no re-typing).
+  const failForm = (message: string): never =>
+    redirect(
+      rewardFormErrorUrl(message, {
+        kid: childId,
+        scope,
+        book: bookId,
+        goal,
+        pages: String(formData.get("pages") ?? ""),
+        days: String(formData.get("days") ?? ""),
+        gift: curatedId,
+        face: String(formData.get("face_value") ?? "")
+      })
+    );
+  if (!childId || !faceValue) failForm("Kid and reward value are required");
+  if (!isUuid(childId)) failForm("Kid is not valid");
+  if (bookId && !isUuid(bookId)) failForm("Book is not valid");
   if (scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";
-  if (scope === "book" && !bookId) fail("/parent/reward/new", "Pick a book for a this-book reward");
+  if (scope === "book" && !bookId) failForm("Pick a book for a this-book reward");
   if (scope === "book") {
     const onShelf = await sql()`
       SELECT 1 FROM kid_books
       WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
       LIMIT 1
     `;
-    if (!onShelf[0]) fail("/parent/reward/new", "That book is not on this kid's reader yet");
+    if (!onShelf[0]) failForm("That book is not on this kid's reader yet");
   }
   if (goal !== "finish" && (!pages || pages < 1)) {
-    fail("/parent/reward/new", "Enter a page count of at least 1");
+    failForm("Enter a page count of at least 1");
   }
   if (goal !== "finish" && (!Number.isInteger(pages) || pages > MAX_GOAL_PAGES)) {
-    fail("/parent/reward/new", `Enter a whole page count from 1 to ${MAX_GOAL_PAGES}`);
+    failForm(`Enter a whole page count from 1 to ${MAX_GOAL_PAGES}`);
   }
   if (goal === "streak" && (!days || days < 1)) {
-    fail("/parent/reward/new", "Enter at least 1 day for a streak");
+    failForm("Enter at least 1 day for a streak");
   }
 
   const { email, verified } = await clerkIdentity();
@@ -145,8 +160,8 @@ export async function createFinishReward(formData: FormData) {
     SELECT id FROM children
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
   `;
-  if (!child[0]) fail("/parent/reward/new", "Kid not in this household");
-  if (await isHouseholdFrozen(household.household_id)) fail("/parent/reward/new", FROZEN_MESSAGE);
+  if (!child[0]) failForm("Kid not in this household");
+  if (await isHouseholdFrozen(household.household_id)) failForm(FROZEN_MESSAGE);
 
   const ratesRows = await db`SELECT * FROM admin_rates LIMIT 1`;
   const rates = ratesRows[0] as {
@@ -176,7 +191,7 @@ export async function createFinishReward(formData: FormData) {
   let locAtCreate: number | null = null;
   if (cost > 0) {
     const check = await paidGoalCheck({ goal, scope, pages, days, childId, bookId: scope === "any" ? null : bookId });
-    if (check.error) fail("/parent/reward/new", check.error);
+    if (check.error) failForm(check.error);
     locAtCreate = check.locAtCreate;
   }
 

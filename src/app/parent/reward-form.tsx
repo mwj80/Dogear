@@ -1,20 +1,34 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createFinishReward } from "./actions";
 import { SubmitButton } from "../submit-button";
 import { GIFT_OPTIONS } from "@/lib/curated-rewards";
 import { GOAL_PAGES_NOTE, MAX_GOAL_PAGES } from "@/lib/goal-pages";
+import type { RewardFormValues } from "@/lib/reward-form-state";
 
 type Kid = { id: string; display_name: string };
 type Book = { id: string; title: string };
 
-export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, availableCents = 0, allocatedCents = 0 }: { kids: Kid[]; books: Book[]; shelves?: Record<string, Book[]>; markup?: number; availableCents?: number; allocatedCents?: number }) {
-  const [scope, setScope] = useState("book");
-  const [goal, setGoal] = useState("reach");
-  const [curatedId, setCuratedId] = useState("amazon-5");
-  const [childId, setChildId] = useState(kids[0]?.id ?? "");
+export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, availableCents = 0, allocatedCents = 0, error = "", defaults = {} }: { kids: Kid[]; books: Book[]; shelves?: Record<string, Book[]>; markup?: number; availableCents?: number; allocatedCents?: number; error?: string; defaults?: Partial<RewardFormValues> }) {
+  // P99: after a failed save the page remounts this form (new key) with the parent's choices as defaults.
+  const startKid = kids.some((k) => k.id === defaults.kid) ? (defaults.kid as string) : kids[0]?.id ?? "";
+  const startScope = defaults.scope ?? "book";
+  const startGoal = startScope === "any" && (defaults.goal === "reach" || defaults.goal === "finish") ? "read" : defaults.goal ?? (startScope === "any" ? "read" : "reach");
+  const startGift = defaults.gift && (defaults.gift === "custom" || GIFT_OPTIONS.some((g) => g.id === defaults.gift)) ? defaults.gift : "amazon-5";
+  const [scope, setScope] = useState<string>(startScope);
+  const [goal, setGoal] = useState<string>(startGoal);
+  const [curatedId, setCuratedId] = useState<string>(startGift);
+  const [childId, setChildId] = useState(startKid);
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Bring the message into view where Save is, and move focus to it so it is announced.
+    if (error && errorRef.current) {
+      errorRef.current.scrollIntoView({ block: "center" });
+      errorRef.current.focus({ preventScroll: true });
+    }
+  }, [error]);
   const shelf = shelves[childId] ?? [];
   const shelfEmpty = scope === "book" && shelf.length === 0;
 
@@ -77,7 +91,7 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
       {curatedId === "custom" && (
         <label>
           What the kid sees
-          <input name="face_value" maxLength={60} placeholder="Describe the reward…" required />
+          <input name="face_value" maxLength={60} placeholder="Describe the reward…" defaultValue={defaults.face ?? ""} required />
         </label>
       )}
       <p className="muted" style={{ fontSize: "0.85rem", margin: "0.2rem 0 0.6rem" }}>
@@ -111,7 +125,7 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
         ) : (
           <label>
             Book
-            <select name="book_id" required>
+            <select name="book_id" required defaultValue={shelf.some((b) => b.id === defaults.book) ? defaults.book : undefined}>
               {shelf.map((book) => (
                 <option key={book.id} value={book.id}>
                   {book.title}
@@ -138,15 +152,20 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
             : goal === "streak"
               ? "Pages each day"
               : "How many pages"}
-          <input name="pages" type="number" min="1" max={MAX_GOAL_PAGES} step="1" defaultValue="10" required />
+          <input name="pages" type="number" min="1" max={MAX_GOAL_PAGES} step="1" defaultValue={defaults.pages ?? "10"} required />
           <span className="muted" style={{ display: "block", marginTop: "0.25rem" }}>{GOAL_PAGES_NOTE}</span>
         </label>
       )}
       {showDays && (
         <label>
           Days in a row
-          <input name="days" type="number" min="1" step="1" defaultValue="3" required />
+          <input name="days" type="number" min="1" step="1" defaultValue={defaults.days ?? "3"} required />
         </label>
+      )}
+      {error && (
+        <div ref={errorRef} role="alert" tabIndex={-1} className="warning" data-reward-form-error="">
+          {error}
+        </div>
       )}
       <SubmitButton disabled={shelfEmpty}>Save reward</SubmitButton>
     </form>

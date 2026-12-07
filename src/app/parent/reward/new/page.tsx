@@ -9,6 +9,7 @@ import RewardForm from "../../reward-form";
 import RewardEditor from "../../reward-editor";
 import { pagesText } from "@/lib/goal-pages";
 import { ensurePageLog } from "@/lib/page-log";
+import { parseRewardFormDefaults } from "@/lib/reward-form-state";
 
 export const metadata = { title: "Rewards" };
 
@@ -66,11 +67,17 @@ function money(cents: number) {
 export default async function RewardAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ added?: string; status?: string; error?: string }>;
+  searchParams: Promise<{ added?: string; status?: string; error?: string; src?: string; n?: string; [key: string]: string | string[] | undefined }>;
 }) {
   const params = await searchParams;
   const added = params.added === "1";
-  const formError = String(params.error ?? "").trim();
+  const rawError = String(params.error ?? "").trim();
+  // P99: a failed "Set a reward" save (src=new) shows its message in the form, beside Save, with the
+  // parent's choices put back. Errors from other forms (editing a reward) keep the banner at the top.
+  const fromCreate = params.src === "new";
+  const formError = fromCreate ? "" : rawError;
+  const createError = fromCreate ? rawError : "";
+  const formDefaults = fromCreate ? parseRewardFormDefaults(params) : {};
   const statusFilter = params.status === "unlocked" ? "unlocked" : params.status === "all" ? "all" : "active";
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -183,7 +190,17 @@ export default async function RewardAdminPage({
         {kids.length === 0 ? (
           <p>Add a kid first.</p>
         ) : (
-          <RewardForm kids={kids} books={books} shelves={shelves} markup={markup} availableCents={availableCents} allocatedCents={allocatedCents} />
+          <RewardForm
+            key={createError ? `err-${String(params.n ?? "")}` : "new"}
+            kids={kids}
+            books={books}
+            shelves={shelves}
+            markup={markup}
+            availableCents={availableCents}
+            allocatedCents={allocatedCents}
+            error={createError}
+            defaults={formDefaults}
+          />
         )}
       </div>
 
