@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
-import { countRecentUsedCards, USED_CARD_DELETE_WINDOW_DAYS } from "@/lib/recent-used-cards";
+import { countUsedCards } from "@/lib/recent-used-cards";
 import { deleteAccount } from "./actions";
 
 function money(cents: number) {
@@ -36,8 +36,8 @@ export default async function DeleteAccountPage({
       )
   `;
   const open = Number((openRows[0] as { n?: number } | undefined)?.n ?? 0);
-  const recentUsed = await countRecentUsedCards(household.household_id);
-  const blocked = pot > 0 || open > 0 || recentUsed > 0;
+  const usedCards = await countUsedCards(household.household_id);
+  const blocked = pot > 0 || open > 0 || usedCards > 0;
 
   return (
     <main style={{ maxWidth: 480, margin: "2rem auto", padding: "0 1rem" }}>
@@ -51,10 +51,10 @@ export default async function DeleteAccountPage({
       <p>
         Available balance: {money(pot)}. Unredeemed gift cards: {open}.
       </p>
-      {recentUsed > 0 && (
-        <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-recent-used="">
+      {usedCards > 0 && (
+        <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-used-cards="">
           <p className="overdue">
-            {recentUsed === 1 ? "A gift card was" : `${recentUsed} gift cards were`} sent in the last {USED_CARD_DELETE_WINDOW_DAYS} days. To protect against payment fraud, accounts can be deleted {USED_CARD_DELETE_WINDOW_DAYS} days after their last gift card. Contact support at info@litloot.net if you need help sooner.
+            {usedCards === 1 ? "A gift card was" : `${usedCards} gift cards were`} sent from this account. To protect against payment fraud, accounts that have sent gift cards can't be deleted here. Contact support at info@litloot.net if you need help.
           </p>
         </div>
       )}

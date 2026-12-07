@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
-import { countRecentUsedCards } from "@/lib/recent-used-cards";
+import { countUsedCards } from "@/lib/recent-used-cards";
 
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -38,9 +38,9 @@ export async function deleteAccount(formData: FormData) {
   if (pot > 0 || open > 0) {
     redirect(`/parent/delete?error=balance&pot=${pot}&cards=${open}`);
   }
-  // Cards marked "Reward used" recently still count: a chargeback must find this family.
-  if ((await countRecentUsedCards(household.household_id)) > 0) {
-    redirect("/parent/delete?error=recent_used");
+  // Cards marked "Reward used" count for good: a chargeback must always find this family.
+  if ((await countUsedCards(household.household_id)) > 0) {
+    redirect("/parent/delete?error=used_cards");
   }
   // A frozen household or one that owes money (negative pot after a dispute or
   // refund) cannot delete itself; support has to settle it first.
