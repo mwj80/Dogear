@@ -10,6 +10,9 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { markRewardUsed, restoreReward } from "@/lib/reward-used";
 
+const KID_HAS_GIFT_CARDS_MESSAGE =
+  "This kid can't be removed because they have gift card history. Contact support if you need help.";
+
 async function householdOfUser() {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
@@ -67,6 +70,16 @@ export async function removeKid(formData: FormData) {
     LIMIT 1
   `;
   if (!kids[0]) throw new Error("Kid not in this household");
+
+  // Gift card history (any status) feeds the daily cap, the funds hold and the
+  // first-payout review. Deleting the kid would cascade it away, so keep the kid.
+  const history = await db`
+    SELECT 1 FROM reward_releases
+    WHERE child_id = ${childId}::uuid
+       OR reward_id IN (SELECT id FROM rewards WHERE child_id = ${childId}::uuid)
+    LIMIT 1
+  `;
+  if (history[0]) fail("/parent/kid/new", KID_HAS_GIFT_CARDS_MESSAGE);
 
   await db`
     UPDATE ledger
