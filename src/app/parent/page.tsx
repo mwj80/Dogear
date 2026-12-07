@@ -412,7 +412,11 @@ export default async function ParentPage({
                               ? `New funds are clearing${release.held_until ? `; it sends after ${new Date(release.held_until).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : ""}.`
                               : release.identifier === "daily_cap"
                                 ? `Daily gift card limit (${`$${(PAYOUT_RULES.dailyPayoutCapCents / 100).toFixed(0)}`}) reached; it sends tomorrow.`
-                                : "Being checked before it's sent."}
+                                : release.identifier === "review"
+                                  ? `Gift cards over ${`$${(PAYOUT_RULES.reviewAboveCents / 100).toFixed(0)}`} get a quick check by LitLoot before they're sent.`
+                                  : release.identifier === "site_cap"
+                                    ? "LitLoot has sent a lot of gift cards today; it sends tomorrow."
+                                    : "Being checked before it's sent."}
                         </span>
                       </>
                     ) : release.status === "ordering" ? (

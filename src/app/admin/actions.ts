@@ -51,15 +51,28 @@ export async function approveRelease(formData: FormData) {
     UPDATE reward_releases rr
     SET reviewed_at = now(), review_result = 'approved', identifier = 'checking'
     FROM rewards r
-    WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held' AND rr.identifier = 'first_review'
+    WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held' AND rr.identifier IN ('first_review', 'review')
       AND r.id = rr.reward_id
     RETURNING r.household_id::text AS household_id
   `;
-  const householdId = (rows[0] as { household_id?: string } | undefined)?.household_id;
+  let householdId = (rows[0] as { household_id?: string } | undefined)?.household_id;
   if (householdId) {
     // Orders now unless the funds hold or the daily cap still apply.
     await tryOrderRelease(releaseId);
     await processHeldReleases(householdId);
+  } else {
+    // P103: a card queued by the site-wide daily limit. Approve sends it past that
+    // limit only; the family's own hold and daily cap still apply.
+    const queued = await db`
+      UPDATE reward_releases rr
+      SET identifier = 'checking'
+      FROM rewards r
+      WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held' AND rr.identifier = 'site_cap'
+        AND r.id = rr.reward_id
+      RETURNING r.household_id::text AS household_id
+    `;
+    householdId = (queued[0] as { household_id?: string } | undefined)?.household_id;
+    if (householdId) await tryOrderRelease(releaseId, { skipSiteCap: true });
   }
   revalidatePath("/admin");
   revalidatePath("/parent");

@@ -138,7 +138,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
     
       <h2 style={{ marginTop: "2rem" }}>Gift cards on hold</h2>
       <p className="muted">
-        A family's first gift card waits here for approval, and Approve sends it right away (no funds wait) unless the family is frozen. Later cards wait for funds to clear ({holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families, {PAYOUT_RULES.holdHoursEstablished > 0 ? holdText(PAYOUT_RULES.holdHoursEstablished) : "no wait"} once established) or for the {usd(PAYOUT_RULES.dailyPayoutCapCents)} daily limit. Reject cancels the card and returns its cost to the family balance.
+        A family's first gift card waits here for approval, and Approve sends it right away (no funds wait) unless the family is frozen. Later cards wait for funds to clear ({holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families, {PAYOUT_RULES.holdHoursEstablished > 0 ? holdText(PAYOUT_RULES.holdHoursEstablished) : "no wait"} once established) or for the {usd(PAYOUT_RULES.dailyPayoutCapCents)} daily limit. Families past their first {PAYOUT_RULES.newFamilyDays} days also send cards over {usd(PAYOUT_RULES.reviewAboveCents)} here for review, and money from a card the family never used before waits {holdText(PAYOUT_RULES.newCardHoldHours)}. Once all families' gift cards today pass {usd(PAYOUT_RULES.siteDailyPayoutCapCents)}, new cards queue here until midnight ET; Approve sends one now. Reject cancels the card and returns its cost to the family balance.
       </p>
       {held.length === 0 ? (
         <p className="muted">Nothing on hold.</p>
@@ -154,7 +154,11 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
                   ? `Funds clearing${r.held_until ? ` until ${day(r.held_until)}` : ""}`
                   : r.identifier === "daily_cap"
                     ? "Daily limit reached"
-                    : r.identifier}
+                    : r.identifier === "review" && !r.reviewed
+                      ? `Over ${usd(PAYOUT_RULES.reviewAboveCents)}: needs review`
+                      : r.identifier === "site_cap"
+                        ? `Site-wide daily limit (${usd(PAYOUT_RULES.siteDailyPayoutCapCents)}): queued${r.held_until ? ` until ${day(r.held_until)}` : ""}`
+                        : r.identifier}
               <br />
               <span className="muted">
                 Unlocked {day(r.created_at)} · family since {day(r.household_created)} · loaded {usd(r.loaded)} · refunds/disputes {r.reversals} · cards sent {r.cards_sent}
@@ -165,7 +169,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
                 <p className="muted" style={{ margin: "0.3rem 0" }}>Review details load for the first {SIGNAL_CARD_LIMIT} cards. Handle those first, then this one will show them.</p>
               )}
               <div style={{ display: "flex", gap: "0.4rem", marginTop: "0.3rem", flexWrap: "wrap" }}>
-                {r.identifier === "first_review" && !r.reviewed && (
+                {(((r.identifier === "first_review" || r.identifier === "review") && !r.reviewed) || r.identifier === "site_cap") && (
                   <form action={approveRelease}>
                     <input type="hidden" name="release_id" value={r.id} />
                     <button type="submit" className="btn btn-sm">Approve</button>

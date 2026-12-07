@@ -210,6 +210,7 @@ export function flashMessage(
       const why =
         row.identifier === "clearing" ? "the family's funds are still clearing"
           : row.identifier === "daily_cap" ? "the daily limit is reached, so it sends tomorrow"
+            : row.identifier === "site_cap" ? "the site-wide daily limit is reached, so it sends tomorrow"
             : row.identifier === "frozen" ? "the family is frozen"
               : "it is still being checked";
       return `Approved: ${card} is approved but not sent yet because ${why}.`;
