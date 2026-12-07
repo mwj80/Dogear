@@ -20,6 +20,7 @@ import { cookies } from "next/headers";
 import { createLinkCode } from "./link-actions";
 import { setMyAvatar } from "./avatar-actions";
 import { changeMyUsername } from "./username-actions";
+import { changeMyPin } from "./pin-actions";
 import { USERNAME_CHANGE_MESSAGES, usernameChangeNotice, type UsernameChangeError } from "@/lib/username";
 import { Avatar, AvatarPicker } from "@/app/avatar";
 
@@ -89,7 +90,7 @@ export default async function KidHomePage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string; avatar?: string; uname?: string }>;
+  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string; avatar?: string; uname?: string; pin?: string }>;
 }) {
   const { childId } = await params;
   await assertKidAccess(childId);
@@ -401,6 +402,49 @@ export default async function KidHomePage({
               <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
             </label>
             <button type="submit" className="btn secondary">Save username</button>
+          </form>
+        </details>
+      )}
+      {isOwnSession && kid.username && (!kid.household_id || kid.linked_at) && (
+        <details style={{ marginBottom: "0.5rem" }}>
+          <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>
+            Change my PIN
+          </summary>
+          <p className="muted">Enter your current PIN, then a new 4-digit PIN twice. Other signed-in devices will need to sign in again.</p>
+          {query.pin === "changed" ? (
+            <p className="unlocked">PIN saved. From now on sign in with your username and your new PIN.</p>
+          ) : query.pin === "mismatch" ? (
+            <p className="overdue">The two PINs don&apos;t match.</p>
+          ) : query.pin === "easy" ? (
+            <p className="overdue">Please pick a less obvious PIN (not 0000, 1234 or other easy ones).</p>
+          ) : query.pin === "pin" ? (
+            <p className="overdue">PIN must be 4 digits.</p>
+          ) : query.pin === "same" ? (
+            <p className="overdue">Pick a different PIN from the one you have now.</p>
+          ) : query.pin === "wrong" || query.pin === "no" ? (
+            <p className="overdue">That current PIN isn&apos;t right.</p>
+          ) : query.pin === "locked" ? (
+            <p className="overdue">Too many tries. This account is locked for an hour.</p>
+          ) : query.pin === "missing" ? (
+            <p className="overdue">Enter your current PIN and a new PIN twice.</p>
+          ) : query.pin === "forbidden" ? (
+            <p className="overdue">That change could not be saved. Try again from this page.</p>
+          ) : null}
+          <form action={changeMyPin} className="inline-form">
+            <input type="hidden" name="child_id" value={kid.id} />
+            <label>
+              Current PIN
+              <input name="current_pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="current-password" placeholder="4 digits" />
+            </label>
+            <label>
+              New PIN
+              <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
+            </label>
+            <label>
+              PIN again
+              <input name="pin2" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
+            </label>
+            <button type="submit" className="btn secondary">Save PIN</button>
           </form>
         </details>
       )}

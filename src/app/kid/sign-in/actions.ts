@@ -6,6 +6,7 @@ import { sql } from "@/lib/db";
 import { pinsMatch, setKidSession, clearKidSession } from "@/lib/kid-auth";
 import { pruneOldAttempts, claimAttempts } from "@/lib/rate-limit";
 import { readFamilyDevice } from "@/lib/family-device";
+import { ipGate, fail, checkCap, clearLockAlways, reserveAttempt, wrongPin, clearLockOnSuccess, type PinLockBack } from "@/lib/pin-lock";
 
 async function clientIp() {
   const h = await headers();
@@ -13,25 +14,19 @@ async function clientIp() {
   return forwarded.split(",")[0].trim();
 }
 
-type Db = ReturnType<typeof sql>;
-type Back = (code: string) => string;
-const plainBack: Back = (code) => `/kid/sign-in?error=${code}`;
+const plainBack: PinLockBack = (code) => `/kid/sign-in?error=${code}`;
 /** P149: wrong PINs on a remembered family device are counted on the device, not against the
  *  kid's account lock. 10 tries in an hour, then this device must wait (the kid is not locked
  *  out of other places, and a stranger's lock can't shut this device out). */
 const DEVICE_PIN_TRIES = 10;
 const DEVICE_PIN_WINDOW_SECONDS = 3600;
 
-async function devicePinGate(deviceId: string, back: Back) {
+async function devicePinGate(deviceId: string, back: PinLockBack) {
   const claim = await claimAttempts([
     { key: `devpin:${deviceId}`, max: DEVICE_PIN_TRIES, windowSeconds: DEVICE_PIN_WINDOW_SECONDS }
   ]);
   if (claim.over) redirect(back("locked"));
   return claim;
-}
-
-async function clearLockAlways(db: Db, childId: string) {
-  await db`UPDATE children SET failed_signins = 0, locked_until = NULL WHERE id = ${childId}::uuid`;
 }
 
 function deviceForHousehold(
@@ -42,95 +37,6 @@ function deviceForHousehold(
 }
 
 
-
-/** Per-IP gate: 20 failed sign-ins per 15 minutes (unchanged). */
-async function ipGate(db: Db, ipKey: string, back: Back) {
-  const recent = await db`
-    SELECT count(*)::int AS n FROM kid_sign_in_attempts
-    WHERE key = ${ipKey}
-      AND created_at > now() - interval '15 minutes'
-  `;
-  if (Number((recent[0] as { n: number } | undefined)?.n ?? 0) >= 20) {
-    redirect(back("locked"));
-  }
-}
-
-async function fail(db: Db, ipKey: string, back: Back, extraKey?: string, errorCode = "no"): Promise<never> {
-  await db`INSERT INTO kid_sign_in_attempts (key) VALUES (${ipKey})`;
-  if (extraKey) {
-    await db`INSERT INTO kid_sign_in_attempts (key) VALUES (${extraKey})`;
-  }
-  redirect(back(errorCode));
-}
-
-async function checkCap(db: Db, key: string, back: Back) {
-  const rows = await db`
-    SELECT count(*)::int AS n FROM kid_sign_in_attempts
-    WHERE key = ${key}
-      AND created_at > now() - interval '1 hour'
-  `;
-  if (Number((rows[0] as { n: number } | undefined)?.n ?? 0) >= 30) {
-    redirect(back("locked"));
-  }
-}
-
-// P126: an attempt slot is taken BEFORE the PIN is compared, in one atomic statement. The old order
-// (look at the lock, compare the PIN, then count the failure) let a burst of simultaneous guesses all
-// pass the lock check before any failure was counted, so one burst could try hundreds of PINs. Now at
-// most 10 attempts can ever hold a slot between locks; the 10th wrong one sets the 1-hour lock, and a
-// correct PIN clears the count (clearLockOnSuccess). neon() HTTP has no multi-statement
-// transaction, so the reservation, the expired-lock reset and the cap are all this one statement.
-// Returns the attempt number (1-10) or redirects when the kid is locked.
-async function reserveAttempt(db: Db, childId: string, back: Back): Promise<number> {
-  const taken = await db`
-    UPDATE children
-    SET
-      failed_signins = CASE
-        WHEN locked_until IS NOT NULL AND locked_until <= now() THEN 1
-        ELSE failed_signins + 1
-      END,
-      locked_until = CASE
-        WHEN locked_until IS NOT NULL AND locked_until <= now() THEN NULL
-        ELSE locked_until
-      END
-    WHERE id = ${childId}::uuid
-      AND (locked_until IS NULL OR locked_until <= now())
-      AND (CASE WHEN locked_until IS NOT NULL THEN 0 ELSE failed_signins END) < 10
-    RETURNING failed_signins
-  `;
-  const row = taken[0] as { failed_signins: number } | undefined;
-  if (!row) {
-    // Ten attempts are already out (or a lock is running). Make sure a lock exists so this can't stick.
-    await db`
-      UPDATE children SET locked_until = now() + interval '1 hour'
-      WHERE id = ${childId}::uuid AND locked_until IS NULL AND failed_signins >= 10
-    `;
-    redirect(back("locked"));
-  }
-  return Number(row.failed_signins);
-}
-
-async function wrongPin(db: Db, ipKey: string, back: Back, childId: string, extraKey: string, attemptNo: number): Promise<never> {
-  if (attemptNo >= 10) {
-    await db`
-      UPDATE children SET locked_until = now() + interval '1 hour'
-      WHERE id = ${childId}::uuid AND (locked_until IS NULL OR locked_until <= now())
-    `;
-    redirect(back("locked"));
-  }
-  return fail(db, ipKey, back, extraKey);
-}
-
-async function clearLockOnSuccess(db: Db, childId: string, back: Back) {
-  const cleared = await db`
-    UPDATE children
-    SET failed_signins = 0, locked_until = NULL
-    WHERE id = ${childId}::uuid
-      AND (locked_until IS NULL OR locked_until <= now())
-    RETURNING id
-  `;
-  if (!cleared[0]) redirect(back("locked"));
-}
 
 export async function signInKid(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
@@ -240,7 +146,7 @@ export async function signInDeviceKid(formData: FormData) {
   const device = await readFamilyDevice();
   if (!device) redirect("/kid/sign-in?error=device");
   if (!/^[0-9a-f-]{36}$/i.test(childId)) redirect("/kid/sign-in");
-  const back: Back = (code) => `/kid/sign-in?kid=${childId}&error=${code}`;
+  const back: PinLockBack = (code) => `/kid/sign-in?kid=${childId}&error=${code}`;
   if (!pin) redirect(back("missing"));
 
   const db = sql();
