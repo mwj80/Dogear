@@ -20,6 +20,14 @@ async function sessionIdForPaymentIntent(paymentIntent: string | null | undefine
   return list.data[0]?.id ?? null;
 }
 
+/** "live" for sk_live_ / rk_live_ keys, "test" for sk_test_ / rk_test_, null when unrecognised. */
+function stripeKeyMode(key: string | undefined) {
+  if (!key) return null;
+  if (/^(sk|rk)_live_/.test(key)) return "live";
+  if (/^(sk|rk)_test_/.test(key)) return "test";
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   const body = await req.text();
   const sig = req.headers.get("stripe-signature");
@@ -33,6 +41,14 @@ export async function POST(req: NextRequest) {
     event = stripe().webhooks.constructEvent(body, sig, secret);
   } catch (err) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+  }
+
+  // An event from the other mode (a live event sent to a test deployment, or the reverse)
+  // must not move money here. 200 so Stripe does not keep retrying it.
+  const keyMode = stripeKeyMode(process.env.STRIPE_SECRET_KEY);
+  if (keyMode && typeof event.livemode === "boolean" && event.livemode !== (keyMode === "live")) {
+    console.warn("webhook ignored, livemode mismatch", event.id, event.type, event.livemode);
+    return NextResponse.json({ received: true, ignored: "livemode mismatch" });
   }
 
   await ensureSchema();
