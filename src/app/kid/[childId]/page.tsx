@@ -111,6 +111,14 @@ export default async function KidHomePage({
   `;
   if (!kids[0]) notFound();
 
+  // P140: tell the kid when a parent changed their username (shown for 14 days).
+  const unameChange = (isOwnSession
+    ? await db`
+        SELECT new_username FROM username_changes
+        WHERE child_id = ${childId}::uuid AND created_at > now() - interval '14 days'
+        ORDER BY created_at DESC LIMIT 1`
+    : []) as { new_username: string }[];
+
   const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
 
@@ -353,6 +361,14 @@ export default async function KidHomePage({
       )}
       {isOwnSession && kid.username && (
         <p className="muted" style={{ marginTop: "0.25rem" }}>Your username: <strong>{kid.username}</strong> (sign in with it and your PIN)</p>
+      )}
+      {unameChange[0] && (
+        <div className="card" style={{ borderColor: "#f9a825" }}>
+          <p>
+            A parent changed your username. From now on sign in with <strong>{unameChange[0].new_username}</strong> and your
+            same PIN.
+          </p>
+        </div>
       )}
       {isOwnSession && kid.household_id && kid.recently_linked && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
