@@ -9,7 +9,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { createChild } from "../../actions";
 import { removeKid, addGameAccount, removeGameAccount, approveGameRequest, rejectGameRequest, toggleShowRewardCodes, renameKid, setDailyGoal } from "../actions";
 import { toggleSelfPurchase, toggleFullCatalog } from "../../purchase-actions";
-import { setKidPin, setKidUsername } from "../pin-actions";
+import { setKidPin, setKidUsername, changeKidUsername } from "../pin-actions";
 import { RemoveKidForm } from "./remove-kid-form";
 import { ErrorBanner } from "./error-banner";
 import { PinForm } from "./pin-form";
@@ -82,7 +82,9 @@ export default async function FamilyAdminPage({
   `) as { id: string; child_id: string; provider: string; identifier: string }[];
 
   const banner =
-    params.device === "on"
+    params.uname === "changed"
+      ? `Changed ${changedName || "kid"}'s username. Their old username is held for 30 days. They'll see a note on their page.`
+      : params.device === "on"
       ? "This device is remembered. Kids can now tap their picture at Kid sign in and enter their PIN."
       : params.device === "off"
       ? "Device forgotten."
@@ -246,6 +248,26 @@ export default async function FamilyAdminPage({
                   : "No PIN yet. Set a 4-digit PIN so they can sign in on their own device."}
               </p>
               <PinForm childId={kid.id} hasPin={!!kid.has_pin} action={setKidPin} />
+
+              {kid.username && (
+                <>
+                  <p className="section-head">Username</p>
+                  <p className="muted">
+                    Now: {kid.username}. A new one must be a nickname, not their real name. You can change it up to 3
+                    times in 30 days; the old one can't be taken by anyone else for 30 days.
+                  </p>
+                  <form action={changeKidUsername} className="inline-form">
+                    <input type="hidden" name="child_id" value={kid.id} />
+                    <label>
+                      New username
+                      <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
+                    </label>
+                    <button type="submit" className="btn secondary">
+                      Change username
+                    </button>
+                  </form>
+                </>
+              )}
 
               <p className="section-head">Name</p>
               <form action={renameKid} className="inline-form">
