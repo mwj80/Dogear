@@ -208,6 +208,14 @@ export default async function FamilyAdminPage({
           <p className="muted" style={{ margin: 0 }}>
             They sign in with this and a PIN. Make up a nickname, not their real name (like bookfox_27).
           </p>
+          <label>
+            PIN (4 digits)
+            <input name="pin" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
+          </label>
+          <label>
+            PIN again
+            <input name="pin2" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
+          </label>
           <button type="submit" className="btn">
             Add kid
           </button>
