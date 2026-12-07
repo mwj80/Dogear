@@ -303,7 +303,7 @@ async function holdReason(release: {
  */
 export async function tryOrderRelease(
   releaseId: string,
-  opts: { onFailure?: "failed" | "refund_shortfall"; shortfallCents?: number; skipSiteCap?: boolean } = {}
+  opts: { onFailure?: "failed" | "refund_shortfall"; shortfallCents?: number; skipSiteCap?: boolean; retried?: boolean } = {}
 ) {
   const db = sql();
   const claimed = await db`
@@ -354,6 +354,27 @@ export async function tryOrderRelease(
     SET ordered_at = now(), amount_cents = ${amountCents}, identifier = '', held_until = NULL
     WHERE id = ${row.id}::uuid
   `;
+  // M3: the checks above read the household's other cards before any of them had written its mark,
+  // so several saves running at the same instant could each see "nothing ordered yet" and all
+  // order, going past the daily cap or the funds. Now that this card's mark is written, check
+  // again. A card that marks later always sees every earlier mark, so at most the ones that fit
+  // go through. Cards that collide step back and are tried again once after a short random pause.
+  const verify = await holdReason({ ...row, amount_cents: amountCents }, { skipSiteCap: opts.skipSiteCap });
+  if (verify) {
+    if (verify.reason === "site_cap") await notifySitePause(row.id, amountCents);
+    await db`
+      UPDATE reward_releases
+      SET status = 'held', identifier = ${verify.reason}, held_until = ${verify.until}::timestamptz, ordered_at = NULL
+      WHERE id = ${row.id}::uuid AND status = 'ordering'
+    `;
+    // If the first check passed, another save collided with this one. Try once more after a short,
+    // random pause so one of them goes first instead of both waiting for the next sweep.
+    if (!opts.retried) {
+      await new Promise((resolve) => setTimeout(resolve, 25 + Math.random() * 150));
+      return tryOrderRelease(releaseId, { ...opts, retried: true });
+    }
+    return verify.reason;
+  }
   let link: string | null = null;
   try {
     link = await createTremendousLink({
