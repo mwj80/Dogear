@@ -1,14 +1,21 @@
 "use server";
 
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
-import { createTremendousLink, getTremendousOrderLink } from "@/lib/tremendous";
-import { recipientForChild } from "@/lib/check-unlocks";
+import { getTremendousOrderLink } from "@/lib/tremendous";
+import { tryOrderRelease } from "@/lib/check-unlocks";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { revalidatePath } from "next/cache";
 import { isHouseholdFrozen } from "@/lib/fraud";
 
+/**
+ * Retry a failed gift card. P107: a retry is a fresh order, so it goes through the same
+ * review, funds hold (including the new-card hold), household daily cap and site-wide daily
+ * cap as a new card (tryOrderRelease). When one applies the card goes back to "held" with the
+ * reason instead of being ordered. An order that already exists at Tremendous (found by its
+ * external id) is just linked, as before: nothing new is paid out.
+ */
 export async function retryRelease(releaseId: string) {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
@@ -27,60 +34,26 @@ export async function retryRelease(releaseId: string) {
       AND rr.status = 'failed'
       AND rr.reward_id = r.id
       AND c.household_id = ${household.household_id}::uuid
-    RETURNING rr.id, rr.reward_id, rr.retry_count, r.criteria_json, r.cost_cents, r.face_value
+    RETURNING rr.id, rr.reward_id
   `;
-  const row = claimed[0] as
-    | { id: string; reward_id: string; retry_count: number; criteria_json: unknown; cost_cents: number; face_value: string }
-    | undefined;
+  const row = claimed[0] as { id: string; reward_id: string } | undefined;
   if (!row) return;
 
-  const json = typeof row.criteria_json === "string"
-    ? JSON.parse(row.criteria_json || "{}")
-    : (row.criteria_json as Record<string, unknown>) || {};
-  const productId = json.tremendous_product_id as string | undefined;
-  const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(row.cost_cents || 0) / 100 || 5);
-  if (!productId) {
-    await db`UPDATE reward_releases SET status = 'failed', identifier = 'needs_product' WHERE id = ${releaseId}::uuid`;
-    revalidatePath("/parent");
-    return;
-  }
-  const childRow = await db`SELECT child_id FROM reward_releases WHERE id = ${releaseId}::uuid LIMIT 1`;
-  const childId = String((childRow[0] as { child_id?: string } | undefined)?.child_id || "");
-  const recipient = childId ? await recipientForChild(childId) : { name: "", email: "" };
-  if (!recipient.email || recipient.email.toLowerCase().endsWith(".invalid")) {
-    await db`UPDATE reward_releases SET status = 'failed', identifier = 'needs_email' WHERE id = ${releaseId}::uuid`;
+  // An order already exists for this card (the first attempt got through): link it.
+  const existing = await getTremendousOrderLink(`reward-${row.reward_id}`);
+  if (existing) {
+    await db`UPDATE reward_releases SET status = 'pending', code = ${existing} WHERE id = ${releaseId}::uuid`;
     revalidatePath("/parent");
     return;
   }
 
-  const externalId = `reward-${row.reward_id}`;
-  let link: string | null = await getTremendousOrderLink(externalId);
-  if (!link) {
-    try {
-      link = await createTremendousLink({
-        amount,
-        productId,
-        recipientName: recipient.name,
-        recipientEmail: recipient.email,
-        externalId
-      });
-    } catch (e) {
-    console.error("Retry threw for release", releaseId, e);
-    await db`UPDATE reward_releases SET status = 'failed' WHERE id = ${releaseId}::uuid`;
-    revalidatePath("/parent");
-    return;
-    }
-  }
-
-  if (link) {
-    await db`
-      UPDATE reward_releases
-      SET status = 'pending', code = ${link}
-      WHERE id = ${releaseId}::uuid
-    `;
-  } else {
-    console.error("Retry failed for release", releaseId);
-    await db`UPDATE reward_releases SET status = 'failed' WHERE id = ${releaseId}::uuid`;
-  }
+  // Otherwise it is a new order: park it as held and let the normal checks decide.
+  // ordered_at is cleared so a card that is held does not count toward anyone's daily cap.
+  await db`
+    UPDATE reward_releases
+    SET status = 'held', identifier = 'checking', held_until = NULL, ordered_at = NULL
+    WHERE id = ${releaseId}::uuid AND status = 'ordering'
+  `;
+  await tryOrderRelease(releaseId);
   revalidatePath("/parent");
 }
