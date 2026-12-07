@@ -33,7 +33,39 @@ export async function creditStripeSession(session: Session) {
       AND stripe_session_id IS DISTINCT FROM ${session.id}
   `;
   const h = history[0] as { old_enough: boolean; any_cleared: boolean } | undefined;
-  const holdHours = h?.old_enough && h?.any_cleared ? PAYOUT_RULES.holdHoursEstablished : PAYOUT_RULES.holdHoursNewFamily;
+  let holdHours: number = h?.old_enough && h?.any_cleared ? PAYOUT_RULES.holdHoursEstablished : PAYOUT_RULES.holdHoursNewFamily;
+  let note = `Stripe ${session.id}`;
+
+  // P102: re-check the first-week funding cap when the money lands. Checkout
+  // sessions opened before earlier ones were paid can push a new family past
+  // it. The payment is captured, so it is always credited, but a load over the
+  // cap cannot pay for gift cards until the funding window has ended plus the
+  // normal new-family hold, and the admins are told so they can refund it.
+  const capRows = await db`
+    WITH first AS (
+      SELECT MIN(created_at) AS at FROM ledger
+      WHERE household_id = ${householdId}::uuid AND kind = 'load'
+        AND stripe_session_id IS DISTINCT FROM ${session.id}
+    )
+    SELECT
+      (first.at IS NULL OR first.at > now() - make_interval(days => ${PAYOUT_RULES.fundingWindowDays})) AS in_window,
+      COALESCE((
+        SELECT SUM(amount_cents) FROM ledger l
+        WHERE l.household_id = ${householdId}::uuid AND l.kind = 'load'
+          AND l.stripe_session_id IS DISTINCT FROM ${session.id}
+      ), 0)::int AS loaded,
+      CEIL(EXTRACT(EPOCH FROM (
+        COALESCE(first.at, now()) + make_interval(days => ${PAYOUT_RULES.fundingWindowDays}, hours => ${PAYOUT_RULES.holdHoursNewFamily}) - now()
+      )) / 3600)::int AS window_hold_hours
+    FROM first
+  `;
+  const cap = capRows[0] as { in_window: boolean; loaded: number; window_hold_hours: number } | undefined;
+  const overCap = Boolean(cap?.in_window) && Number(cap?.loaded ?? 0) + cents > PAYOUT_RULES.newFamilyFundingCapCents;
+  if (overCap) {
+    holdHours = Math.max(holdHours, Number(cap?.window_hold_hours ?? 0), PAYOUT_RULES.holdHoursNewFamily);
+    note = `Stripe ${session.id} (over first-week cap, held)`;
+  }
+
   const inserted = await db`
     WITH ins AS (
       INSERT INTO ledger (household_id, kind, amount_cents, note, stripe_session_id, available_at)
@@ -41,7 +73,7 @@ export async function creditStripeSession(session: Session) {
         ${householdId}::uuid,
         'load',
         ${cents},
-        ${`Stripe ${session.id}`},
+        ${note},
         ${session.id},
         now() + make_interval(hours => ${holdHours})
       )
@@ -56,6 +88,22 @@ export async function creditStripeSession(session: Session) {
     RETURNING ins.amount_cents
   `;
   if (!inserted[0]) return false;
+
+  if (overCap) {
+    const admins = (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
+    const until = new Date(Date.now() + holdHours * 3600 * 1000).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
+    for (const to of admins) {
+      try {
+        await sendEmail({
+          to,
+          subject: "LitLoot: load over the first-week cap held",
+          text: `A $${(cents / 100).toFixed(2)} load went over the $${(PAYOUT_RULES.newFamilyFundingCapCents / 100).toFixed(0)} first-week cap.\nHousehold ${householdId}\nStripe session ${session.id}\nAlready loaded before it: $${(Number(cap?.loaded ?? 0) / 100).toFixed(2)}.\nIt was added to the balance but cannot pay for gift cards until ${until} ET. Refund it in Stripe if it looks wrong.`
+        });
+      } catch (e) {
+        console.error("over-cap email failed", e);
+      }
+    }
+  }
 
   try {
     const parent = await db`

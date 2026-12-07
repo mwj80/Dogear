@@ -10,6 +10,53 @@ import { isHouseholdFrozen } from "@/lib/fraud";
 import { sql } from "@/lib/db";
 import { PAYOUT_RULES } from "@/lib/payout-rules";
 
+const CHECKOUT_EXPIRES_SECONDS = 32 * 60;
+
+/**
+ * Money from this household's Checkout sessions of the last day that Stripe has
+ * taken or may still take, but that is not in the ledger yet. Open sessions are
+ * expired (one open checkout per new family); a session that can't be expired
+ * any more, or is complete and paid without a ledger row, counts. If Stripe
+ * can't be listed, returns 0: the webhook re-checks the cap when money lands.
+ */
+async function unlandedCheckoutCents(householdId: string) {
+  try {
+    const since = Math.floor(Date.now() / 1000) - 24 * 3600;
+    let cents = 0;
+    const paid: { id: string; cents: number }[] = [];
+    for (const status of ["open", "complete"] as const) {
+      let seen = 0;
+      for await (const s of stripe().checkout.sessions.list({ status, created: { gte: since }, limit: 100 })) {
+        if (++seen > 500) break;
+        if (s.metadata?.household_id !== householdId) continue;
+        const amount = Number(s.amount_total ?? 0);
+        if (status === "open") {
+          try {
+            await stripe().checkout.sessions.expire(s.id);
+          } catch {
+            cents += amount;
+          }
+        } else if (s.payment_status === "paid") {
+          paid.push({ id: s.id, cents: amount });
+        }
+      }
+    }
+    if (paid.length) {
+      const rows = (await sql()`
+        SELECT stripe_session_id FROM ledger
+        WHERE household_id = ${householdId}::uuid AND kind = 'load'
+          AND stripe_session_id = ANY(${paid.map((p) => p.id)}::text[])
+      `) as { stripe_session_id: string }[];
+      const landed = new Set(rows.map((r) => r.stripe_session_id));
+      for (const p of paid) if (!landed.has(p.id)) cents += p.cents;
+    }
+    return cents;
+  } catch (e) {
+    console.error("open checkout check failed", e);
+    return 0;
+  }
+}
+
 export async function createCheckoutSession(formData: FormData) {
   if (!hasStripe()) {
     redirect("/parent/funds?error=stripe");
@@ -45,8 +92,12 @@ export async function createCheckoutSession(formData: FormData) {
     FROM first
   `;
   const w = window[0] as { in_window: boolean; loaded: number } | undefined;
-  if (w?.in_window && Number(w.loaded) + cents > PAYOUT_RULES.newFamilyFundingCapCents) {
-    const left = Math.max(0, PAYOUT_RULES.newFamilyFundingCapCents - Number(w.loaded));
+  // P102: unfinished checkouts. A new family keeps one open checkout at a time:
+  // older open ones are expired here, and any that can no longer be expired
+  // (paid, money not landed yet) count toward the cap.
+  const unlanded = w?.in_window ? await unlandedCheckoutCents(household.household_id) : 0;
+  if (w?.in_window && Number(w.loaded) + unlanded + cents > PAYOUT_RULES.newFamilyFundingCapCents) {
+    const left = Math.max(0, PAYOUT_RULES.newFamilyFundingCapCents - Number(w.loaded) - unlanded);
     redirect(`/parent/funds?error=cap&left=${left}`);
   }
 
@@ -86,6 +137,8 @@ export async function createCheckoutSession(formData: FormData) {
       household_id: household.household_id,
       cents: String(cents)
     },
+    // P102: unpaid checkouts die quickly (Stripe's minimum is 30 minutes).
+    expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_EXPIRES_SECONDS,
     success_url: `${origin}/parent/funds/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origin}/parent/funds?canceled=1`
   });
