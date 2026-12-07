@@ -15,6 +15,11 @@ import { KID_HELD_MESSAGE } from "@/lib/payout-rules";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
 import CopyCode from "@/app/copy-code";
+import { createHmac } from "crypto";
+import { cookies } from "next/headers";
+import { createLinkCode } from "./link-actions";
+
+const LINK_COOKIE = "lit_link"; // set by createLinkCode
 
 function daysUntil(due: string, today: string) {
   return Math.round(
@@ -80,7 +85,7 @@ export default async function KidHomePage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string }>;
+  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string }>;
 }) {
   const { childId } = await params;
   await assertKidAccess(childId);
@@ -100,7 +105,8 @@ export default async function KidHomePage({
     SELECT id, display_name, daily_goal_pages,
            COALESCE(can_self_purchase, false) AS can_self_purchase,
            COALESCE(show_reward_codes, false) AS show_reward_codes,
-           claim_code, household_id
+           household_id, username, linked_at::text AS linked_at,
+           (linked_at IS NOT NULL AND linked_at > now() - interval '14 days') AS recently_linked
     FROM children WHERE id = ${childId}::uuid LIMIT 1
   `;
   if (!kids[0]) notFound();
@@ -225,9 +231,28 @@ export default async function KidHomePage({
     can_self_purchase: boolean;
     daily_goal_pages: number;
     show_reward_codes: boolean;
-    claim_code: string | null;
     household_id: string | null;
+    username: string | null;
+    linked_at: string | null;
+    recently_linked: boolean;
   };
+  // P133: the one-time parent link code is only ever in the teen's own short-lived cookie. Show it while
+  // it is still unused and unexpired.
+  let linkCode = "";
+  if (isOwnSession && !kid.household_id) {
+    const raw = (await cookies()).get(LINK_COOKIE)?.value ?? "";
+    const [cookieChild, cookieCode] = raw.split(".");
+    if (cookieChild === kid.id && cookieCode) {
+      const hash = createHmac("sha256", `link:${process.env.KID_AUTH_SECRET ?? ""}`).update(cookieCode).digest("hex");
+      const live = await db`
+        SELECT 1 FROM parent_link_codes
+        WHERE child_id = ${kid.id}::uuid AND code_hash = ${hash} AND used_at IS NULL AND expires_at > now()
+        LIMIT 1
+      `;
+      if (live[0]) linkCode = `${cookieCode.slice(0, 5)}-${cookieCode.slice(5)}`;
+    }
+  }
+  const linkLimited = query.link === "limit";
   const goal = Number(kid.daily_goal_pages) || 5;
   const pagesToday = byDay.get(today) ?? 0;
   const goalMet = pagesToday >= goal;
@@ -326,10 +351,27 @@ export default async function KidHomePage({
           <Link href={`/kid/${kid.id}/delete`}>Delete my account</Link>
         </p>
       )}
-      {kid.claim_code && (
+      {isOwnSession && kid.username && (
+        <p className="muted" style={{ marginTop: "0.25rem" }}>Your username: <strong>{kid.username}</strong> (sign in with it and your PIN)</p>
+      )}
+      {isOwnSession && kid.household_id && kid.recently_linked && (
+        <div className="card" style={{ borderColor: "#2e7d32" }}>
+          <p className="unlocked">You're now linked to a parent's family, so rewards can unlock. Keep signing in with your username and PIN.</p>
+        </div>
+      )}
+      {isOwnSession && !kid.household_id && (
         <div className="card" style={{ borderColor: "var(--muted)" }}>
-          <p className="muted">No parent account yet. Share this claim code if a parent wants to add rewards later:</p>
-          <p style={{ fontWeight: 600 }}>{kid.claim_code}</p>
+          <p className="muted">No parent linked yet. To let a parent add rewards, tap the button and give them the code. It works once and expires in 24 hours.</p>
+          {linkCode ? (
+            <p style={{ fontWeight: 600, fontSize: "1.3rem", letterSpacing: "0.12em" }}>{linkCode}</p>
+          ) : (
+            <form action={createLinkCode}>
+              <input type="hidden" name="child_id" value={kid.id} />
+              <button type="submit" className="btn">Link to a parent</button>
+            </form>
+          )}
+          {linkCode && <p className="muted">The parent enters it under Classes → "Link a teen account". This code is shown here for 15 minutes; make a new one any time.</p>}
+          {linkLimited && <p className="overdue">Too many codes today. Try again tomorrow.</p>}
         </div>
       )}
       {requested && (

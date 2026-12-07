@@ -416,6 +416,29 @@ async function apply(db: ReturnType<typeof sql>) {
       stored_at timestamptz NOT NULL DEFAULT now()
     )
   `;
+  // P132: teens sign in with username + PIN.
+  await db`
+    ALTER TABLE children
+    ADD COLUMN IF NOT EXISTS username text,
+    ADD COLUMN IF NOT EXISTS linked_at timestamptz
+  `;
+  await db`
+    CREATE UNIQUE INDEX IF NOT EXISTS children_username_lower_unique
+    ON children (lower(username))
+    WHERE username IS NOT NULL
+  `;
+  // P133: one-time parent link codes (hash only, 24 hours, single use).
+  await db`
+    CREATE TABLE IF NOT EXISTS parent_link_codes (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      child_id uuid NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+      code_hash text NOT NULL UNIQUE,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      expires_at timestamptz NOT NULL,
+      used_at timestamptz,
+      used_by_household uuid
+    )
+  `;
   // P131: admin-only log of when a teen's claim code is revealed for recovery.
   await db`
     CREATE TABLE IF NOT EXISTS claim_code_reveals (
