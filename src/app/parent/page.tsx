@@ -413,7 +413,7 @@ export default async function ParentPage({
                               : release.identifier === "daily_cap"
                                 ? `Daily gift card limit (${`$${(PAYOUT_RULES.dailyPayoutCapCents / 100).toFixed(0)}`}) reached; it sends tomorrow.`
                                 : release.identifier === "review"
-                                  ? `Gift cards over ${`$${(PAYOUT_RULES.reviewAboveCents / 100).toFixed(0)}`} get a quick check by LitLoot before they're sent.`
+                                  ? `Gift cards of ${`$${(PAYOUT_RULES.reviewAtOrAboveCents / 100).toFixed(0)}`} or more get a quick check by LitLoot before they're sent.`
                                   : release.identifier === "site_cap"
                                     ? "LitLoot has sent a lot of gift cards today; it sends tomorrow."
                                     : "Being checked before it's sent."}

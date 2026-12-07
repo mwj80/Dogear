@@ -223,8 +223,8 @@ async function holdReason(release: {
   }
 
   // P103: a family past its first week (first load older than newFamilyDays) gets
-  // the same admin review for any card above reviewAboveCents. Approve = reviewed.
-  if (!release.reviewed_at && Number(release.amount_cents) > PAYOUT_RULES.reviewAboveCents) {
+  // the same admin review for any card of reviewAtOrAboveCents or more. Approve = reviewed.
+  if (!release.reviewed_at && Number(release.amount_cents) >= PAYOUT_RULES.reviewAtOrAboveCents) {
     const age = await db`
       SELECT COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.newFamilyDays}), false) AS older
       FROM ledger
@@ -273,23 +273,20 @@ async function holdReason(release: {
   }
 
   // P103: site-wide daily limit across all families. A card that would take today's
-  // total over it, or any card while others are already queued today, waits until
-  // the next ET day (or an admin approves it).
+  // total over it waits until the next ET day (or an admin approves it). Not sticky
+  // (Matt, P104): a smaller card that still fits under the limit goes through even
+  // while a bigger one is queued.
   if (!opts.skipSiteCap) {
     const site = await db`
       SELECT COALESCE(SUM(rr.amount_cents), 0)::int AS cents,
-             EXISTS (
-               SELECT 1 FROM reward_releases q
-               WHERE q.status = 'held' AND q.identifier = 'site_cap' AND q.id <> ${release.id}::uuid AND q.held_until > now()
-             ) AS paused,
              ((((now() AT TIME ZONE 'America/New_York')::date + 1)::timestamp) AT TIME ZONE 'America/New_York')::text AS next_day
       FROM reward_releases rr
       WHERE rr.id <> ${release.id}::uuid
         AND rr.status <> 'canceled'
         AND rr.ordered_at >= ((now() AT TIME ZONE 'America/New_York')::date)::timestamp AT TIME ZONE 'America/New_York'
     `;
-    const s = site[0] as { cents: number; paused: boolean; next_day: string };
-    if (s.paused || Number(s.cents) + Number(release.amount_cents) > PAYOUT_RULES.siteDailyPayoutCapCents) {
+    const s = site[0] as { cents: number; next_day: string };
+    if (Number(s.cents) + Number(release.amount_cents) > PAYOUT_RULES.siteDailyPayoutCapCents) {
       return { reason: "site_cap", until: s.next_day };
     }
   }
@@ -389,19 +386,22 @@ export async function tryOrderRelease(
 }
 
 /**
- * P103: one admin email when the site-wide pause starts: this card is newly queued
- * and nothing else is queued yet.
+ * P103/P104: one admin email per ET day when the site-wide pause starts: this card is
+ * queued and no other card is already queued for today's pause (held until tonight's
+ * midnight). Cards still queued from earlier days don't count.
  */
 async function notifySitePause(releaseId: string, amountCents: number) {
   try {
     const db = sql();
     const rows = await db`
       SELECT
-        (SELECT identifier FROM reward_releases WHERE id = ${releaseId}::uuid) AS prior,
-        (SELECT count(*)::int FROM reward_releases WHERE status = 'held' AND identifier = 'site_cap' AND id <> ${releaseId}::uuid) AS queued
+        (SELECT count(*)::int FROM reward_releases
+          WHERE status = 'held' AND identifier = 'site_cap' AND id <> ${releaseId}::uuid
+            AND held_until > now()
+            AND held_until <= ((((now() AT TIME ZONE 'America/New_York')::date + 1)::timestamp) AT TIME ZONE 'America/New_York')) AS queued
     `;
-    const r = rows[0] as { prior: string | null; queued: number };
-    if (r.prior === "site_cap" || Number(r.queued) > 0) return;
+    const r = rows[0] as { queued: number };
+    if (Number(r.queued) > 0) return;
     for (const to of payoutAdminEmails()) {
       await sendEmail({
         to,
