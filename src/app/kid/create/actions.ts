@@ -10,28 +10,11 @@ import { giveStarterBooks } from "@/lib/starter-books";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
 import { MAX_KIDS_PER_HOUSEHOLD } from "@/lib/payout-rules";
+import { isUniqueViolation, normalizeUsername, usernameProblem } from "@/lib/username";
 
 const KID_CREATE_PER_IP_PER_DAY = 30;
 
-// P132: teens who sign up on their own pick a username (sign-in is username + PIN).
-// 3-20 characters: letters, numbers, underscore; stored lower-case, unique case-insensitively.
-const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
-const RESERVED_USERNAMES = new Set(["admin", "administrator", "litloot", "support", "moderator", "teacher", "parent", "root", "staff"]);
-const BLOCKED_USERNAME_PARTS = ["fuck", "shit", "bitch", "cunt", "nigg", "fag", "porn", "sex", "dick", "cock", "pussy", "slut", "whore", "rape", "nazi", "penis", "vagina", "anal", "cum"];
-
-function usernameProblem(raw: string): "missing" | "uformat" | "ublocked" | null {
-  const u = raw.trim().toLowerCase();
-  if (!u) return "missing";
-  if (!USERNAME_RE.test(u)) return "uformat";
-  if (RESERVED_USERNAMES.has(u) || BLOCKED_USERNAME_PARTS.some((w) => u.includes(w))) return "ublocked";
-  return null;
-}
-
-function isUniqueViolation(e: unknown) {
-  const code = (e as { code?: string } | null)?.code;
-  return code === "23505" || /duplicate key|unique/i.test(e instanceof Error ? e.message : String(e));
-}
-
+// P132/P136: username rules are shared with parent-added kids (src/lib/username.ts).
 
 export async function createKidAccount(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim().slice(0, 40);
@@ -45,12 +28,10 @@ export async function createKidAccount(formData: FormData) {
   if (age < 13) {
     redirect("/kid/create?error=young");
   }
-  const uProblem = usernameProblem(usernameRaw);
-  if (uProblem) redirect(`/kid/create?error=${uProblem}`);
-  const username = usernameRaw.trim().toLowerCase();
   // Usernames are seen by others (classes, parents); keep real names out of them.
-  const plainName = name.toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (plainName && username.replace(/_/g, "") === plainName) redirect("/kid/create?error=urealname");
+  const uProblem = usernameProblem(usernameRaw, name);
+  if (uProblem) redirect(`/kid/create?error=${uProblem}`);
+  const username = normalizeUsername(usernameRaw);
   await ensureSchema();
   const db = sql();
 
