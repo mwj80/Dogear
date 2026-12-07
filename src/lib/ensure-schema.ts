@@ -20,7 +20,7 @@ async function apply(db: ReturnType<typeof sql>) {
   `;
   await db`
     ALTER TABLE children
-    ADD COLUMN IF NOT EXISTS claim_code text
+    ADD COLUMN IF NOT EXISTS claim_code text -- unused since P134 (kept so a rollback still works)
   `;
   await db`
     CREATE UNIQUE INDEX IF NOT EXISTS children_claim_code_unique
@@ -439,19 +439,8 @@ async function apply(db: ReturnType<typeof sql>) {
       used_by_household uuid
     )
   `;
-  // P131: admin-only log of when a teen's claim code is revealed for recovery.
-  await db`
-    CREATE TABLE IF NOT EXISTS claim_code_reveals (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      admin_clerk_user_id text NOT NULL,
-      child_id uuid NOT NULL,
-      revealed_at timestamptz NOT NULL DEFAULT now()
-    )
-  `;
-  await db`
-    CREATE INDEX IF NOT EXISTS claim_code_reveals_admin_child_at
-    ON claim_code_reveals (admin_clerk_user_id, child_id, revealed_at DESC)
-  `;
+  // P134: the P131 claim_code_reveals table is no longer created (claim codes are gone); an existing
+  // table is left in place.
 }
 
 export function ensureSchema() {
