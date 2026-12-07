@@ -11,14 +11,22 @@ export default async function CreateKidPage({
   const params = await searchParams;
   const error =
     params.error === "missing"
-      ? "Enter a name, age, and a PIN of at least 4 digits."
+      ? "Enter a username, name, age, and a PIN of at least 4 digits."
       : params.error === "taken"
         ? "That name is already in use. Try a different name or sign in."
         : params.error === "young"
           ? "You must be 13 or older to create an account without a parent. Ask a parent to set one up for you."
           : params.error === "limit"
             ? "Too many accounts were made from this connection today. Try again tomorrow, or ask a parent to set one up for you."
-            : null;
+            : params.error === "utaken"
+              ? "That username is taken. Try another one."
+              : params.error === "uformat"
+                ? "Usernames are 3 to 20 letters, numbers, or underscores (no spaces)."
+                : params.error === "ublocked"
+                  ? "Please pick a different username."
+                  : params.error === "urealname"
+                    ? "Don't use your real name as your username. Make up a nickname instead."
+                    : null;
 
   return (
     <main className="narrow">
@@ -34,6 +42,21 @@ export default async function CreateKidPage({
       )}
       <div className="card">
         <form action={createKidAccount} className="stack">
+          <label>
+            Username (you sign in with this)
+            <input
+              name="username"
+              required
+              minLength={3}
+              maxLength={20}
+              pattern="[A-Za-z0-9_]{3,20}"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="3-20 letters, numbers or _"
+            />
+            <span className="muted">Make up a nickname, not your real name (like bookfox_27).</span>
+          </label>
           <label>
             Your name
             <input name="name" required maxLength={40} />

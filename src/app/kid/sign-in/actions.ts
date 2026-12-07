@@ -16,7 +16,6 @@ export async function signInKid(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   const pin = String(formData.get("pin") ?? "").trim();
   const familyCode = String(formData.get("family_code") ?? "").trim().toUpperCase();
-  const claimCode = String(formData.get("claim_code") ?? "").trim().toUpperCase();
   const next = String(formData.get("next") ?? "");
   if (!name || !pin) redirect("/kid/sign-in?error=missing");
 
@@ -110,31 +109,31 @@ export async function signInKid(formData: FormData) {
     if (!cleared[0]) redirect("/kid/sign-in?error=locked");
   }
 
-  // Teen fallback: claim code + name + pin, unclaimed account
+  // P132: teens sign in with username + PIN (family code blank). The old claim-code sign-in is gone
+  // (all accounts were test data; every teen was given a username). Same protections as the family
+  // path: the per-IP count above, a per-username cap, and the per-account attempt slot taken
+  // atomically before the PIN is compared (P127).
   if (!familyCode) {
-    // P129: with no family code AND no claim code there is nothing to look up. Say so (the answer depends
-    // only on what was typed, so it tells nobody anything about accounts); still counts as one failure.
-    if (!claimCode) await fail(undefined, "code");
-    const claimKey = `claim:${claimCode}`;
-    await checkCap(claimKey);
-    const teens = await db`
+    const uname = name.toLowerCase();
+    const userKey = `user:${uname}`;
+    await checkCap(userKey);
+    const users = await db`
       SELECT id::text AS id, pin_hash
       FROM children
-      WHERE claim_code = ${claimCode}
-        AND household_id IS NULL
+      WHERE lower(username) = ${uname}
         AND pin_hash IS NOT NULL
-        AND lower(display_name) = lower(${name})
       LIMIT 1
     `;
-    const teen = teens[0] as { id: string; pin_hash: string } | undefined;
-    if (!teen) { await fail(claimKey); return; }
+    const user = users[0] as { id: string; pin_hash: string } | undefined;
+    if (!user) { await fail(userKey); return; }
 
-    const attemptNo = await reserveAttempt(teen.id);
-    if (!pinsMatch(pin, teen.pin_hash)) await wrongPin(teen.id, claimKey, attemptNo);
+    const attemptNo = await reserveAttempt(user.id);
+    if (!pinsMatch(pin, user.pin_hash)) await wrongPin(user.id, userKey, attemptNo);
 
-    await clearLockOnSuccess(teen.id);
-    await setKidSession(teen.id);
-    redirect(`/kid/${teen.id}`);
+    await clearLockOnSuccess(user.id);
+    await setKidSession(user.id);
+    const dest = next.startsWith(`/kid/${user.id}`) ? next : `/kid/${user.id}`;
+    redirect(dest);
   }
 
   const famKey = `fam:${familyCode}`;
