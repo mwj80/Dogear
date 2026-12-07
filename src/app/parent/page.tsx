@@ -97,7 +97,7 @@ export default async function ParentPage({
     household_id: string;
     pot_available_cents: number;
   } | null = null;
-  let kids: { id: string; display_name: string; daily_goal_pages: number }[] = [];
+  let kids: { id: string; display_name: string; daily_goal_pages: number; username?: string | null }[] = [];
   let rewards: {
     id: string;
     face_value: string;
@@ -173,11 +173,11 @@ export default async function ParentPage({
     const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
     dueToday = String((todayRow[0] as { today: string }).today);
     kids = (await db`
-      SELECT id, display_name, daily_goal_pages, COALESCE(can_self_purchase, false) AS can_self_purchase
+      SELECT id, display_name, daily_goal_pages, COALESCE(can_self_purchase, false) AS can_self_purchase, username
       FROM children
       WHERE household_id = ${household.household_id}::uuid
       ORDER BY created_at
-    `) as { id: string; display_name: string; daily_goal_pages: number }[];
+    `) as { id: string; display_name: string; daily_goal_pages: number; username: string | null }[];
     rewards = (await db`
       SELECT r.id, r.face_value, r.reward_type, r.status, r.cost_cents,
              r.shortfall_cents, r.child_id, r.criteria_type, r.scope,
@@ -366,6 +366,14 @@ export default async function ParentPage({
         </div>
       )}
       <PriorityAlerts alerts={alerts} />
+      {kids.some((k) => !k.username) && (
+        <div className="card" style={{ borderColor: "#f9a825" }}>
+          <p style={{ margin: 0 }}>
+            <strong>Pick usernames for your kids.</strong> Kids now sign in with a username and PIN.{" "}
+            <Link href="/parent/kid/new">Pick usernames</Link>
+          </p>
+        </div>
+      )}
       {!dbError && !(kids.length > 0 && (availableCents > 0 || allocatedCents > 0) && rewards.length > 0) && (
         <div className="card">
           <h2>Get started</h2>

@@ -9,7 +9,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { createChild } from "../../actions";
 import { removeKid, addGameAccount, removeGameAccount, approveGameRequest, rejectGameRequest, toggleShowRewardCodes, renameKid, setDailyGoal } from "../actions";
 import { toggleSelfPurchase, toggleFullCatalog } from "../../purchase-actions";
-import { setKidPin } from "../pin-actions";
+import { setKidPin, setKidUsername } from "../pin-actions";
 import { RemoveKidForm } from "./remove-kid-form";
 import { ErrorBanner } from "./error-banner";
 import { PinForm } from "./pin-form";
@@ -19,7 +19,7 @@ export const metadata = { title: "Kids" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; codes?: string; error?: string }>;
+  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; codes?: string; error?: string; uname?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -42,11 +42,11 @@ export default async function FamilyAdminPage({
            COALESCE(can_self_purchase, false) AS can_self_purchase,
            COALESCE(can_browse_adult, false) AS can_browse_adult,
            COALESCE(show_reward_codes, false) AS show_reward_codes,
-           (pin_hash IS NOT NULL) AS has_pin
+           (pin_hash IS NOT NULL) AS has_pin, username
     FROM children
     WHERE household_id = ${household.household_id}::uuid
     ORDER BY created_at
-  `) as { id: string; display_name: string; daily_goal_pages: number; can_self_purchase: boolean; can_browse_adult: boolean; show_reward_codes: boolean; has_pin: boolean }[];
+  `) as { id: string; display_name: string; daily_goal_pages: number; can_self_purchase: boolean; can_browse_adult: boolean; show_reward_codes: boolean; has_pin: boolean; username: string | null }[];
 
   const accounts = (await db`
     SELECT a.id::text AS id, a.child_id::text AS child_id, a.provider, a.identifier
@@ -66,7 +66,9 @@ export default async function FamilyAdminPage({
   `) as { id: string; child_id: string; provider: string; identifier: string }[];
 
   const banner =
-    params.pin === "set"
+    params.uname === "set"
+      ? `Saved a username for ${changedName || "kid"}. They now sign in with their username and PIN.`
+      : params.pin === "set"
       ? `Set a PIN for ${changedName || "kid"}. They can sign in on their own device.`
       : permission === "allowed"
         ? `${changedName || "Kid"} can now buy books.`
@@ -93,7 +95,7 @@ export default async function FamilyAdminPage({
       <ParentHeader back />
       {formError && <ErrorBanner message={formError} />}
       <h1>Kids</h1>
-      <p>Add kids, set a PIN so they can sign in on their own device, and control who can buy books.</p>
+      <p>Add kids, pick a username and set a PIN so they can sign in on their own device, and control who can buy books.</p>
       <p>
         <Link href="/parent/settings">Family code is in Settings</Link>
         {" · "}
@@ -105,6 +107,31 @@ export default async function FamilyAdminPage({
         </div>
       )}
 
+      {kids.some((k) => !k.username) && (
+        <div className="card" style={{ borderColor: "#f9a825" }}>
+          <h2>Pick usernames</h2>
+          <p>
+            Kids now sign in with a username and their PIN instead of the family code. Make up a nickname, not
+            their real name (like bookfox_27): 3-20 letters, numbers or _. Until you pick one, they can still
+            use the family code.
+          </p>
+          {kids
+            .filter((k) => !k.username)
+            .map((k) => (
+              <form key={k.id} action={setKidUsername} className="inline-form" style={{ marginBottom: "0.5rem" }}>
+                <input type="hidden" name="child_id" value={k.id} />
+                <label>
+                  Username for {k.display_name}
+                  <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
+                </label>
+                <button type="submit" className="btn">
+                  Save username
+                </button>
+              </form>
+            ))}
+        </div>
+      )}
+
       <div className="card">
         <h2>Add a kid</h2>
         <form action={createChild} className="stack">
@@ -112,6 +139,13 @@ export default async function FamilyAdminPage({
             Name
             <input name="display_name" type="text" required maxLength={40} />
           </label>
+          <label>
+            Username
+            <input name="username" type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
+          </label>
+          <p className="muted" style={{ margin: 0 }}>
+            They sign in with this and a PIN. Make up a nickname, not their real name (like bookfox_27).
+          </p>
           <button type="submit" className="btn">
             Add kid
           </button>
@@ -127,14 +161,18 @@ export default async function FamilyAdminPage({
           kids.map((kid) => (
             <div key={kid.id} className="kid-block">
               <p className="kid-name">{kid.display_name}</p>
-              <p className="muted">{kid.has_pin ? "PIN is set." : "No PIN yet."}</p>
+              <p className="muted">
+                {kid.username ? `Username: ${kid.username}` : "No username yet."} {kid.has_pin ? "PIN is set." : "No PIN yet."}
+              </p>
               <details style={{ marginTop: "0.4rem" }}>
                 <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Edit</summary>
 
               <p className="section-head">Sign-in PIN</p>
               <p className="muted">
                 {kid.has_pin
-                  ? "PIN is set. They sign in at the home page with their name and this PIN."
+                  ? kid.username
+                    ? "PIN is set. They sign in at Kid sign in with their username and this PIN."
+                    : "PIN is set. They sign in with the family code, their name and this PIN until you pick a username."
                   : "No PIN yet. Set a 4-digit PIN so they can sign in on their own device."}
               </p>
               <PinForm childId={kid.id} hasPin={!!kid.has_pin} action={setKidPin} />

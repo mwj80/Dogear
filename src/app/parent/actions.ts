@@ -20,6 +20,7 @@ import { MAX_GOAL_PAGES, PAID_MIN_GOAL_PAGES } from "@/lib/goal-pages";
 import { ensureBookLocationCount } from "@/lib/book-locations";
 import { isHouseholdFrozen } from "@/lib/fraud";
 import { rewardFormErrorUrl } from "@/lib/reward-form-state";
+import { USERNAME_MESSAGES, isUniqueViolation, normalizeUsername, usernameProblem } from "@/lib/username";
 
 const FROZEN_MESSAGE = "Rewards are paused on this account while a payment issue is reviewed. Contact support.";
 
@@ -38,6 +39,11 @@ export async function createChild(formData: FormData) {
 
   const name = String(formData.get("display_name") ?? "").trim().slice(0, 40);
   if (!name) fail("/parent/kid/new", "Name is required");
+  // P136: every new kid gets a username the parent picks (they sign in with username + PIN).
+  const usernameRaw = String(formData.get("username") ?? "");
+  const uProblem = usernameProblem(usernameRaw, name);
+  if (uProblem) fail("/parent/kid/new", USERNAME_MESSAGES[uProblem]);
+  const username = normalizeUsername(usernameRaw);
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
@@ -48,11 +54,20 @@ export async function createChild(formData: FormData) {
     fail("/parent/kid/new", `You can add up to ${MAX_KIDS_PER_HOUSEHOLD} kids. Contact support at info@litloot.net if you need more.`);
   }
 
-  const created = await sql()`
-    INSERT INTO children (household_id, display_name)
-    VALUES (${household.household_id}::uuid, ${name})
-    RETURNING id::text AS id
-  `;
+  const taken = await sql()`SELECT 1 FROM children WHERE lower(username) = ${username} LIMIT 1`;
+  if (taken[0]) fail("/parent/kid/new", USERNAME_MESSAGES.utaken);
+  let created: Record<string, unknown>[];
+  try {
+    created = await sql()`
+      INSERT INTO children (household_id, display_name, username)
+      VALUES (${household.household_id}::uuid, ${name}, ${username})
+      RETURNING id::text AS id
+    `;
+  } catch (e) {
+    // Two parents picking the same username at the same moment: the unique index settles it.
+    if (isUniqueViolation(e)) fail("/parent/kid/new", USERNAME_MESSAGES.utaken);
+    throw e;
+  }
   const childId = (created[0] as { id: string } | undefined)?.id;
   // P126: the count above and this insert are separate steps, so simultaneous requests could all pass
   // it. Count again after inserting; a request that finds the family over the cap removes its own kid.
