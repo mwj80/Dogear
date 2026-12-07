@@ -16,6 +16,8 @@ export default async function CreateKidPage({
           ? "You must be 13 or older to create an account without a parent. Ask a parent to set one up for you."
           : params.error === "limit"
             ? "Too many accounts were made from this connection today. Try again tomorrow, or ask a parent to set one up for you."
+            : params.error === "mismatch"
+              ? "The two PINs don't match."
             : params.error === "pin"
               ? "PIN must be 4 digits."
               : params.error === "easy"
@@ -70,6 +72,10 @@ export default async function CreateKidPage({
           <label>
             PIN (4 digits)
             <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
+          </label>
+          <label>
+            PIN again
+            <input name="pin2" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
           </label>
           <button type="submit" className="btn">Create account</button>
         </form>

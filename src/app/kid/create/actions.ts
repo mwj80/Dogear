@@ -20,12 +20,15 @@ const KID_CREATE_PER_IP_PER_DAY = 30;
 export async function createKidAccount(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim().slice(0, 40);
   const pin = String(formData.get("pin") ?? "").trim();
+  const pin2 = String(formData.get("pin2") ?? "").trim();
   const ageRaw = String(formData.get("age") ?? "").trim();
   const age = Number(ageRaw);
   const usernameRaw = String(formData.get("username") ?? "");
   if (!name || !pin || !Number.isFinite(age)) {
     redirect("/kid/create?error=missing");
   }
+  // P151: type the PIN twice, same as Add a kid, so a typo doesn't make an account the teen can't open.
+  if (pin !== pin2) redirect("/kid/create?error=mismatch");
   const pinIssue = pinProblem(pin);
   if (pinIssue === "digits") redirect("/kid/create?error=pin");
   if (pinIssue) redirect("/kid/create?error=easy");
