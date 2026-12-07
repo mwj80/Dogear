@@ -14,6 +14,8 @@ export default async function ForgotPinPage({
       ? "Enter your username, the reset code and a new PIN."
       : params.error === "pin"
         ? "The new PIN must be 4 digits, typed the same twice."
+        : params.error === "easy"
+          ? "Please pick a less obvious PIN (not 0000, 1234 or other easy ones)."
         : params.error === "bad"
           ? "That username and reset code did not match, or the code was already used or expired. Ask a grown-up to contact LitLoot support for a new one."
           : params.error === "locked"

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
+import { pinProblem } from "@/lib/pin";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
 
 /** P135: a kid uses a one-time reset code (made by an admin) with their username to pick a new PIN.
@@ -17,7 +18,10 @@ export async function resetPinWithCode(formData: FormData) {
   const pin = String(formData.get("pin") ?? "").trim();
   const pin2 = String(formData.get("pin2") ?? "").trim();
   if (!uname || !code || !pin) redirect("/kid/forgot-pin?error=missing");
-  if (!/^\d{4}$/.test(pin) || pin !== pin2) redirect("/kid/forgot-pin?error=pin");
+  if (pin !== pin2) redirect("/kid/forgot-pin?error=pin");
+  const pinIssue = pinProblem(pin);
+  if (pinIssue === "digits") redirect("/kid/forgot-pin?error=pin");
+  if (pinIssue) redirect("/kid/forgot-pin?error=easy");
   await ensureSchema();
   const db = sql();
 

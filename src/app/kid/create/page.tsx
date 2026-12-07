@@ -11,11 +11,15 @@ export default async function CreateKidPage({
   const params = await searchParams;
   const error =
     params.error === "missing"
-      ? "Enter a username, name, age, and a PIN of at least 4 digits."
+      ? "Enter a username, name, age, and a 4-digit PIN."
       : params.error === "young"
           ? "You must be 13 or older to create an account without a parent. Ask a parent to set one up for you."
           : params.error === "limit"
             ? "Too many accounts were made from this connection today. Try again tomorrow, or ask a parent to set one up for you."
+            : params.error === "pin"
+              ? "PIN must be 4 digits."
+              : params.error === "easy"
+                ? "Please pick a less obvious PIN (not 0000, 1234 or other easy ones)."
             : params.error === "utaken"
               ? "That username is taken. Try another one."
               : params.error === "uformat"
@@ -64,8 +68,8 @@ export default async function CreateKidPage({
             <input name="age" type="number" min={1} max={18} required />
           </label>
           <label>
-            PIN (at least 4 digits)
-            <input name="pin" type="password" inputMode="numeric" minLength={4} required />
+            PIN (4 digits)
+            <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
           </label>
           <button type="submit" className="btn">Create account</button>
         </form>
