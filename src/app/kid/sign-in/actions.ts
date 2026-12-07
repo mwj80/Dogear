@@ -109,6 +109,8 @@ export async function signInKid(formData: FormData) {
     if (!cleared[0]) redirect("/kid/sign-in?error=locked");
   }
 
+  // P136: every kid with a username signs in with username + PIN (family code blank). The family code +
+  // name path below only works for kids who don't have a username yet (until their parent picks one).
   // P132: teens sign in with username + PIN (family code blank). The old claim-code sign-in is gone
   // (all accounts were test data; every teen was given a username). Same protections as the family
   // path: the per-IP count above, a per-username cap, and the per-account attempt slot taken
@@ -151,6 +153,7 @@ export async function signInKid(formData: FormData) {
     WHERE household_id = ${householdId}::uuid
       AND lower(display_name) = lower(${name})
       AND pin_hash IS NOT NULL
+      AND username IS NULL
     LIMIT 1
   `;
   const kid = kids[0] as { id: string; pin_hash: string } | undefined;

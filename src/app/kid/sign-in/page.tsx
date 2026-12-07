@@ -23,9 +23,9 @@ export default async function KidSignInPage({
   const params = await searchParams;
   const error =
     params.error === "missing"
-      ? "Enter your name and PIN."
+      ? "Enter your username and PIN."
       : params.error === "no"
-        ? "That name or username and PIN did not match. Check them and try again."
+        ? "That username and PIN did not match. Check them and try again. (If your parent picked a username for you, the family code no longer works: use the username.)"
         : params.error === "locked"
           ? "Too many tries. This account is locked for an hour."
           : null;
@@ -36,7 +36,7 @@ export default async function KidSignInPage({
         <Link href="/">✨ LitLoot</Link>
       </header>
       <h1>Kid sign in</h1>
-      <p>Kids in a family: family code, name, and PIN. Teens with a username: leave the family code blank and enter your username and PIN.</p>
+      <p>Sign in with your username and PIN.</p>
       {error && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">{error}</p>
@@ -46,13 +46,19 @@ export default async function KidSignInPage({
         <form action={signInKid} className="stack">
           <input type="hidden" name="next" value={params.next ?? ""} />
           <label>
-            Family code
-            <input name="family_code" maxLength={6} autoComplete="off" placeholder="From a parent" style={{ textTransform: "uppercase" }} />
-          </label>
-          <label>
-            Your name or username
+            Username
             <input name="name" required maxLength={40} autoComplete="username" autoCapitalize="none" />
           </label>
+          <details>
+            <summary style={{ cursor: "pointer" }}>No username yet? Use your family code</summary>
+            <p className="muted" style={{ margin: "0.35rem 0" }}>
+              Enter the family code from your parent, and type your first name in the box above.
+            </p>
+            <label>
+              Family code
+              <input name="family_code" maxLength={6} autoComplete="off" placeholder="From a parent" style={{ textTransform: "uppercase" }} />
+            </label>
+          </details>
           <label>
             PIN
             <input
