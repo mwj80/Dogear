@@ -5,6 +5,16 @@ import { ensureBookLocationCount } from "./book-locations";
 
 /** M1: locations a save may credit when there is no time baseline to measure from. */
 const FIRST_SAVE_ALLOWANCE = 5;
+/**
+ * P125: a single save may not credit a whole idle stretch at once. The reader saves on every page
+ * turn and credits at most 2-3 locations per save, so a save that comes after a gap (no save of this
+ * book for COLD_GAP_SEC) is treated like a first save (FIRST_SAVE_ALLOWANCE), and a save in a warm
+ * session may credit at most what the time since the previous save pays for plus WARM_SLACK.
+ * The long-run pace is still 1 location per 16 s from the last advance (below); this only stops one
+ * request after a long idle from collecting the 600 s of pace (37 locations) in one go.
+ */
+const COLD_GAP_SEC = 180;
+const WARM_SLACK = 2;
 
 export async function saveProgressCore(input: {
   childId: string;
@@ -62,9 +72,15 @@ export async function saveProgressCore(input: {
   // to be allowed a flat 20 locations, so one forged request met a 20-page paid goal at once. The
   // reader's real first save is 0-2 locations, so the allowance is small. Later saves are paced by
   // elapsed time as before, so a slow first save only delays the credit, it never loses it.
+  const lastSaveAt = row?.updated_at ?? null;
+  const sinceSaveSec = lastSaveAt
+    ? Math.max(0, (Date.now() - new Date(lastSaveAt).getTime()) / 1000)
+    : Number.POSITIVE_INFINITY;
+  const burstCap =
+    sinceSaveSec > COLD_GAP_SEC ? FIRST_SAVE_ALLOWANCE : Math.floor(sinceSaveSec / 16) + WARM_SLACK;
   const allowedJump = hasPrior
     ? baseline
-      ? Math.floor(elapsedSec / 16)
+      ? Math.min(Math.floor(elapsedSec / 16), burstCap)
       : FIRST_SAVE_ALLOWANCE
     : FIRST_SAVE_ALLOWANCE;
   // M2: the pace above is per book, so a script could post progress for many books at once and
