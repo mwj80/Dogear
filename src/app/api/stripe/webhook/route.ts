@@ -4,6 +4,7 @@ import { creditStripeSession, reverseStripeCredit } from "@/lib/credit-stripe";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { freezeHousehold, householdForSession, isHouseholdPotNegative } from "@/lib/fraud";
 import { handleUnknownFamilyPayment } from "@/lib/deleted-family";
+import { freezeSameCardHouseholds } from "@/lib/same-card";
 
 export const dynamic = "force-dynamic";
 
@@ -108,6 +109,15 @@ export async function POST(req: NextRequest) {
           allowNegative: true
         });
         console.log("dispute applied", dispute.id, dispute.amount, applied);
+        if (householdId) {
+          // P108: other families that paid with the same card are frozen too. Never blocks the dispute above.
+          try {
+            const same = await freezeSameCardHouseholds({ householdId, sessionId, eventId: dispute.id, kind: "dispute" });
+            console.log("dispute same-card", dispute.id, same);
+          } catch (err) {
+            console.error("same-card freeze failed", dispute.id, err instanceof Error ? err.message : err);
+          }
+        }
       }
     } else if (event.type === "radar.early_fraud_warning.created") {
       const warning = event.data.object as {
@@ -150,6 +160,13 @@ export async function POST(req: NextRequest) {
             allowNegative: true
           });
           console.log("fraud warning refund applied", warning.id, refund.id, refund.amount, applied);
+        }
+        // P108: other families that paid with the same card are frozen too. Never blocks the work above.
+        try {
+          const same = await freezeSameCardHouseholds({ householdId, sessionId, eventId: warning.id, kind: "early fraud warning" });
+          console.log("fraud warning same-card", warning.id, same);
+        } catch (err) {
+          console.error("same-card freeze failed", warning.id, err instanceof Error ? err.message : err);
         }
       }
     }
