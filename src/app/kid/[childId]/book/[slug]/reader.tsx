@@ -1237,10 +1237,16 @@ export default function Reader({
 
   return (
     <div className={[focus && "reader-focus", night && "night"].filter(Boolean).join(" ") || undefined}>
-      {!focus && pickHint(hintKind, hint) && (
-        <p className="muted" role="status" style={{ margin: "0.25rem 0", overflowWrap: "anywhere" }}>
-          {pickHint(hintKind, hint)}
-        </p>
+      {/* P97: the hint slot is always there (outside Focus), so a hint appearing or clearing moves nothing.
+          4rem holds three lines of the muted text (3 x 1.5 x 0.875rem), the longest hint at a 370px column. */}
+      {!focus && (
+        <div role="status" data-hint-slot="" style={{ minHeight: "4rem", margin: "0.25rem 0" }}>
+          {pickHint(hintKind, hint) && (
+            <p className="muted" style={{ margin: 0, overflowWrap: "anywhere" }}>
+              {pickHint(hintKind, hint)}
+            </p>
+          )}
+        </div>
       )}
 
       {!focus && (
