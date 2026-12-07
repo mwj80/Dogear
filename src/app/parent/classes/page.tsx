@@ -56,14 +56,16 @@ export default async function ClassesPage({
 
   const claimBanner =
     claim === "ok"
-      ? `Claimed ${claimedName || "kid"}. They now have rewards access.`
+      ? `Linked ${claimedName || "kid"}. They now have rewards access.`
       : claim === "bad"
-        ? "That claim code was not found or already used."
+        ? "That link code was not found, was already used, or has expired. Ask the teen to make a new one."
         : claim === "locked"
           ? "Too many tries, try again later."
           : claim === "missing"
-            ? "Enter a claim code."
-            : null;
+            ? "Enter the link code."
+            : claim === "full"
+              ? "Your family already has the most kids allowed (10). Contact support at info@litloot.net if you need more."
+              : null;
 
   return (
     <main>
@@ -104,11 +106,11 @@ export default async function ClassesPage({
       </div>
 
       <div className="card">
-        <h2>Claim a teen account</h2>
-        <p className="muted">If a teen created their own account, enter the claim code they share with you.</p>
+        <h2>Link a teen account</h2>
+        <p className="muted">If a teen made their own account, ask them to tap "Link to a parent" on their page and give you the code. It works once and expires after 24 hours.</p>
         <form action={claimKid} className="inline-form">
-          <input name="claim_code" placeholder="Claim code" required style={{ textTransform: "uppercase" }} />
-          <button type="submit" className="btn">Claim</button>
+          <input name="claim_code" placeholder="Link code" required maxLength={12} autoComplete="off" style={{ textTransform: "uppercase" }} />
+          <button type="submit" className="btn">Link</button>
         </form>
       </div>
 

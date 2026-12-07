@@ -2,13 +2,14 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { randomInt } from "crypto";
+import { createHmac } from "crypto";
 import { sql } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { giveStarterBooks } from "@/lib/starter-books";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
+import { MAX_KIDS_PER_HOUSEHOLD } from "@/lib/payout-rules";
 
 const KID_CREATE_PER_IP_PER_DAY = 30;
 
@@ -31,12 +32,6 @@ function isUniqueViolation(e: unknown) {
   return code === "23505" || /duplicate key|unique/i.test(e instanceof Error ? e.message : String(e));
 }
 
-function newClaimCode() {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "";
-  for (let i = 0; i < 6; i++) code += alphabet[randomInt(alphabet.length)];
-  return code;
-}
 
 export async function createKidAccount(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim().slice(0, 40);
@@ -79,14 +74,13 @@ export async function createKidAccount(formData: FormData) {
   const uTaken = await db`SELECT 1 FROM children WHERE lower(username) = ${username} LIMIT 1`;
   if (uTaken[0]) redirect("/kid/create?error=utaken");
 
-  // The claim code stays for now (a parent still claims a teen with it); the unique index on
-  // lower(username) settles two simultaneous sign-ups that picked the same username.
-  const claimCode = newClaimCode();
+  // P133: no claim code any more (a parent links a teen with a one-time code the teen makes on their
+  // page). The unique index on lower(username) settles two simultaneous sign-ups with the same username.
   let created: Record<string, unknown>[];
   try {
     created = await db`
-      INSERT INTO children (display_name, pin_hash, claim_code, household_id, age, username)
-      VALUES (${name}, ${hashPin(pin)}, ${claimCode}, NULL, ${age}, ${username})
+      INSERT INTO children (display_name, pin_hash, household_id, age, username)
+      VALUES (${name}, ${hashPin(pin)}, NULL, ${age}, ${username})
       RETURNING id::text AS id
     `;
   } catch (e) {
@@ -113,6 +107,10 @@ export async function createKidAccount(formData: FormData) {
   redirect(`/kid/${childId}?created=1`);
 }
 
+/** P133: a parent links a family-less teen with the one-time code the teen made ("Link to a parent").
+ *  The code is used up in one atomic statement (single use, unexpired); the teen is moved only if still
+ *  without a family; the 10-kid cap is re-checked after the move (undone if over); and attempts are
+ *  limited per parent and per IP with the claim-then-verify limiter (P126). */
 export async function claimKid(formData: FormData) {
   const { auth } = await import("@clerk/nextjs/server");
   const { ensureHousehold } = await import("@/lib/ensure-household");
@@ -121,37 +119,56 @@ export async function claimKid(formData: FormData) {
   if (!userId) throw new Error("Not signed in");
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
-  const code = String(formData.get("claim_code") ?? "").trim().toUpperCase();
+  const code = String(formData.get("claim_code") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!code) redirect("/parent/classes?claim=missing");
+  await ensureSchema();
 
   const db = sql();
-  const attempts = await db`
-    SELECT count(*)::int AS n FROM kid_sign_in_attempts
-    WHERE key = ${`claim:${userId}`}
-      AND created_at > now() - interval '1 hour'
-  `;
-  if (Number((attempts[0] as { n: number } | undefined)?.n ?? 0) >= 10) {
-    redirect("/parent/classes?claim=locked");
-  }
-  await db`INSERT INTO kid_sign_in_attempts (key) VALUES (${`claim:${userId}`})`;
-  const kids = await db`
-    SELECT id, display_name FROM children
-    WHERE claim_code = ${code} AND household_id IS NULL
-    LIMIT 1
-  `;
-  if (!kids[0]) redirect("/parent/classes?claim=bad");
-  const kid = kids[0] as { id: string; display_name: string };
+  const limit = await claimAttempts([
+    { key: `claim:${userId}`, max: 10, windowSeconds: 3600 },
+    { key: `claimip:${await clientIp()}`, max: 30, windowSeconds: 3600 }
+  ]);
+  if (limit.over) redirect("/parent/classes?claim=locked");
 
-  await db`
-    UPDATE children
-    SET household_id = ${household.household_id}::uuid, claim_code = NULL
-    WHERE id = ${kid.id}::uuid
+  const hid = household.household_id;
+  const before = await db`SELECT count(*)::int AS n FROM children WHERE household_id = ${hid}::uuid`;
+  if (Number((before[0] as { n: number } | undefined)?.n ?? 0) >= MAX_KIDS_PER_HOUSEHOLD) {
+    await limit.release();
+    redirect("/parent/classes?claim=full");
+  }
+
+  const hash = createHmac("sha256", `link:${process.env.KID_AUTH_SECRET ?? ""}`).update(code).digest("hex");
+  const used = await db`
+    UPDATE parent_link_codes
+    SET used_at = now(), used_by_household = ${hid}::uuid
+    WHERE code_hash = ${hash} AND used_at IS NULL AND expires_at > now()
+    RETURNING child_id::text AS child_id
   `;
+  const childId = (used[0] as { child_id?: string } | undefined)?.child_id;
+  if (!childId) redirect("/parent/classes?claim=bad");
+
+  const moved = await db`
+    UPDATE children
+    SET household_id = ${hid}::uuid, claim_code = NULL, linked_at = now()
+    WHERE id = ${childId}::uuid AND household_id IS NULL
+    RETURNING display_name
+  `;
+  const kid = moved[0] as { display_name: string } | undefined;
+  if (!kid) redirect("/parent/classes?claim=bad");
+
+  const after = await db`SELECT count(*)::int AS n FROM children WHERE household_id = ${hid}::uuid`;
+  if (Number((after[0] as { n: number } | undefined)?.n ?? 0) > MAX_KIDS_PER_HOUSEHOLD) {
+    await db`UPDATE children SET household_id = NULL, linked_at = NULL WHERE id = ${childId}::uuid AND household_id = ${hid}::uuid`;
+    await db`UPDATE parent_link_codes SET used_at = NULL, used_by_household = NULL WHERE code_hash = ${hash}`;
+    redirect("/parent/classes?claim=full");
+  }
+  await limit.release(); // a successful link doesn't count against the parent
+
   try {
     await sendEmail({
       to: email,
-      subject: "LitLoot: kid claimed",
-      text: `You claimed ${kid.display_name}. They now have rewards access.`
+      subject: "LitLoot: teen linked",
+      text: `You linked ${kid.display_name} to your family. They now have rewards access.`
     });
   } catch (e) {
     console.error("claim email failed", e);
