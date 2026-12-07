@@ -3,6 +3,9 @@ import { checkUnlocks } from "./check-unlocks";
 import { recordPages } from "./page-log";
 import { ensureBookLocationCount } from "./book-locations";
 
+/** M1: locations a save may credit when there is no time baseline to measure from. */
+const FIRST_SAVE_ALLOWANCE = 5;
+
 export async function saveProgressCore(input: {
   childId: string;
   bookId: string;
@@ -55,11 +58,15 @@ export async function saveProgressCore(input: {
     ? Math.min(600, Math.max(0, (Date.now() - new Date(baseline).getTime()) / 1000))
     : 0;
   // 16 s per location is 50% slack over the 24 s client budget.
+  // M1: a save with no time baseline (a brand-new row, or an old row with no max_advanced_at) used
+  // to be allowed a flat 20 locations, so one forged request met a 20-page paid goal at once. The
+  // reader's real first save is 0-2 locations, so the allowance is small. Later saves are paced by
+  // elapsed time as before, so a slow first save only delays the credit, it never loses it.
   const allowedJump = hasPrior
     ? baseline
       ? Math.floor(elapsedSec / 16)
-      : 20
-    : 20;
+      : FIRST_SAVE_ALLOWANCE
+    : FIRST_SAVE_ALLOWANCE;
   const capped = Math.min(clamped, previousMax + allowedJump);
   // Persist the server length (GREATEST in the UPDATE raises a 0 or a spoof
   // up to it and never lowers a stored total that already matches). Unknown
