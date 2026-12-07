@@ -4,6 +4,8 @@ import { isAdmin } from "@/lib/admin";
 import { notFound, redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureSchema } from "@/lib/ensure-schema";
+import { makePinResetCode } from "../actions";
+import { ResetForm } from "./reset-form";
 
 export const metadata = { title: "Kid sign-in help" };
 export const dynamic = "force-dynamic";
@@ -69,8 +71,8 @@ export default async function AdminKidAccessPage({
       </header>
       <h1>Kid sign-in help</h1>
       <p>
-        Find a kid account by username or name. PINs and codes are never shown here. Check that you are
-        talking to the kid or their parent before helping.
+        Find a kid account by username or name. PINs are never shown. For a forgotten PIN, make a one-time
+        reset code (shown once) after checking you are talking to the kid or their parent.
       </p>
       <div className="card">
         <form className="inline-form" action="/admin/kid-access" method="get">
@@ -99,6 +101,13 @@ export default async function AdminKidAccessPage({
                     {hit.age != null ? ` · age ${hit.age}` : ""}
                     {hit.created_at ? ` · created ${formatCreated(hit.created_at)}` : ""}
                     {hit.locked ? " · locked (too many PIN tries)" : ""}
+                    {hit.username ? (
+                      <ResetForm childId={hit.id} action={makePinResetCode} />
+                    ) : (
+                      <p className="muted" style={{ margin: "0.35rem 0 0" }}>
+                        No username yet: their parent can pick one and change the PIN on the parent Kids page.
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>

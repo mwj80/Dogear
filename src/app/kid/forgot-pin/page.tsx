@@ -1,0 +1,63 @@
+import Link from "next/link";
+import { resetPinWithCode } from "./actions";
+
+export const metadata = { title: "Forgot PIN" };
+
+export default async function ForgotPinPage({
+  searchParams
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const params = await searchParams;
+  const error =
+    params.error === "missing"
+      ? "Enter your username, the reset code and a new PIN."
+      : params.error === "pin"
+        ? "The new PIN must be 4 digits, typed the same twice."
+        : params.error === "bad"
+          ? "That username and reset code did not match, or the code was already used or expired. Ask a grown-up to contact LitLoot support for a new one."
+          : params.error === "locked"
+            ? "Too many tries. Wait an hour and try again."
+            : null;
+
+  return (
+    <main className="narrow">
+      <header className="top">
+        <Link href="/kid/sign-in">Back to kid sign in</Link>
+      </header>
+      <h1>Forgot your PIN?</h1>
+      <p>
+        Ask a grown-up to contact LitLoot support. After checking who you are, support gives you a one-time
+        reset code. Enter it here with your username and pick a new PIN.
+      </p>
+      {error && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p className="overdue">{error}</p>
+        </div>
+      )}
+      <div className="card">
+        <form action={resetPinWithCode} className="stack">
+          <label>
+            Username
+            <input name="username" required maxLength={40} autoComplete="username" autoCapitalize="none" />
+          </label>
+          <label>
+            Reset code
+            <input name="code" required maxLength={14} autoComplete="off" style={{ textTransform: "uppercase" }} />
+          </label>
+          <label>
+            New PIN
+            <input name="pin" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
+          </label>
+          <label>
+            New PIN again
+            <input name="pin2" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
+          </label>
+          <button type="submit" className="btn btn-lg btn-block">
+            Set new PIN
+          </button>
+        </form>
+      </div>
+    </main>
+  );
+}
