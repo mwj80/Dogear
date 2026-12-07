@@ -13,13 +13,15 @@ import { setKidPin, setKidUsername } from "../pin-actions";
 import { RemoveKidForm } from "./remove-kid-form";
 import { ErrorBanner } from "./error-banner";
 import { PinForm } from "./pin-form";
+import { rememberDevice, forgetDevice } from "../../device-actions";
+import { readFamilyDevice } from "@/lib/family-device";
 
 export const metadata = { title: "Kids" };
 
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; codes?: string; error?: string; uname?: string }>;
+  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; codes?: string; error?: string; uname?: string; device?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -48,6 +50,20 @@ export default async function FamilyAdminPage({
     ORDER BY created_at
   `) as { id: string; display_name: string; daily_goal_pages: number; can_self_purchase: boolean; can_browse_adult: boolean; show_reward_codes: boolean; has_pin: boolean; username: string | null }[];
 
+  const thisDevice = await readFamilyDevice();
+  const thisDeviceIsOurs = !!thisDevice && thisDevice.householdId === household.household_id;
+  let devices: { id: string; label: string | null; created_at: string; last_used_at: string | null }[] = [];
+  try {
+    devices = (await db`
+      SELECT id::text AS id, label, created_at::text AS created_at, last_used_at::text AS last_used_at
+      FROM family_devices
+      WHERE household_id = ${household.household_id}::uuid AND revoked_at IS NULL
+      ORDER BY created_at
+    `) as typeof devices;
+  } catch {}
+  const etDay = (v: string | null) =>
+    v ? new Date(v).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET" : "never";
+
   const accounts = (await db`
     SELECT a.id::text AS id, a.child_id::text AS child_id, a.provider, a.identifier
     FROM kid_game_accounts a
@@ -66,7 +82,11 @@ export default async function FamilyAdminPage({
   `) as { id: string; child_id: string; provider: string; identifier: string }[];
 
   const banner =
-    params.uname === "set"
+    params.device === "on"
+      ? "This device is remembered. Kids can now tap their picture at Kid sign in and enter their PIN."
+      : params.device === "off"
+      ? "Device forgotten."
+      : params.uname === "set"
       ? `Saved a username for ${changedName || "kid"}. They now sign in with their username and PIN.`
       : params.pin === "set"
       ? `Set a PIN for ${changedName || "kid"}. They can sign in on their own device.`
@@ -131,6 +151,48 @@ export default async function FamilyAdminPage({
             ))}
         </div>
       )}
+
+      <div className="card">
+        <h2>Shared family device</h2>
+        {thisDeviceIsOurs ? (
+          <p>
+            This device is remembered: at Kid sign in your kids tap their picture and enter their PIN (wrong PINs
+            still lock an account after 10 tries).
+          </p>
+        ) : (
+          <>
+            <p>
+              On a tablet or computer your family shares at home, remember this device so kids can sign in by
+              tapping their picture and entering their PIN. Don't do this on a school or public device.
+            </p>
+            <form action={rememberDevice} className="inline-form">
+              <label>
+                Name this device
+                <input name="label" maxLength={40} placeholder="Family iPad" />
+              </label>
+              <button type="submit" className="btn">
+                Remember this device
+              </button>
+            </form>
+          </>
+        )}
+        {devices.length > 0 && (
+          <ul className="reward-list" style={{ marginTop: "0.5rem" }}>
+            {devices.map((d) => (
+              <li key={d.id}>
+                <strong>{d.label || "Family device"}</strong>
+                {thisDevice?.deviceId === d.id ? " (this device)" : ""} · added {etDay(d.created_at)} · last kid sign-in {etDay(d.last_used_at)}
+                <form action={forgetDevice} style={{ display: "inline", marginLeft: "0.5rem" }}>
+                  <input type="hidden" name="device_id" value={d.id} />
+                  <button type="submit" className="btn btn-sm secondary">
+                    Forget
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       <div className="card">
         <h2>Add a kid</h2>

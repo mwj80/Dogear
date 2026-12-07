@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { signInKid } from "./actions";
+import { signInKid, signInDeviceKid } from "./actions";
 import { readKidSession } from "@/lib/kid-auth";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
+import { avatarColor, readFamilyDevice } from "@/lib/family-device";
 
 export const metadata = { title: "Kid sign in" };
 
 export default async function KidSignInPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; kid?: string; manual?: string }>;
 }) {
   const session = await readKidSession();
   if (session) {
@@ -21,6 +22,92 @@ export default async function KidSignInPage({
     redirect("/kid/sign-in/clear");
   }
   const params = await searchParams;
+
+  // P138: on a device a parent chose to remember, kids tap their picture and enter their PIN.
+  const device = params.manual ? null : await readFamilyDevice();
+  if (device) {
+    const kids = (await sql()`
+      SELECT id::text AS id, display_name
+      FROM children
+      WHERE household_id = ${device.householdId}::uuid AND pin_hash IS NOT NULL
+      ORDER BY created_at
+    `) as { id: string; display_name: string }[];
+    const picked = kids.find((k) => k.id === params.kid);
+    const deviceError =
+      params.error === "no"
+        ? "That PIN did not match. Try again."
+        : params.error === "locked"
+          ? "Too many tries. This account is locked for an hour."
+          : params.error === "missing"
+            ? "Enter your PIN."
+            : null;
+    if (kids.length > 0) {
+      return (
+        <main className="narrow">
+          <header className="top">
+            <Link href="/">✨ LitLoot</Link>
+          </header>
+          {picked ? (
+            <>
+              <h1>Hi, {picked.display_name}!</h1>
+              {deviceError && (
+                <div className="card" style={{ borderColor: "#d32f2f" }}>
+                  <p className="overdue">{deviceError}</p>
+                </div>
+              )}
+              <div className="card" style={{ textAlign: "center" }}>
+                <Avatar id={picked.id} name={picked.display_name} size={96} />
+                <form action={signInDeviceKid} className="stack" style={{ marginTop: "0.75rem" }}>
+                  <input type="hidden" name="kid_id" value={picked.id} />
+                  <label>
+                    Your PIN
+                    <input
+                      name="pin"
+                      required
+                      autoFocus
+                      inputMode="numeric"
+                      pattern="[0-9]{4}"
+                      maxLength={4}
+                      autoComplete="off"
+                      placeholder="4 digits"
+                      style={{ fontSize: "1.5rem", letterSpacing: "0.3em", textAlign: "center" }}
+                    />
+                  </label>
+                  <button type="submit" className="btn btn-lg btn-block">
+                    Sign in
+                  </button>
+                </form>
+              </div>
+              <p>
+                <Link href="/kid/sign-in">Not you? Pick again</Link>
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>Who's reading?</h1>
+              <p>Tap your picture.</p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", justifyContent: "center", margin: "1rem 0" }}>
+                {kids.map((k) => (
+                  <Link
+                    key={k.id}
+                    href={`/kid/sign-in?kid=${k.id}`}
+                    style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.35rem", minWidth: "96px", textDecoration: "none", color: "inherit" }}
+                  >
+                    <Avatar id={k.id} name={k.display_name} size={80} />
+                    <span style={{ fontWeight: 600 }}>{k.display_name}</span>
+                  </Link>
+                ))}
+              </div>
+            </>
+          )}
+          <p className="muted">
+            <Link href="/kid/sign-in?manual=1">Sign in with a username instead</Link>
+          </p>
+        </main>
+      );
+    }
+  }
+
   const error =
     params.error === "missing"
       ? "Enter your username and PIN."
@@ -80,5 +167,27 @@ export default async function KidSignInPage({
       </div>
           <p><Link href="/kid/create">Create a kid account</Link> (no parent needed)</p>
     </main>
+  );
+}
+
+function Avatar({ id, name, size }: { id: string; name: string; size: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        background: avatarColor(id),
+        color: "#fff",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: size * 0.45,
+        fontWeight: 700
+      }}
+    >
+      {(name.trim()[0] ?? "?").toUpperCase()}
+    </span>
   );
 }
