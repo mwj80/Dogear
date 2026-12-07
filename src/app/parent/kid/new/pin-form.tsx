@@ -1,5 +1,7 @@
 "use client";
 
+import { SubmitButton } from "@/app/submit-button";
+
 export function PinForm({
   childId,
   hasPin,
@@ -23,9 +25,9 @@ export function PinForm({
           placeholder="4 digits"
         />
       </label>
-      <button type="submit" className="btn secondary">
+      <SubmitButton className="btn secondary" pendingLabel="Saving…">
         {hasPin ? "Change PIN" : "Set PIN"}
-      </button>
+      </SubmitButton>
     </form>
   );
 }
