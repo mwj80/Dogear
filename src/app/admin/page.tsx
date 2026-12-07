@@ -106,6 +106,8 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
     <main>
       <header className="top">
         <Link href="/parent">Back to parent</Link>
+        {" · "}
+        <Link href="/admin/kid-access">Kid sign-in help</Link>
       </header>
       {flash && (
         <p role="status" className="card" style={{ background: "#e8f5e9", borderColor: "#2e7d32", fontWeight: 600 }}>{flash}</p>

@@ -2,10 +2,9 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { ensureSchema } from "@/lib/ensure-schema";
-import { isAdmin, requireAdmin } from "@/lib/admin";
+import { requireAdmin } from "@/lib/admin";
 import { isUuid } from "@/lib/ids";
 import { creditBack } from "@/lib/fraud";
 import { processHeldReleases, tryOrderRelease } from "@/lib/check-unlocks";
@@ -118,33 +117,4 @@ export async function unfreezeHousehold(formData: FormData) {
   revalidatePath("/admin");
   revalidatePath("/parent");
   redirect(`/admin?done=unfrozen&r=${householdId}`);
-}
-
-/** P131: log a reveal and then show that one unclaimed teen's claim code on the admin recovery page. */
-export async function revealClaimCode(formData: FormData) {
-  const { userId } = await auth();
-  if (!userId || !(await isAdmin())) notFound();
-  await ensureSchema();
-
-  const childId = String(formData.get("child_id") ?? "");
-  const q = String(formData.get("q") ?? "").trim().slice(0, 40);
-  if (!isUuid(childId)) notFound();
-
-  const db = sql();
-  const kids = await db`
-    SELECT 1
-    FROM children
-    WHERE id = ${childId}::uuid
-      AND household_id IS NULL
-      AND claim_code IS NOT NULL
-    LIMIT 1
-  `;
-  if (!kids[0]) {
-    redirect(`/admin/claim-codes?q=${encodeURIComponent(q)}&error=gone`);
-  }
-  await db`
-    INSERT INTO claim_code_reveals (admin_clerk_user_id, child_id)
-    VALUES (${userId}, ${childId}::uuid)
-  `;
-  redirect(`/admin/claim-codes?q=${encodeURIComponent(q)}&shown=${childId}`);
 }
