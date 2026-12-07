@@ -9,6 +9,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { hashPin } from "@/lib/kid-auth";
+import { isAvatarKey } from "@/lib/avatars";
 import { USERNAME_MESSAGES, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 
 export async function setKidPin(formData: FormData) {
@@ -163,4 +164,26 @@ export async function changeKidUsername(formData: FormData) {
   revalidatePath("/parent/kid/new");
   revalidatePath(`/kid/${childId}`);
   redirect(`/parent/kid/new?uname=changed&name=${encodeURIComponent(kid.display_name)}`);
+}
+
+/** P141: a parent sets one of their own kids' avatar from the built-in set. */
+export async function setKidAvatarByParent(formData: FormData) {
+  const { userId } = await auth();
+  if (!userId) throw new Error("Not signed in");
+  const childId = String(formData.get("child_id") ?? "");
+  const avatar = String(formData.get("avatar") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(childId) || !isAvatarKey(avatar)) fail("/parent/kid/new", "Pick one of the avatars.");
+
+  const { email, verified } = await clerkIdentity();
+  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
+  await ensureSchema();
+  const rows = await sql()`
+    UPDATE children SET avatar = ${avatar}
+    WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
+    RETURNING display_name
+  `;
+  const kid = rows[0] as { display_name: string } | undefined;
+  if (!kid) fail("/parent/kid/new", "Kid not found");
+  revalidatePath("/parent/kid/new");
+  redirect(`/parent/kid/new?avatar=set&name=${encodeURIComponent(kid.display_name)}`);
 }

@@ -495,6 +495,11 @@ async function apply(db: ReturnType<typeof sql>) {
   await db`
     CREATE INDEX IF NOT EXISTS username_holds_username ON username_holds (username, held_until)
   `;
+  // P141: a kid's chosen avatar (a key from lib/avatars).
+  await db`
+    ALTER TABLE children
+    ADD COLUMN IF NOT EXISTS avatar text
+  `;
   // P134: the P131 claim_code_reveals table is no longer created (claim codes are gone); an existing
   // table is left in place.
 }
