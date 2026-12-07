@@ -190,7 +190,11 @@ async function queueRelease(reward: RewardRow, childId: string) {
   if (releaseId && status === "held") await tryOrderRelease(releaseId);
 }
 
-type HoldReason = "frozen" | "first_review" | "clearing" | "daily_cap";
+type HoldReason = "frozen" | "first_review" | "review" | "clearing" | "daily_cap" | "site_cap";
+
+function payoutAdminEmails() {
+  return (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
+}
 
 /** Why a release may not be ordered yet, or null when it may. */
 async function holdReason(release: {
@@ -200,7 +204,7 @@ async function holdReason(release: {
   amount_cents: number;
   reviewed_at: string | null;
   review_result?: string | null;
-}): Promise<{ reason: HoldReason; until: string | null } | null> {
+}, opts: { skipSiteCap?: boolean } = {}): Promise<{ reason: HoldReason; until: string | null } | null> {
   const db = sql();
   if (await isHouseholdFrozen(release.household_id)) return { reason: "frozen", until: null };
 
@@ -216,6 +220,17 @@ async function holdReason(release: {
       LIMIT 1
     `;
     if (!prior[0]) return { reason: "first_review", until: null };
+  }
+
+  // P103: a family past its first week (first load older than newFamilyDays) gets
+  // the same admin review for any card above reviewAboveCents. Approve = reviewed.
+  if (!release.reviewed_at && Number(release.amount_cents) > PAYOUT_RULES.reviewAboveCents) {
+    const age = await db`
+      SELECT COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.newFamilyDays}), false) AS older
+      FROM ledger
+      WHERE household_id = ${release.household_id}::uuid AND kind = 'load'
+    `;
+    if ((age[0] as { older?: boolean } | undefined)?.older) return { reason: "review", until: null };
   }
 
   // Gift cards can only be paid from loads that have cleared, net of refunds and
@@ -256,6 +271,28 @@ async function holdReason(release: {
   if (orderedToday > 0 && orderedToday + Number(release.amount_cents) > PAYOUT_RULES.dailyPayoutCapCents) {
     return { reason: "daily_cap", until: null };
   }
+
+  // P103: site-wide daily limit across all families. A card that would take today's
+  // total over it, or any card while others are already queued today, waits until
+  // the next ET day (or an admin approves it).
+  if (!opts.skipSiteCap) {
+    const site = await db`
+      SELECT COALESCE(SUM(rr.amount_cents), 0)::int AS cents,
+             EXISTS (
+               SELECT 1 FROM reward_releases q
+               WHERE q.status = 'held' AND q.identifier = 'site_cap' AND q.id <> ${release.id}::uuid AND q.held_until > now()
+             ) AS paused,
+             ((((now() AT TIME ZONE 'America/New_York')::date + 1)::timestamp) AT TIME ZONE 'America/New_York')::text AS next_day
+      FROM reward_releases rr
+      WHERE rr.id <> ${release.id}::uuid
+        AND rr.status <> 'canceled'
+        AND rr.ordered_at >= ((now() AT TIME ZONE 'America/New_York')::date)::timestamp AT TIME ZONE 'America/New_York'
+    `;
+    const s = site[0] as { cents: number; paused: boolean; next_day: string };
+    if (s.paused || Number(s.cents) + Number(release.amount_cents) > PAYOUT_RULES.siteDailyPayoutCapCents) {
+      return { reason: "site_cap", until: s.next_day };
+    }
+  }
   return null;
 }
 
@@ -268,7 +305,7 @@ async function holdReason(release: {
  */
 export async function tryOrderRelease(
   releaseId: string,
-  opts: { onFailure?: "failed" | "refund_shortfall"; shortfallCents?: number } = {}
+  opts: { onFailure?: "failed" | "refund_shortfall"; shortfallCents?: number; skipSiteCap?: boolean } = {}
 ) {
   const db = sql();
   const claimed = await db`
@@ -292,8 +329,9 @@ export async function tryOrderRelease(
   const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(row.cost_cents || 0) / 100 || 5);
   const amountCents = row.amount_cents || Math.round(amount * 100);
 
-  const hold = await holdReason({ ...row, amount_cents: amountCents });
+  const hold = await holdReason({ ...row, amount_cents: amountCents }, { skipSiteCap: opts.skipSiteCap });
   if (hold) {
+    if (hold.reason === "site_cap") await notifySitePause(row.id, amountCents);
     await db`
       UPDATE reward_releases
       SET status = 'held', identifier = ${hold.reason}, held_until = ${hold.until}::timestamptz, amount_cents = ${amountCents}
@@ -350,6 +388,32 @@ export async function tryOrderRelease(
   return "failed" as const;
 }
 
+/**
+ * P103: one admin email when the site-wide pause starts: this card is newly queued
+ * and nothing else is queued yet.
+ */
+async function notifySitePause(releaseId: string, amountCents: number) {
+  try {
+    const db = sql();
+    const rows = await db`
+      SELECT
+        (SELECT identifier FROM reward_releases WHERE id = ${releaseId}::uuid) AS prior,
+        (SELECT count(*)::int FROM reward_releases WHERE status = 'held' AND identifier = 'site_cap' AND id <> ${releaseId}::uuid) AS queued
+    `;
+    const r = rows[0] as { prior: string | null; queued: number };
+    if (r.prior === "site_cap" || Number(r.queued) > 0) return;
+    for (const to of payoutAdminEmails()) {
+      await sendEmail({
+        to,
+        subject: "LitLoot: gift cards paused for today",
+        text: `Gift cards ordered today across all families reached the $${(PAYOUT_RULES.siteDailyPayoutCapCents / 100).toFixed(0)} site-wide daily limit, so new gift cards are queued instead of sent.\nThe card that started the pause: $${(amountCents / 100).toFixed(2)} (release ${releaseId}).\nQueued cards send after midnight ET, or approve them one by one at /admin.`
+      });
+    }
+  } catch (e) {
+    console.error("site pause email failed", e);
+  }
+}
+
 /** Re-check a household's held gift cards (funds cleared, new day, admin approval). */
 export async function processHeldReleases(householdId: string) {
   const db = sql();
@@ -359,7 +423,7 @@ export async function processHeldReleases(householdId: string) {
     JOIN rewards r ON r.id = rr.reward_id
     WHERE r.household_id = ${householdId}::uuid
       AND rr.status = 'held'
-      AND (rr.identifier <> 'first_review' OR rr.reviewed_at IS NOT NULL)
+      AND (rr.identifier NOT IN ('first_review', 'review') OR rr.reviewed_at IS NOT NULL)
       AND (rr.held_until IS NULL OR rr.held_until <= now())
     ORDER BY rr.created_at
     LIMIT 10

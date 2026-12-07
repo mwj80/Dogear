@@ -16,7 +16,14 @@ export const PAYOUT_RULES = {
   /** Gift-card face value a family can receive per day (America/New_York). */
   dailyPayoutCapCents: 5000,
   /** Each family's first gift card waits for an admin to approve it. The approval skips the funds hold. */
-  firstPayoutReview: true
+  firstPayoutReview: true,
+  // P103 (Matt, Dec 6): extra protection once a family is past newFamilyDays (first load older than that).
+  /** Hours a load waits before it can pay for gift cards when it came from a card this family never loaded with before. */
+  newCardHoldHours: 72,
+  /** Gift cards above this face value (cents) wait for an admin, like the first card. Exactly this amount does not. */
+  reviewAboveCents: 2500,
+  /** Site-wide: gift cards ordered across all families per America/New_York day. A card that would go over waits in the queue. */
+  siteDailyPayoutCapCents: 50000
 } as const;
 
 /** "24 hours", "1 hour", "3 days": whole days read as days, anything else as hours. */

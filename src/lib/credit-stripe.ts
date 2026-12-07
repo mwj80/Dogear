@@ -2,6 +2,47 @@ import { sql } from "./db";
 import { sendEmail } from "./email";
 import { releaseAwaitingFunds, recheckHousehold } from "./check-unlocks";
 import { PAYOUT_RULES } from "./payout-rules";
+import { stripe } from "./stripe";
+
+/** The payment card's Stripe fingerprint for a Checkout session, or null if Stripe can't tell us. */
+async function sessionCardFingerprint(sessionId: string): Promise<string | null> {
+  try {
+    const s = (await Promise.race([
+      stripe().checkout.sessions.retrieve(sessionId, { expand: ["payment_intent.payment_method"] }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000))
+    ])) as { payment_intent?: unknown };
+    const pi = s.payment_intent && typeof s.payment_intent === "object" ? (s.payment_intent as { payment_method?: unknown }) : null;
+    const pm = pi?.payment_method && typeof pi.payment_method === "object" ? (pi.payment_method as { card?: { fingerprint?: string | null } }) : null;
+    return pm?.card?.fingerprint || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * P103: has this household loaded money with this card before? Earlier loads without a stored
+ * fingerprint (older than the P95 backfill) are looked up now, a few at a time, and stored.
+ */
+async function householdHasSeenCard(householdId: string, sessionId: string, fingerprint: string) {
+  const db = sql();
+  const rows = (await db`
+    SELECT stripe_session_id AS sid, card_fingerprint AS fp
+    FROM ledger
+    WHERE household_id = ${householdId}::uuid AND kind = 'load'
+      AND stripe_session_id IS NOT NULL AND stripe_session_id <> ${sessionId}
+    ORDER BY created_at DESC
+  `) as { sid: string; fp: string | null }[];
+  if (rows.some((r) => r.fp === fingerprint)) return true;
+  const started = Date.now();
+  for (const r of rows.filter((x) => x.fp === null).slice(0, 3)) {
+    if (Date.now() - started > 8000) break;
+    const fp = await sessionCardFingerprint(r.sid);
+    if (!fp) continue;
+    await db`UPDATE ledger SET card_fingerprint = ${fp} WHERE stripe_session_id = ${r.sid} AND card_fingerprint IS NULL`;
+    if (fp === fingerprint) return true;
+  }
+  return false;
+}
 
 type Session = {
   id: string;
@@ -66,6 +107,20 @@ export async function creditStripeSession(session: Session) {
     note = `Stripe ${session.id} (over first-week cap, held)`;
   }
 
+  // P103: a family past its first week that pays with a card it never loaded with
+  // before waits newCardHoldHours before the money can pay for gift cards. If
+  // Stripe can't tell us the card, it is treated as new. First-week families keep
+  // their rules above.
+  let fingerprint: string | null = null;
+  if (h?.old_enough) {
+    fingerprint = await sessionCardFingerprint(session.id);
+    const seen = fingerprint ? await householdHasSeenCard(householdId, session.id, fingerprint) : false;
+    if (!seen && PAYOUT_RULES.newCardHoldHours > holdHours) {
+      holdHours = PAYOUT_RULES.newCardHoldHours;
+      note = `${note} (new card, held)`;
+    }
+  }
+
   const inserted = await db`
     WITH ins AS (
       INSERT INTO ledger (household_id, kind, amount_cents, note, stripe_session_id, available_at)
@@ -88,6 +143,9 @@ export async function creditStripeSession(session: Session) {
     RETURNING ins.amount_cents
   `;
   if (!inserted[0]) return false;
+  if (fingerprint) {
+    await db`UPDATE ledger SET card_fingerprint = ${fingerprint} WHERE stripe_session_id = ${session.id} AND card_fingerprint IS NULL`;
+  }
 
   if (overCap) {
     const admins = (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
