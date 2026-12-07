@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "crypto";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { isUuid } from "./ids";
@@ -31,13 +32,28 @@ export function pinsMatch(pin: string, hash: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function sign(childId: string) {
-  return createHmac("sha256", secret()).update(childId).digest("hex");
+function sign(payload: string) {
+  return createHmac("sha256", secret()).update(payload).digest("hex");
 }
 
+/** P145: the cookie's proof covers the kid, the day it was made and the kid's current PIN hash. */
+function cookieMac(childId: string, issuedAt: number, pinHash: string) {
+  return sign(`v2:${childId}:${issuedAt}:${pinHash}`);
+}
+
+/**
+ * P145: a session now (a) ends 30 days after it was made, checked on the server and not only by the
+ * browser, and (b) ends the moment the kid's PIN changes (forgot-PIN reset, parent sets a new PIN,
+ * PIN removed). Before this a kid cookie stayed good for ever and a PIN change did not sign anyone out.
+ * Cookies made before P145 have no date and are no longer accepted: those kids sign in once more.
+ */
 export async function setKidSession(childId: string) {
+  const rows = await sql()`SELECT pin_hash FROM children WHERE id = ${childId}::uuid LIMIT 1`;
+  const pinHash = (rows[0] as { pin_hash?: string | null } | undefined)?.pin_hash;
+  if (!pinHash) return; // no PIN, no session
+  const issuedAt = Math.floor(Date.now() / 1000);
   const store = await cookies();
-  store.set(COOKIE, `${childId}.${sign(childId)}`, {
+  store.set(COOKIE, `${childId}.${issuedAt}.${cookieMac(childId, issuedAt, pinHash)}`, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -51,16 +67,33 @@ export async function clearKidSession() {
   store.set(COOKIE, "", { path: "/", maxAge: 0 });
 }
 
+const verifyKidCookie = cache(async (raw: string): Promise<string | null> => {
+  const parts = raw.split(".");
+  if (parts.length !== 3) return null;
+  const [childId, issuedRaw, mac] = parts;
+  if (!isUuid(childId) || !/^\d{9,11}$/.test(issuedRaw) || !/^[0-9a-f]{64}$/.test(mac)) return null;
+  const issuedAt = Number(issuedRaw);
+  const now = Math.floor(Date.now() / 1000);
+  if (issuedAt > now + 300 || now - issuedAt > MAX_AGE) return null;
+  let pinHash: string | null | undefined;
+  try {
+    const rows = await sql()`SELECT pin_hash FROM children WHERE id = ${childId}::uuid LIMIT 1`;
+    pinHash = (rows[0] as { pin_hash?: string | null } | undefined)?.pin_hash;
+  } catch {
+    return null;
+  }
+  if (!pinHash) return null;
+  const a = Buffer.from(mac);
+  const b = Buffer.from(cookieMac(childId, issuedAt, pinHash));
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  return childId;
+});
+
 export async function readKidSession() {
   const store = await cookies();
   const raw = store.get(COOKIE)?.value ?? "";
-  const [childId, mac] = raw.split(".");
-  if (!childId || !mac) return null;
-  const expected = sign(childId);
-  const a = Buffer.from(mac);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-  return childId;
+  if (!raw) return null;
+  return verifyKidCookie(raw);
 }
 
 /** Parent (Clerk) who owns the kid, or a matching kid session. */
