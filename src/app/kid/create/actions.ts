@@ -8,6 +8,7 @@ import { sendEmail } from "@/lib/email";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { giveStarterBooks } from "@/lib/starter-books";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
+import { pinProblem } from "@/lib/pin";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
 import { MAX_KIDS_PER_HOUSEHOLD } from "@/lib/payout-rules";
 import { isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
@@ -22,9 +23,12 @@ export async function createKidAccount(formData: FormData) {
   const ageRaw = String(formData.get("age") ?? "").trim();
   const age = Number(ageRaw);
   const usernameRaw = String(formData.get("username") ?? "");
-  if (!name || pin.length < 4 || !Number.isFinite(age)) {
+  if (!name || !pin || !Number.isFinite(age)) {
     redirect("/kid/create?error=missing");
   }
+  const pinIssue = pinProblem(pin);
+  if (pinIssue === "digits") redirect("/kid/create?error=pin");
+  if (pinIssue) redirect("/kid/create?error=easy");
   if (age < 13) {
     redirect("/kid/create?error=young");
   }

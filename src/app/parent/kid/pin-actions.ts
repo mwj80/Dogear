@@ -9,6 +9,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { hashPin } from "@/lib/kid-auth";
+import { PIN_MESSAGES, pinProblem } from "@/lib/pin";
 import { isAvatarKey } from "@/lib/avatars";
 import { USERNAME_CHANGE_MESSAGES, USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, applyUsernameChange, claimUsernameProbe, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 
@@ -18,7 +19,9 @@ export async function setKidPin(formData: FormData) {
 
   const childId = String(formData.get("child_id") ?? "");
   const pin = String(formData.get("pin") ?? "").trim();
-  if (!childId || !/^\d{4}$/.test(pin)) fail("/parent/kid/new", "PIN must be 4 digits");
+  if (!childId) fail("/parent/kid/new", "Kid not found");
+  const pinIssue = pinProblem(pin);
+  if (pinIssue) fail("/parent/kid/new", PIN_MESSAGES[pinIssue]);
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
