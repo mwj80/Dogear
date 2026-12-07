@@ -31,3 +31,18 @@ export async function recordAttempts(keys: string[]) {
   const db = sql();
   for (const key of keys) await db`INSERT INTO kid_sign_in_attempts (key) VALUES (${key})`;
 }
+
+/**
+ * P113: attempts older than a day are never counted (the longest window is one day), so they
+ * can go. Called on a share of sign-ins so the table stays small without a cron job.
+ * Never throws: a failed clean-up must not block a sign-in.
+ */
+export const PRUNE_SHARE = 0.1;
+export async function pruneOldAttempts(force = false) {
+  if (!force && Math.random() >= PRUNE_SHARE) return;
+  try {
+    await sql()`DELETE FROM kid_sign_in_attempts WHERE created_at < now() - interval '1 day'`;
+  } catch (err) {
+    console.error("prune kid_sign_in_attempts failed", err instanceof Error ? err.message : err);
+  }
+}

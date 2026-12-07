@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { pinsMatch, setKidSession, clearKidSession } from "@/lib/kid-auth";
+import { pruneOldAttempts } from "@/lib/rate-limit";
 
 async function clientIp() {
   const h = await headers();
@@ -21,6 +22,7 @@ export async function signInKid(formData: FormData) {
 
   const db = sql();
   const ipKey = `ip:${await clientIp()}`;
+  await pruneOldAttempts();
 
   const recent = await db`
     SELECT count(*)::int AS n FROM kid_sign_in_attempts
