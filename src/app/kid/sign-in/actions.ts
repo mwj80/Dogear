@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { pinsMatch, setKidSession, clearKidSession } from "@/lib/kid-auth";
-import { pruneOldAttempts } from "@/lib/rate-limit";
+import { pruneOldAttempts, claimAttempts } from "@/lib/rate-limit";
 import { readFamilyDevice } from "@/lib/family-device";
 
 async function clientIp() {
@@ -16,6 +16,32 @@ async function clientIp() {
 type Db = ReturnType<typeof sql>;
 type Back = (code: string) => string;
 const plainBack: Back = (code) => `/kid/sign-in?error=${code}`;
+/** P149: wrong PINs on a remembered family device are counted on the device, not against the
+ *  kid's account lock. 10 tries in an hour, then this device must wait (the kid is not locked
+ *  out of other places, and a stranger's lock can't shut this device out). */
+const DEVICE_PIN_TRIES = 10;
+const DEVICE_PIN_WINDOW_SECONDS = 3600;
+
+async function devicePinGate(deviceId: string, back: Back) {
+  const claim = await claimAttempts([
+    { key: `devpin:${deviceId}`, max: DEVICE_PIN_TRIES, windowSeconds: DEVICE_PIN_WINDOW_SECONDS }
+  ]);
+  if (claim.over) redirect(back("locked"));
+  return claim;
+}
+
+async function clearLockAlways(db: Db, childId: string) {
+  await db`UPDATE children SET failed_signins = 0, locked_until = NULL WHERE id = ${childId}::uuid`;
+}
+
+function deviceForHousehold(
+  device: { deviceId: string; householdId: string } | null,
+  householdId: string | null | undefined
+): { deviceId: string; householdId: string } | null {
+  return device && householdId && device.householdId === householdId ? device : null;
+}
+
+
 
 /** Per-IP gate: 20 failed sign-ins per 15 minutes (unchanged). */
 async function ipGate(db: Db, ipKey: string, back: Back) {
@@ -128,14 +154,29 @@ export async function signInKid(formData: FormData) {
     const userKey = `user:${uname}`;
     await checkCap(db, userKey, back);
     const users = await db`
-      SELECT id::text AS id, pin_hash
+      SELECT id::text AS id, pin_hash, household_id::text AS household_id
       FROM children
       WHERE lower(username) = ${uname}
         AND pin_hash IS NOT NULL
       LIMIT 1
     `;
-    const user = users[0] as { id: string; pin_hash: string } | undefined;
+    const user = users[0] as { id: string; pin_hash: string; household_id: string | null } | undefined;
     if (!user) return fail(db, ipKey, back, userKey);
+
+    // P149: a remembered device for this kid's family skips the account lock, so a stranger who
+    // locked the username from elsewhere can't shut the family out of their own iPad. Wrong PINs
+    // on the device still have their own 10-per-hour cap (and the per-IP gate above still applies).
+    const remembered = deviceForHousehold(await readFamilyDevice(), user.household_id);
+    if (remembered) {
+      const claim = await devicePinGate(remembered.deviceId, back);
+      if (!pinsMatch(pin, user.pin_hash)) return fail(db, ipKey, back, `dev:${remembered.deviceId}`);
+      await claim.release();
+      await clearLockAlways(db, user.id);
+      await db`UPDATE family_devices SET last_used_at = now() WHERE id = ${remembered.deviceId}::uuid`;
+      await setKidSession(user.id);
+      const dest = next.startsWith(`/kid/${user.id}`) ? next : `/kid/${user.id}`;
+      redirect(dest);
+    }
 
     const attemptNo = await reserveAttempt(db, user.id, back);
     if (!pinsMatch(pin, user.pin_hash)) await wrongPin(db, ipKey, back, user.id, userKey, attemptNo);
@@ -167,6 +208,18 @@ export async function signInKid(formData: FormData) {
   const kid = kids[0] as { id: string; pin_hash: string } | undefined;
   if (!kid) return fail(db, ipKey, back, famKey);
 
+  const remembered = deviceForHousehold(await readFamilyDevice(), householdId);
+  if (remembered) {
+    const claim = await devicePinGate(remembered.deviceId, back);
+    if (!pinsMatch(pin, kid.pin_hash)) return fail(db, ipKey, back, `dev:${remembered.deviceId}`);
+    await claim.release();
+    await clearLockAlways(db, kid.id);
+    await db`UPDATE family_devices SET last_used_at = now() WHERE id = ${remembered.deviceId}::uuid`;
+    await setKidSession(kid.id);
+    const dest = next.startsWith(`/kid/${kid.id}`) ? next : `/kid/${kid.id}`;
+    redirect(dest);
+  }
+
   const attemptNo = await reserveAttempt(db, kid.id, back);
   if (!pinsMatch(pin, kid.pin_hash)) await wrongPin(db, ipKey, back, kid.id, famKey, attemptNo);
 
@@ -176,9 +229,11 @@ export async function signInKid(formData: FormData) {
   redirect(dest);
 }
 
-/** P138: on a device a parent chose to remember, a kid taps their picture and enters only their PIN.
- *  The device cookie only narrows the choice to that family's kids; the PIN check, the per-account
- *  lock (10 tries, then 1 hour), the per-IP gate and a per-device cap all still apply. */
+/** P138/P149: on a device a parent chose to remember, a kid taps their picture and enters only their PIN.
+ *  The device cookie only narrows the choice to that family's kids. The PIN is still checked, the per-IP
+ *  gate still applies, and wrong PINs on this device have their own 10-per-hour cap. The account lock
+ *  (10 wrong PINs, then 1 hour) is skipped here, so a stranger can't lock the family out of their iPad;
+ *  a correct PIN on this device also clears that lock. */
 export async function signInDeviceKid(formData: FormData) {
   const childId = String(formData.get("kid_id") ?? "");
   const pin = String(formData.get("pin") ?? "").trim();
@@ -193,7 +248,6 @@ export async function signInDeviceKid(formData: FormData) {
   await pruneOldAttempts();
   await ipGate(db, ipKey, back);
   const devKey = `dev:${device.deviceId}`;
-  await checkCap(db, devKey, back);
 
   const kids = await db`
     SELECT id::text AS id, pin_hash
@@ -206,10 +260,12 @@ export async function signInDeviceKid(formData: FormData) {
   const kid = kids[0] as { id: string; pin_hash: string } | undefined;
   if (!kid) redirect("/kid/sign-in");
 
-  const attemptNo = await reserveAttempt(db, kid.id, back);
-  if (!pinsMatch(pin, kid.pin_hash)) await wrongPin(db, ipKey, back, kid.id, devKey, attemptNo);
-
-  await clearLockOnSuccess(db, kid.id, back);
+  // P149: do not take an account-lock slot. A stranger's 10 wrong PINs (or a lock already running)
+  // must not shut this device out. Wrong PINs here use the per-device cap; the per-IP gate still applies.
+  const claim = await devicePinGate(device.deviceId, back);
+  if (!pinsMatch(pin, kid.pin_hash)) return fail(db, ipKey, back, devKey);
+  await claim.release();
+  await clearLockAlways(db, kid.id);
   await db`UPDATE family_devices SET last_used_at = now() WHERE id = ${device.deviceId}::uuid`;
   await setKidSession(kid.id);
   redirect(`/kid/${kid.id}`);
