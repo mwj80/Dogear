@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SubmitButton } from "@/app/submit-button";
 import { requestGameAccount } from "@/app/parent/kid/actions";
 import { joinClassAsKid } from "./join-actions";
 import { hideReward, unhideReward } from "./reward-actions";
@@ -465,7 +466,7 @@ export default async function KidHomePage({
               New username
               <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
             </label>
-            <button type="submit" className="btn secondary">Save username</button>
+            <SubmitButton className="btn secondary" pendingLabel="Saving…">Save username</SubmitButton>
           </form>
         </details>
       )}
@@ -489,7 +490,7 @@ export default async function KidHomePage({
               PIN again
               <input name="pin2" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
             </label>
-            <button type="submit" className="btn secondary">Save PIN</button>
+            <SubmitButton className="btn secondary" pendingLabel="Saving…">Save PIN</SubmitButton>
           </form>
         </details>
       )}
@@ -506,7 +507,7 @@ export default async function KidHomePage({
           ) : (
             <form action={createLinkCode}>
               <input type="hidden" name="child_id" value={kid.id} />
-              <button type="submit" className="btn">Link to a parent</button>
+              <SubmitButton pendingLabel="Making code…">Link to a parent</SubmitButton>
             </form>
           )}
           {linkCode && <p className="muted">The parent enters it under Classes → "Link a teen account". This code is shown here for 15 minutes; make a new one any time.</p>}
@@ -894,7 +895,7 @@ export default async function KidHomePage({
         <form action={joinClassAsKid} style={{ marginTop: "0.4rem" }}>
           <input type="hidden" name="child_id" value={kid.id} />
           <input name="code" placeholder="Class code" required style={{ marginRight: "0.4rem", padding: "0.25rem 0.45rem" }} />
-          <button type="submit" className="btn">Join</button>
+          <SubmitButton pendingLabel="Joining…">Join</SubmitButton>
         </form>
       </div>
 </main>

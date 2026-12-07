@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createKidAccount } from "./actions";
+import { SubmitButton } from "@/app/submit-button";
 
 export const metadata = { title: "Create kid account" };
 
@@ -77,7 +78,7 @@ export default async function CreateKidPage({
             PIN again
             <input name="pin2" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
           </label>
-          <button type="submit" className="btn">Create account</button>
+          <SubmitButton pendingLabel="Creating…">Create account</SubmitButton>
         </form>
       </div>
       <p>

@@ -13,6 +13,7 @@ import { setKidPin, setKidUsername, changeKidUsername, setKidAvatarByParent } fr
 import { Avatar, AvatarPicker } from "@/app/avatar";
 import { RemoveKidForm } from "./remove-kid-form";
 import { ErrorBanner } from "./error-banner";
+import { SubmitButton } from "@/app/submit-button";
 import { PinForm } from "./pin-form";
 import { rememberDevice, forgetDevice } from "../../device-actions";
 import { pruneRevokedDevices, readFamilyDevice } from "@/lib/family-device";
@@ -151,9 +152,9 @@ export default async function FamilyAdminPage({
                   Username for {k.display_name}
                   <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
                 </label>
-                <button type="submit" className="btn">
+                <SubmitButton pendingLabel="Saving…">
                   Save username
-                </button>
+                </SubmitButton>
               </form>
             ))}
         </div>
@@ -177,9 +178,9 @@ export default async function FamilyAdminPage({
                 Name this device
                 <input name="label" maxLength={40} placeholder="Family iPad" />
               </label>
-              <button type="submit" className="btn">
+              <SubmitButton pendingLabel="Remembering…">
                 Remember this device
-              </button>
+              </SubmitButton>
             </form>
           </>
         )}
@@ -223,9 +224,9 @@ export default async function FamilyAdminPage({
             PIN again
             <input name="pin2" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
           </label>
-          <button type="submit" className="btn">
+          <SubmitButton pendingLabel="Adding…">
             Add kid
-          </button>
+          </SubmitButton>
         </form>
       </div>
 
@@ -274,9 +275,9 @@ export default async function FamilyAdminPage({
                       New username
                       <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
                     </label>
-                    <button type="submit" className="btn secondary">
+                    <SubmitButton className="btn secondary" pendingLabel="Saving…">
                       Change username
-                    </button>
+                    </SubmitButton>
                   </form>
                 </>
               )}
@@ -288,9 +289,9 @@ export default async function FamilyAdminPage({
                   Name
                   <input name="display_name" required maxLength={40} defaultValue={kid.display_name} />
                 </label>
-                <button type="submit" className="btn">
+                <SubmitButton pendingLabel="Saving…">
                   Rename
-                </button>
+                </SubmitButton>
               </form>
 
               <p className="section-head">Daily reading goal</p>
@@ -300,9 +301,9 @@ export default async function FamilyAdminPage({
                   Pages a day
                   <input name="pages" type="number" min={MIN_DAILY_GOAL_PAGES} max={MAX_DAILY_GOAL_PAGES} step="1" defaultValue={dailyGoalPages(kid.daily_goal_pages)} />
                 </label>
-                <button type="submit" className="btn">
+                <SubmitButton pendingLabel="Saving…">
                   Save goal
-                </button>
+                </SubmitButton>
               </form>
 
               <p className="section-head">Permissions</p>

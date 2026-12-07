@@ -9,6 +9,7 @@ import { assertKidAccess } from "@/lib/kid-auth";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { markRewardUsed, restoreReward } from "@/lib/reward-used";
+import { isUuid } from "@/lib/ids";
 import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES } from "@/lib/goal-pages";
 
 const KID_HAS_GIFT_CARDS_MESSAGE =
@@ -49,7 +50,8 @@ export async function setDailyGoal(formData: FormData) {
   if (!userId) throw new Error("Not signed in");
   const childId = String(formData.get("child_id") ?? "");
   const pages = Number(formData.get("pages") ?? 0);
-  if (!childId) fail("/parent/kid/new", "Kid not found");
+  // P159: a missing, malformed or other-family kid id shows "Kid not found" (like the avatar form).
+  if (!childId || !isUuid(childId)) fail("/parent/kid/new", "Kid not found");
   // P152: a daily goal is a whole number of pages from 1 to 200 (the form also has this max).
   if (!Number.isInteger(pages) || pages < MIN_DAILY_GOAL_PAGES || pages > MAX_DAILY_GOAL_PAGES) {
     fail("/parent/kid/new", `Enter a whole page count from ${MIN_DAILY_GOAL_PAGES} to ${MAX_DAILY_GOAL_PAGES}.`);
@@ -59,11 +61,13 @@ export async function setDailyGoal(formData: FormData) {
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
 
-  await db`
+  const updated = await db`
     UPDATE children
     SET daily_goal_pages = ${pages}
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
+    RETURNING id
   `;
+  if (!updated[0]) fail("/parent/kid/new", "Kid not found");
 
   revalidatePath("/parent");
   revalidatePath(`/parent/kid/${childId}`);
