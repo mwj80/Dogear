@@ -457,6 +457,18 @@ async function apply(db: ReturnType<typeof sql>) {
     CREATE INDEX IF NOT EXISTS pin_reset_codes_child_at
     ON pin_reset_codes (child_id, created_at DESC)
   `;
+  // P138: shared family devices ("remember this device"); hash of the device token only.
+  await db`
+    CREATE TABLE IF NOT EXISTS family_devices (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      household_id uuid NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+      token_hash text NOT NULL UNIQUE,
+      label text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      last_used_at timestamptz,
+      revoked_at timestamptz
+    )
+  `;
   // P134: the P131 claim_code_reveals table is no longer created (claim codes are gone); an existing
   // table is left in place.
 }
