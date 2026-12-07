@@ -19,6 +19,8 @@ import { createHmac } from "crypto";
 import { cookies } from "next/headers";
 import { createLinkCode } from "./link-actions";
 import { setMyAvatar } from "./avatar-actions";
+import { changeMyUsername } from "./username-actions";
+import { USERNAME_CHANGE_MESSAGES, type UsernameChangeError } from "@/lib/username";
 import { Avatar, AvatarPicker } from "@/app/avatar";
 
 const LINK_COOKIE = "lit_link"; // set by createLinkCode
@@ -87,7 +89,7 @@ export default async function KidHomePage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string; avatar?: string }>;
+  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string; avatar?: string; uname?: string }>;
 }) {
   const { childId } = await params;
   await assertKidAccess(childId);
@@ -373,6 +375,33 @@ export default async function KidHomePage({
       )}
       {isOwnSession && kid.username && (
         <p className="muted" style={{ marginTop: "0.25rem" }}>Your username: <strong>{kid.username}</strong> (sign in with it and your PIN)</p>
+      )}
+      {isOwnSession && kid.username && !kid.household_id && (
+        <details style={{ marginBottom: "0.5rem" }}>
+          <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>
+            Change my username
+          </summary>
+          <p className="muted">
+            3-20 letters, numbers or _, not your real name. You can change it up to 3 times in 30 days; the
+            old one can&apos;t be taken by anyone else for 30 days. After you link to a parent, only they can
+            change it.
+          </p>
+          {query.uname === "changed" ? (
+            <p className="unlocked">Username saved. From now on sign in with your new username and the same PIN.</p>
+          ) : query.uname === "linked" ? (
+            <p className="muted">A parent is linked to this account, so only they can change your username.</p>
+          ) : query.uname && query.uname in USERNAME_CHANGE_MESSAGES ? (
+            <p className="overdue">{USERNAME_CHANGE_MESSAGES[query.uname as UsernameChangeError]}</p>
+          ) : null}
+          <form action={changeMyUsername} className="inline-form">
+            <input type="hidden" name="child_id" value={kid.id} />
+            <label>
+              New username
+              <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
+            </label>
+            <button type="submit" className="btn secondary">Save username</button>
+          </form>
+        </details>
       )}
       {unameChange[0] && (
         <div className="card" style={{ borderColor: "#f9a825" }}>
