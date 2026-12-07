@@ -1,0 +1,33 @@
+import { headers } from "next/headers";
+import { sql } from "@/lib/db";
+
+/**
+ * P109: small shared helpers on the existing kid_sign_in_attempts table (key + created_at),
+ * the same pattern kid sign-in and claim codes already use. No new table.
+ */
+
+export async function clientIp() {
+  const h = await headers();
+  const forwarded = h.get("x-forwarded-for") ?? h.get("x-real-ip") ?? "unknown";
+  return forwarded.split(",")[0].trim() || "unknown";
+}
+
+export type Limit = { key: string; max: number; windowSeconds: number };
+
+/** True when any key has max or more recorded attempts inside its window. */
+export async function overLimit(limits: Limit[]) {
+  const db = sql();
+  for (const l of limits) {
+    const rows = await db`
+      SELECT count(*)::int AS n FROM kid_sign_in_attempts
+      WHERE key = ${l.key} AND created_at > now() - make_interval(secs => ${l.windowSeconds})
+    `;
+    if (Number((rows[0] as { n: number } | undefined)?.n ?? 0) >= l.max) return true;
+  }
+  return false;
+}
+
+export async function recordAttempts(keys: string[]) {
+  const db = sql();
+  for (const key of keys) await db`INSERT INTO kid_sign_in_attempts (key) VALUES (${key})`;
+}

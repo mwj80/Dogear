@@ -336,6 +336,11 @@ export default async function KidHomePage({
           <p>That class code was not found. Check with your teacher and try again.</p>
         </div>
       )}
+      {join === "locked" && (
+        <div className="card" style={{ borderColor: "#c62828" }}>
+          <p>Too many wrong class codes. Wait an hour, or ask your teacher to check the code.</p>
+        </div>
+      )}
       {join === "missing" && (
         <div className="card" style={{ borderColor: "#c62828" }}>
           <p>Enter the class code your teacher gave you.</p>
