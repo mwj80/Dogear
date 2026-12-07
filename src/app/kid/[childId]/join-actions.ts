@@ -8,7 +8,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { sendEmail } from "@/lib/email";
 import { grantFreeAssignmentBooks } from "@/lib/assignment-books";
-import { clientIp, overLimit, recordAttempts } from "@/lib/rate-limit";
+import { clientIp, claimAttempts } from "@/lib/rate-limit";
 
 export async function joinClassAsKid(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
@@ -23,7 +23,10 @@ export async function joinClassAsKid(formData: FormData) {
   // P109: class codes can't be guessed without limit: wrong codes are counted per kid and per IP.
   const ip = await clientIp();
   const kidKey = `classjoin:kid:${childId}`, ipKey = `classjoin:ip:${ip}`;
-  if (await overLimit([{ key: kidKey, max: 10, windowSeconds: 3600 }, { key: ipKey, max: 30, windowSeconds: 3600 }])) {
+  // P126: the attempt is recorded before it is counted (claimAttempts), so a simultaneous burst cannot
+  // all pass the check; a correct code gives its attempt back below.
+  const claim = await claimAttempts([{ key: kidKey, max: 10, windowSeconds: 3600 }, { key: ipKey, max: 30, windowSeconds: 3600 }]);
+  if (claim.over) {
     redirect(`/kid/${childId}?join=locked`);
   }
 
@@ -31,9 +34,9 @@ export async function joinClassAsKid(formData: FormData) {
     SELECT id, name FROM classes WHERE code = ${code} LIMIT 1
   `;
   if (!classes[0]) {
-    await recordAttempts([kidKey, ipKey]);
     redirect(`/kid/${childId}?join=bad`);
   }
+  await claim.release();
   const klass = classes[0] as { id: string; name: string };
 
   const kids = await db`

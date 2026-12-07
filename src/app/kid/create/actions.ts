@@ -8,7 +8,7 @@ import { sendEmail } from "@/lib/email";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { giveStarterBooks } from "@/lib/starter-books";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
-import { clientIp, overLimit, recordAttempts } from "@/lib/rate-limit";
+import { clientIp, claimAttempts } from "@/lib/rate-limit";
 
 const KID_CREATE_PER_IP_PER_DAY = 30;
 
@@ -36,10 +36,11 @@ export async function createKidAccount(formData: FormData) {
   // P109: self-registration is limited per IP per day (a classroom sharing one IP still fits);
   // every attempt that gets this far counts, so the "name taken" answer can't be used to list names.
   const createKey = `kidcreate:ip:${await clientIp()}`;
-  if (await overLimit([{ key: createKey, max: KID_CREATE_PER_IP_PER_DAY, windowSeconds: 86400 }])) {
+  // P126: recorded before it is counted, so simultaneous sign-ups cannot all pass the check.
+  const claim = await claimAttempts([{ key: createKey, max: KID_CREATE_PER_IP_PER_DAY, windowSeconds: 86400 }]);
+  if (claim.over) {
     redirect("/kid/create?error=limit");
   }
-  await recordAttempts([createKey]);
 
   const existing = await db`
     SELECT id FROM children
@@ -50,13 +51,25 @@ export async function createKidAccount(formData: FormData) {
     redirect("/kid/create?error=taken");
   }
 
-  const claim = newClaimCode();
+  const claimCode = newClaimCode();
   const created = await db`
     INSERT INTO children (display_name, pin_hash, claim_code, household_id, age)
-    VALUES (${name}, ${hashPin(pin)}, ${claim}, NULL, ${age})
+    VALUES (${name}, ${hashPin(pin)}, ${claimCode}, NULL, ${age})
     RETURNING id::text AS id
   `;
   const childId = (created[0] as { id: string }).id;
+  // P126: two sign-ups with the same name at the same instant both pass the check above. Each one now
+  // looks again after inserting; if another account with the name exists, it removes its own and
+  // answers "taken" (at worst both back out and one retries). Names must be unique for sign-in.
+  const clash = await db`
+    SELECT id FROM children
+    WHERE lower(display_name) = lower(${name}) AND pin_hash IS NOT NULL AND id <> ${childId}::uuid
+    LIMIT 1
+  `;
+  if (clash[0]) {
+    await db`DELETE FROM children WHERE id = ${childId}::uuid`;
+    redirect("/kid/create?error=taken");
+  }
 
   await giveStarterBooks(childId, "self");
 
