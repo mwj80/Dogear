@@ -54,6 +54,15 @@ export async function createChild(formData: FormData) {
     RETURNING id::text AS id
   `;
   const childId = (created[0] as { id: string } | undefined)?.id;
+  // P126: the count above and this insert are separate steps, so simultaneous requests could all pass
+  // it. Count again after inserting; a request that finds the family over the cap removes its own kid.
+  if (childId) {
+    const after = await sql()`SELECT count(*)::int AS n FROM children WHERE household_id = ${household.household_id}::uuid`;
+    if (Number((after[0] as { n: number } | undefined)?.n ?? 0) > MAX_KIDS_PER_HOUSEHOLD) {
+      await sql()`DELETE FROM children WHERE id = ${childId}::uuid`;
+      fail("/parent/kid/new", `You can add up to ${MAX_KIDS_PER_HOUSEHOLD} kids. Contact support at info@litloot.net if you need more.`);
+    }
+  }
   if (childId) await giveStarterBooks(childId, "parent");
 
   revalidatePath("/parent");

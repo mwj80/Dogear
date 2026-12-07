@@ -1,6 +1,6 @@
 "use server";
 
-import { clientIp, overLimit, recordAttempts } from "@/lib/rate-limit";
+import { clientIp, claimAttempts } from "@/lib/rate-limit";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { fail } from "@/lib/form-error";
@@ -318,16 +318,17 @@ export async function joinClassByCode(formData: FormData) {
   const db = sql();
   // P109: wrong class codes are counted per parent account and per IP.
   const joinKeys = [`classjoin:user:${userId}`, `classjoin:ip:${await clientIp()}`];
-  if (await overLimit([{ key: joinKeys[0], max: 10, windowSeconds: 3600 }, { key: joinKeys[1], max: 30, windowSeconds: 3600 }])) {
+  const claim = await claimAttempts([{ key: joinKeys[0], max: 10, windowSeconds: 3600 }, { key: joinKeys[1], max: 30, windowSeconds: 3600 }]);
+  if (claim.over) {
     redirect("/parent/classes?join=locked");
   }
   const classes = await db`
     SELECT id, name FROM classes WHERE code = ${code} LIMIT 1
   `;
   if (!classes[0]) {
-    await recordAttempts(joinKeys);
     redirect("/parent/classes?join=bad");
   }
+  await claim.release();
   const klass = classes[0] as { id: string; name: string };
   const kids = await db`
     SELECT id, display_name FROM children
