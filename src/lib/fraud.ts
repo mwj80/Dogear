@@ -87,10 +87,12 @@ export async function freezeHousehold(householdId: string, reason: string) {
 /**
  * Cancel a frozen household's gift cards where possible.
  * - Not ordered yet (awaiting_funds): marked canceled, nothing to call.
- * - Ordered (pending, failed with an order, unmatched): ask Tremendous to cancel
+ * - Ordered (pending, sent, failed with an order, unmatched): ask Tremendous to cancel
  *   by external_id. Tremendous refuses redeemed rewards; those stay as they are
  *   and are counted as kept.
- * - sent (marked used) and ordering (in flight) are left alone.
+ * - sent (marked "Reward used") is treated like pending: marking a card used
+ *   proves nothing about redemption, so Tremendous is asked too (P101).
+ * - ordering (in flight) is left alone.
  */
 export async function cancelOpenReleases(householdId: string) {
   const db = sql();
@@ -100,7 +102,7 @@ export async function cancelOpenReleases(householdId: string) {
     FROM reward_releases rr
     JOIN children c ON c.id = rr.child_id
     WHERE c.household_id = ${householdId}::uuid
-      AND rr.status IN ('awaiting_funds', 'held', 'pending', 'failed', 'unmatched')
+      AND rr.status IN ('awaiting_funds', 'held', 'pending', 'failed', 'unmatched', 'sent')
   `) as { id: string; reward_id: string; status: string; retry_count: number }[];
   let canceled = 0;
   let kept = 0;
