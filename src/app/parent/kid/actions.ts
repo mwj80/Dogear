@@ -13,6 +13,12 @@ import { markRewardUsed, restoreReward } from "@/lib/reward-used";
 const KID_HAS_GIFT_CARDS_MESSAGE =
   "This kid can't be removed because they have gift card history. Contact support if you need help.";
 
+/** P148: how long a game name / account name may be, and how many a kid may have waiting or saved. */
+const GAME_PROVIDER_MAX = 40;
+const GAME_IDENTIFIER_MAX = 100;
+const GAME_REQUESTS_PENDING_MAX = 10;
+const GAME_ACCOUNTS_MAX = 20;
+
 async function householdOfUser() {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
@@ -104,9 +110,9 @@ export async function addGameAccount(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
   const providerSelect = String(formData.get("provider") ?? "").trim();
-  const otherLabel = String(formData.get("other_label") ?? "").trim();
-  const identifier = String(formData.get("identifier") ?? "").trim();
-  const provider = providerSelect === "other" ? otherLabel : providerSelect;
+  const otherLabel = String(formData.get("other_label") ?? "").trim().slice(0, GAME_PROVIDER_MAX);
+  const identifier = String(formData.get("identifier") ?? "").trim().slice(0, GAME_IDENTIFIER_MAX);
+  const provider = (providerSelect === "other" ? otherLabel : providerSelect).slice(0, GAME_PROVIDER_MAX);
   if (!childId || !provider || !identifier) throw new Error("Game and identifier are required");
 
   const db = sql();
@@ -117,6 +123,14 @@ export async function addGameAccount(formData: FormData) {
   `;
   if (!kids[0]) throw new Error("Kid not in this household");
   const name = String((kids[0] as { display_name: string }).display_name);
+  const have = await db`
+    SELECT count(*)::int AS n,
+           bool_or(lower(provider) = lower(${provider})) AS same
+    FROM kid_game_accounts WHERE child_id = ${childId}::uuid
+  `;
+  if (!(have[0] as { same?: boolean } | undefined)?.same && Number((have[0] as { n: number } | undefined)?.n ?? 0) >= GAME_ACCOUNTS_MAX) {
+    throw new Error(`A kid can have up to ${GAME_ACCOUNTS_MAX} game accounts. Remove one first.`);
+  }
 
   await db`
     INSERT INTO kid_game_accounts (child_id, provider, identifier)
@@ -151,9 +165,9 @@ export async function requestGameAccount(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
   await assertKidAccess(childId);
   const providerSelect = String(formData.get("provider") ?? "").trim();
-  const otherLabel = String(formData.get("other_label") ?? "").trim();
-  const identifier = String(formData.get("identifier") ?? "").trim();
-  const provider = providerSelect === "other" ? otherLabel : providerSelect;
+  const otherLabel = String(formData.get("other_label") ?? "").trim().slice(0, GAME_PROVIDER_MAX);
+  const identifier = String(formData.get("identifier") ?? "").trim().slice(0, GAME_IDENTIFIER_MAX);
+  const provider = (providerSelect === "other" ? otherLabel : providerSelect).slice(0, GAME_PROVIDER_MAX);
   if (!childId || !provider || !identifier) throw new Error("Game and identifier are required");
 
   const db = sql();
@@ -161,6 +175,17 @@ export async function requestGameAccount(formData: FormData) {
     SELECT id FROM children WHERE id = ${childId}::uuid LIMIT 1
   `;
   if (!kids[0]) throw new Error("Kid not found");
+
+  // P148: a kid can have only a few requests waiting for a parent (a new request for the same game
+  // replaces the old one, so asking again is never blocked).
+  const waiting = await db`
+    SELECT count(*)::int AS n,
+           bool_or(provider = ${provider}) AS same
+    FROM kid_game_requests WHERE child_id = ${childId}::uuid AND status = 'pending'
+  `;
+  if (!(waiting[0] as { same?: boolean } | undefined)?.same && Number((waiting[0] as { n: number } | undefined)?.n ?? 0) >= GAME_REQUESTS_PENDING_MAX) {
+    throw new Error(`Too many requests are waiting for a grown-up (up to ${GAME_REQUESTS_PENDING_MAX}). Ask a grown-up to look at them first.`);
+  }
 
   await db`
     DELETE FROM kid_game_requests

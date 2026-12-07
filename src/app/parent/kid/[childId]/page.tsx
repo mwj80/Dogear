@@ -62,7 +62,18 @@ export async function generateMetadata({
 }) {
   const { childId } = await params;
   if (!isUuid(childId)) return { title: "Kid progress" };
-  const rows = await sql()`SELECT display_name FROM children WHERE id = ${childId}::uuid LIMIT 1`;
+  // P148: the page title shows the kid's name only to the parent who owns the kid (it used to look the
+  // name up for any signed-in account that knew the id).
+  const { userId } = await auth();
+  if (!userId) return { title: "Kid progress" };
+  const rows = await sql()`
+    SELECT c.display_name
+    FROM children c
+    JOIN households h ON h.id = c.household_id
+    JOIN users u ON u.id = h.parent_user_id
+    WHERE c.id = ${childId}::uuid AND u.clerk_user_id = ${userId}
+    LIMIT 1
+  `;
   const name = (rows[0] as { display_name?: string } | undefined)?.display_name;
   return { title: name ? `${name}'s progress` : "Kid progress" };
 }
