@@ -210,7 +210,7 @@ export default async function TeacherPage({
           const classStatus: "overdue" | "done" | "open" =
             overdueCount > 0 ? "overdue" : allDone ? "done" : "open";
           return (
-            <div key={klass.id} className="card">
+            <div key={klass.id} id={`class-${klass.id}`} className="card">
               <h2 className={classStatus === "overdue" ? "overdue" : classStatus === "done" ? "unlocked" : ""}>
                 {klass.name}
                 {code ? <span className="muted"> · code {code}</span> : null}

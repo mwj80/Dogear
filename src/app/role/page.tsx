@@ -15,6 +15,13 @@ export default async function RolePage() {
   const u = await ensureUser({ clerkUserId: userId, email, verified });
   const dual = await isLegacyDual(u.id);
   const hasRole = u.is_parent || u.is_teacher || dual;
+  // P163: accounts that already have a role go straight to their dashboard (same order as the home
+  // page). P158 only changed the setRole action, but this page renders without calling it, so a
+  // teacher or parent opening /role saw a message with no buttons. Legacy dual accounts stay here.
+  if (!dual) {
+    if (u.is_teacher) redirect("/teacher");
+    if (u.is_parent) redirect("/parent");
+  }
 
   return (
     <main>
