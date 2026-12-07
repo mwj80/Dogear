@@ -219,6 +219,13 @@ export default function Reader({
   const shownCfiRef = useRef<string | null>(null);
   const lastLocRef = useRef(-1);
   const primedRef = useRef(false);
+  // P157: CFIs of page turns the kid made before the book's locations were ready. Those turns used
+  // to be ignored, so the distance they covered never earned reading-time allowance.
+  const earlyTurnCfisRef = useRef<string[]>([]);
+  const visitOpenCfiRef = useRef<string | null>(null);
+  // P157: true once locations are ready and the opening spot is set. The status line says
+  // "Loading pages…" until then, so kids know when turns start counting.
+  const [pagesReady, setPagesReady] = useState(false);
   const movedRef = useRef(false);
   const dirRef = useRef<1 | -1>(1);
   const turningRef = useRef(false);
@@ -747,6 +754,8 @@ export default function Reader({
         }
         if (cancelled) return;
         setStatus("");
+        // P157: the spot this visit opened at, before the kid could turn a page.
+        visitOpenCfiRef.current = rendition.currentLocation()?.start?.cfi ?? startCfiAtOpen ?? null;
 
         rendition.on("relocated", (loc: { start?: { cfi?: string }; atEnd?: boolean }) => {
           const cfi = loc?.start?.cfi;
@@ -758,7 +767,12 @@ export default function Reader({
           // the text without updating lastCfiRef, so a repeat is judged against this page instead.
           const prevShown = shownCfiRef.current;
           shownCfiRef.current = cfi;
-          if (!primedRef.current) return;
+          if (!primedRef.current) {
+            // P157: keep the stops of user page turns made while locations load. Only runTurn sets
+            // turningRef, so the opening display and re-flows are not recorded.
+            if (turningRef.current) earlyTurnCfisRef.current.push(cfi);
+            return;
+          }
           if (cfi === prevShown) return;
           // Focus on/off re-flows the page. Those relocations are not reading.
           if (!turningRef.current && Date.now() < layoutUntilRef.current) return;
@@ -845,22 +859,54 @@ export default function Reader({
           const length = book.locations.length() || 1;
           locTotalRef.current = length;
           setLocTotal(length);
-          if (startCfiAtOpen) {
-            try { await rendition.display(startCfiAtOpen); } catch { /* keep current spot */ }
-          }
-          try {
-            const savedPos = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
-            if (typeof savedPos?.cfi === "string" && savedPos.cfi) {
-              try { await rendition.display(savedPos.cfi); } catch { /* fall back to current spot */ }
+          // P157: where this visit opened, before any turn. Turns made while locations loaded are
+          // measured from here.
+          const locOf = (c: string | null | undefined) => {
+            if (!c) return NaN;
+            const i = book.locations.locationFromCfi(c);
+            return Number.isFinite(i) ? Math.max(0, i) : NaN;
+          };
+          const openShown = visitOpenCfiRef.current ?? startCfiAtOpen ?? null;
+          const openShownIdx = locOf(openShown);
+          const openIdx = Number.isFinite(openShownIdx) ? openShownIdx : startLocationAtOpen;
+          const earlyTurns = earlyTurnCfisRef.current.length > 0;
+          // P157: if the kid turned pages while locations loaded, keep the spot they reached instead
+          // of jumping back to the saved position from an earlier visit.
+          if (!earlyTurns) {
+            if (startCfiAtOpen) {
+              try { await rendition.display(startCfiAtOpen); } catch { /* keep current spot */ }
             }
-          } catch { /* private mode */ }
+            try {
+              const savedPos = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
+              if (typeof savedPos?.cfi === "string" && savedPos.cfi) {
+                try { await rendition.display(savedPos.cfi); } catch { /* fall back to current spot */ }
+              }
+            } catch { /* private mode */ }
+          }
           const shown = rendition.currentLocation()?.start?.cfi
             ?? startCfiAtOpen
             ?? null;
           const fromCfi = shown ? book.locations.locationFromCfi(shown) : startLocationAtOpen;
           const resumeIdx = Number.isFinite(fromCfi) ? Math.max(0, fromCfi) : startLocationAtOpen;
-          sessionStartRef.current = resumeIdx;
+          // P157: turns made while locations loaded happened during this visit, so the far-ahead
+          // window is still measured from where the visit opened, not from where those turns landed.
+          sessionStartRef.current = earlyTurns ? Math.min(openIdx, resumeIdx) : resumeIdx;
           furthestRef.current = Math.max(startLocationAtOpen, resumeIdx);
+          if (earlyTurns) {
+            // P157: the furthest spot reached by turns during loading, this visit only.
+            let earlyFurthest = openIdx;
+            for (const c of earlyTurnCfisRef.current) {
+              const i = locOf(c);
+              if (Number.isFinite(i) && i > earlyFurthest) earlyFurthest = i;
+            }
+            if (resumeIdx > earlyFurthest) earlyFurthest = resumeIdx;
+            if (earlyFurthest > furthestRef.current) furthestRef.current = earlyFurthest;
+            if (earlyFurthest > openIdx) {
+              // 60 s of reading time per new location, the same refill a turn after loading gives.
+              allowanceMsRef.current = Math.max(allowanceMsRef.current, 60000 * (earlyFurthest - openIdx));
+            }
+            movedRef.current = true;
+          }
           creditedMaxRef.current = startLocationAtOpen;
           newPagesRef.current = 0;
           lastCfiRef.current = shown;
@@ -902,6 +948,7 @@ export default function Reader({
           viewRef.current = seed;
           setPage(seed);
           primedRef.current = true;
+          setPagesReady(true);
           let unlocked: { id: string; face_value: string }[] = [];
           if (childId) {
             unlocked = await saveProgress({
@@ -1261,7 +1308,7 @@ export default function Reader({
       {!focus && (
         <div className="reader-status">
           <div>
-            {locTotal === 0 ? (
+            {locTotal === 0 || !pagesReady ? (
               <p>Loading pages…</p>
             ) : (
               <>
