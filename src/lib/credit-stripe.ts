@@ -3,6 +3,7 @@ import { sendEmail } from "./email";
 import { releaseAwaitingFunds, recheckHousehold } from "./check-unlocks";
 import { PAYOUT_RULES } from "./payout-rules";
 import { stripe } from "./stripe";
+import { freezeHousehold } from "./fraud";
 
 /** The payment card's Stripe fingerprint for a Checkout session, or null if Stripe can't tell us. */
 async function sessionCardFingerprint(sessionId: string): Promise<string | null> {
@@ -142,7 +143,12 @@ export async function creditStripeSession(session: Session) {
     WHERE households.id = ${householdId}::uuid
     RETURNING ins.amount_cents
   `;
-  if (!inserted[0]) return false;
+  if (!inserted[0]) {
+    await applyEarlyDisputesSafe(session.id);
+    return false;
+  }
+  // P116: a dispute or fraud warning for this payment may have arrived before it was credited.
+  await applyEarlyDisputesSafe(session.id);
   if (fingerprint) {
     await db`UPDATE ledger SET card_fingerprint = ${fingerprint} WHERE stripe_session_id = ${session.id} AND card_fingerprint IS NULL`;
   }
@@ -262,4 +268,41 @@ export async function reverseStripeCredit(opts: {
     RETURNING ins.amount_cents
   `;
   return Boolean(inserted[0]);
+}
+
+
+/**
+ * P116: Stripe can deliver charge.dispute.created (or an early fraud warning) before the
+ * checkout credit is written (seen live: about 440 ms). The webhook then freezes the family
+ * from the Checkout session's metadata and parks an 'early_dispute' row in money_records_archive.
+ * When the load row exists, this applies those rows: freeze (idempotent) and, for a dispute,
+ * record the reversal (idempotent on the dispute id). Safe to call any number of times.
+ */
+export async function applyEarlyDisputes(sessionId: string) {
+  const db = sql();
+  const rows = (await db`
+    SELECT household_id::text AS household_id, record
+    FROM money_records_archive
+    WHERE source = 'early_dispute' AND record->>'session_id' = ${sessionId}
+    ORDER BY archived_at
+  `) as { household_id: string | null; record: { event_id?: string; kind?: string; amount_cents?: number | string | null } }[];
+  for (const r of rows) {
+    const eventId = String(r.record?.event_id ?? "");
+    if (!r.household_id || !eventId) continue;
+    await freezeHousehold(r.household_id, `Stripe ${r.record.kind ?? "dispute"} ${eventId}`);
+    const amount = Number(r.record.amount_cents ?? 0);
+    if (r.record.kind === "dispute" && amount > 0) {
+      const applied = await reverseStripeCredit({ refId: eventId, amountCents: amount, sessionId, note: `Stripe dispute ${eventId}`, allowNegative: true });
+      console.log("early dispute applied", eventId, amount, applied);
+    }
+  }
+  return rows.length;
+}
+
+async function applyEarlyDisputesSafe(sessionId: string) {
+  try {
+    await applyEarlyDisputes(sessionId);
+  } catch (e) {
+    console.error("early dispute apply failed", sessionId, e instanceof Error ? e.message : e);
+  }
 }

@@ -5,6 +5,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { freezeHousehold, householdForSession, isHouseholdPotNegative } from "@/lib/fraud";
 import { handleUnknownFamilyPayment } from "@/lib/deleted-family";
 import { freezeSameCardHouseholds } from "@/lib/same-card";
+import { handleDisputeBeforeCredit } from "@/lib/early-dispute";
 
 export const dynamic = "force-dynamic";
 
@@ -98,8 +99,14 @@ export async function POST(req: NextRequest) {
           console.log("dispute freeze", dispute.id, frozen);
         } else {
           // P105: no live family (account deleted, or never credited): look in the archive and alert the admins.
-          const found = await handleUnknownFamilyPayment({ kind: "dispute", eventId: dispute.id, sessionId, amountCents: dispute.amount, chargeId: (dispute as { charge?: string }).charge ?? null });
-          console.log("dispute without live family", dispute.id, found);
+          const chargeId = (dispute as { charge?: string }).charge ?? null;
+          // P116: the dispute may have beaten the checkout credit: match the family through the Checkout session.
+          const early = await handleDisputeBeforeCredit({ kind: "dispute", eventId: dispute.id, sessionId, amountCents: dispute.amount, chargeId });
+          if (early) console.log("dispute before credit", dispute.id);
+          else {
+            const found = await handleUnknownFamilyPayment({ kind: "dispute", eventId: dispute.id, sessionId, amountCents: dispute.amount, chargeId });
+            console.log("dispute without live family", dispute.id, found);
+          }
         }
         const applied = await reverseStripeCredit({
           refId: dispute.id,
@@ -132,8 +139,12 @@ export async function POST(req: NextRequest) {
       const householdId = await householdForSession(sessionId);
       if (sessionId && !householdId) {
         // P105: no live family: look in the archive and alert the admins (no refund: nothing was credited here).
-        const found = await handleUnknownFamilyPayment({ kind: "early fraud warning", eventId: warning.id, sessionId, chargeId: chargeId ?? null });
-        console.log("fraud warning without live family", warning.id, found);
+        const early = await handleDisputeBeforeCredit({ kind: "early fraud warning", eventId: warning.id, sessionId, chargeId: chargeId ?? null });
+        if (early) console.log("fraud warning before credit", warning.id);
+        else {
+          const found = await handleUnknownFamilyPayment({ kind: "early fraud warning", eventId: warning.id, sessionId, chargeId: chargeId ?? null });
+          console.log("fraud warning without live family", warning.id, found);
+        }
       } else if (!sessionId || !householdId || !chargeId) {
         console.log("fraud warning skipped, no credited session", warning.id);
       } else {

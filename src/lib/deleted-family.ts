@@ -139,13 +139,15 @@ export async function handleUnknownFamilyPayment(o: {
     );
   }
 
-  // Once per Stripe event (webhook redelivery must not repeat the email).
+  // Once per Stripe event and outcome (P116): a redelivery that finds the same thing stays quiet, but a
+  // 'no family' alert never blocks a later alert for the same event that finds the family in the archive.
   const claimed = await db`
     INSERT INTO money_records_archive (household_id, user_email, source, record)
     SELECT NULL::uuid, ${archived?.user_email ?? null}::text, 'payment_alert',
-           jsonb_build_object('event_id', ${o.eventId}::text, 'kind', ${o.kind}::text, 'session_id', ${o.sessionId}::text)
+           jsonb_build_object('event_id', ${o.eventId}::text, 'kind', ${o.kind}::text, 'session_id', ${o.sessionId}::text, 'outcome', ${archived ? "archived" : "none"}::text)
     WHERE NOT EXISTS (
       SELECT 1 FROM money_records_archive WHERE source = 'payment_alert' AND record->>'event_id' = ${o.eventId}
+        AND COALESCE(record->>'outcome', '') = ${archived ? "archived" : "none"}::text
     )
     RETURNING id
   `;
