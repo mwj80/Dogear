@@ -25,12 +25,10 @@ export default async function KidSignInPage({
     params.error === "missing"
       ? "Enter your name and PIN."
       : params.error === "no"
-        ? "That name and PIN did not match. Check them and try again."
-        : params.error === "code"
-          ? "Enter your family code. If you made your own account, enter the claim code you were shown instead."
-          : params.error === "locked"
-            ? "Too many tries. This account is locked for an hour."
-            : null;
+        ? "That name or username and PIN did not match. Check them and try again."
+        : params.error === "locked"
+          ? "Too many tries. This account is locked for an hour."
+          : null;
 
   return (
     <main className="narrow">
@@ -38,7 +36,7 @@ export default async function KidSignInPage({
         <Link href="/">✨ LitLoot</Link>
       </header>
       <h1>Kid sign in</h1>
-      <p>Use your family code, name, and PIN.</p>
+      <p>Kids in a family: family code, name, and PIN. Teens with a username: leave the family code blank and enter your username and PIN.</p>
       {error && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">{error}</p>
@@ -52,8 +50,8 @@ export default async function KidSignInPage({
             <input name="family_code" maxLength={6} autoComplete="off" placeholder="From a parent" style={{ textTransform: "uppercase" }} />
           </label>
           <label>
-            Your name
-            <input name="name" required maxLength={40} autoComplete="username" />
+            Your name or username
+            <input name="name" required maxLength={40} autoComplete="username" autoCapitalize="none" />
           </label>
           <label>
             PIN
@@ -68,15 +66,7 @@ export default async function KidSignInPage({
               style={{ fontSize: "1.5rem", letterSpacing: "0.3em", textAlign: "center" }}
             />
           </label>
-          <details>
-            <summary>I'm a teen without a family code</summary>
-            <label>
-              Claim code
-              <input name="claim_code" maxLength={6} autoComplete="off" placeholder="Optional" style={{ textTransform: "uppercase" }} />
-            </label>
-            <p className="muted">Teens without a family enter the claim code from account setup and leave the family code blank.</p>
-            <p className="muted">Lost your claim code? Ask a grown-up to contact LitLoot support.</p>
-          </details>
+          <p className="muted">Forgot your username or PIN? Ask a grown-up to contact LitLoot support.</p>
           <button type="submit" className="btn btn-lg btn-block">
             Sign in
           </button>
