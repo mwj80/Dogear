@@ -1,4 +1,5 @@
 import { gutenbergCoverUrl } from "./gutenberg-classics";
+import { allowOutbound } from "./outbound-limit";
 
 export type CatalogHit = {
   gutenbergId: number;
@@ -198,6 +199,9 @@ function authorSurnames(author: string): string[] {
  */
 export async function lookupGutenbergBook(id: number): Promise<BookLookup> {
   if (!Number.isInteger(id) || id < 1 || id > 9999999) return "not_found";
+  // P147: a limit on how often one account or address can make us call Project Gutenberg. Over the limit
+  // answers like "Gutenberg did not answer", which the callers already show as "try again in a few minutes".
+  if (!(await allowOutbound("lookup"))) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
@@ -261,6 +265,10 @@ export async function searchGutendex(opts: {
 }): Promise<CatalogResult> {
   const q = upstreamSearchText(opts.q);
   if (!q) return { hits: [] };
+  // P147: a limit on how many catalog searches one account or address can make us send each hour.
+  if (!(await allowOutbound("search"))) {
+    return { hits: [], error: "Too many catalog searches just now. Wait a little while and try again." };
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);

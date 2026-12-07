@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { readKidSession } from "@/lib/kid-auth";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { downloadGutenbergEpub } from "@/lib/book-locations";
+import { allowOutbound } from "@/lib/outbound-limit";
 
 const EPUB_URL =
   /^https:\/\/www\.gutenberg\.org\/cache\/epub\/\d+\/pg\d+\.epub$/;
@@ -52,6 +53,10 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    // P147: only a download LitLoot has to make from Project Gutenberg is counted (a stored copy is not).
+    if (!(await allowOutbound("epub"))) {
+      return NextResponse.json({ error: "Too many new books at once. Try again in a little while." }, { status: 429 });
+    }
     // Fetch from Gutenberg, then the mirror once (also when Gutenberg sends no epub), then keep a copy
     const dl = await downloadGutenbergEpub(url);
     if (!dl.buffer) {
