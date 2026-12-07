@@ -71,18 +71,44 @@ export async function saveProgressCore(input: {
   // multiply the credit. The child as a whole earns at most one location per 16 s, measured from
   // the last time ANY of their books advanced. A book that has not moved (max_location 0) is not an
   // advance. With no advance anywhere yet there is nothing to measure from.
-  const lastAdvance = await db`
-    SELECT max(max_advanced_at) AS at
-    FROM progress
-    WHERE child_id = ${input.childId}::uuid AND max_location > 0
-  `;
-  const lastAdvanceAt = (lastAdvance[0] as { at?: Date | string | null } | undefined)?.at ?? null;
-  const childJump = lastAdvanceAt
-    ? Math.floor(
-        Math.min(600, Math.max(0, (Date.now() - new Date(lastAdvanceAt).getTime()) / 1000)) / 16
-      )
-    : Number.POSITIVE_INFINITY;
-  const capped = Math.min(clamped, previousMax + Math.min(allowedJump, childJump));
+  // P124: the clock is read from children.last_credit_at as well as from the books, and a save that
+  // would credit claims the clock with a compare-and-set on that value. Two saves racing from
+  // different books both used to read the same old clock and both credit; now only the one that
+  // moves the clock credits, and the other re-reads the new clock (which says "just credited") and
+  // gets nothing this time. Its credit is delayed, not lost: the client sends its max again.
+  const readClock = async () => {
+    const rows = await db`
+      SELECT c.last_credit_at::text AS token,
+             GREATEST(
+               c.last_credit_at,
+               (SELECT max(max_advanced_at) FROM progress WHERE child_id = c.id AND max_location > 0)
+             ) AS at
+      FROM children c
+      WHERE c.id = ${input.childId}::uuid
+    `;
+    const r = rows[0] as { token?: string | null; at?: Date | string | null } | undefined;
+    return { token: r?.token ?? null, at: r?.at ?? null, found: Boolean(r) };
+  };
+  let capped = previousMax;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const clock = await readClock();
+    const childJump = clock.at
+      ? Math.floor(
+          Math.min(600, Math.max(0, (Date.now() - new Date(clock.at).getTime()) / 1000)) / 16
+        )
+      : Number.POSITIVE_INFINITY;
+    capped = Math.min(clamped, previousMax + Math.min(allowedJump, childJump));
+    if (capped <= previousMax) break; // nothing to credit, so nothing to claim
+    if (!clock.found) break; // no child row to claim on (not reachable through kid_books)
+    const claimed = await db`
+      UPDATE children SET last_credit_at = now()
+      WHERE id = ${input.childId}::uuid
+        AND last_credit_at::text IS NOT DISTINCT FROM ${clock.token}
+      RETURNING 1 AS ok
+    `;
+    if (claimed[0]) break;
+    capped = previousMax; // lost the race: re-read the clock and try again
+  }
   // Persist the server length (GREATEST in the UPDATE raises a 0 or a spoof
   // up to it and never lowers a stored total that already matches). Unknown
   // length stays 0 so finish-book cannot unlock.

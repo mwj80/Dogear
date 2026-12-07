@@ -335,6 +335,11 @@ async function apply(db: ReturnType<typeof sql>) {
     ALTER TABLE progress
     ADD COLUMN IF NOT EXISTS max_advanced_at timestamptz
   `;
+  // P124: the child-wide reading-credit clock (compare-and-set target in saveProgressCore).
+  await db`
+    ALTER TABLE children
+    ADD COLUMN IF NOT EXISTS last_credit_at timestamptz
+  `;
   // P90: freeze after a dispute or early fraud warning, canceled gift cards, and
   // money records kept after account deletion.
   await db`
