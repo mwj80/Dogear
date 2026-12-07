@@ -101,7 +101,9 @@ export function usernameChangeActor(row: { changed_by: string; reason?: string |
   return "parent";
 }
 
-/** P144: 14-day notice on the kid's own page. Parent wording is unchanged; self and admin get their own lead-in. */
+/** P144/P156: 14-day notice on the kid's own page. Self and admin have their own lead-in.
+ *  P156: the follow-on line says "your PIN", not "your same PIN", so it stays true if the
+ *  PIN was later reset or changed. */
 export function usernameChangeNotice(row: { new_username: string; changed_by: string; reason?: string | null }): {
   actor: UsernameChangeActor;
   lead: string;

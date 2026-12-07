@@ -378,6 +378,45 @@ export default async function KidHomePage({
       {isOwnSession && kid.username && (
         <p className="muted" style={{ marginTop: "0.25rem" }}>Your username: <strong>{kid.username}</strong> (sign in with it and your PIN)</p>
       )}
+
+      {isOwnSession && query.pin === "changed" && (
+        <div className="card" style={{ borderColor: "#2e7d32" }}>
+          <p className="unlocked">PIN saved. From now on sign in with your username and your new PIN.</p>
+        </div>
+      )}
+      {isOwnSession && query.pin && query.pin !== "changed" && (
+        <div className="card" style={{ borderColor: "#c62828" }}>
+          <p className="overdue">
+            {query.pin === "mismatch"
+              ? "The two PINs don't match."
+              : query.pin === "easy"
+                ? "Please pick a less obvious PIN (not 0000, 1234 or other easy ones)."
+                : query.pin === "pin"
+                  ? "PIN must be 4 digits."
+                  : query.pin === "same"
+                    ? "Pick a different PIN from the one you have now."
+                    : query.pin === "wrong" || query.pin === "no"
+                      ? "That current PIN isn't right."
+                      : query.pin === "locked"
+                        ? "Too many tries. This account is locked for an hour."
+                        : query.pin === "missing"
+                          ? "Enter your current PIN and a new PIN twice."
+                          : query.pin === "forbidden"
+                            ? "That change could not be saved. Try again from this page."
+                            : "That PIN could not be saved."}
+          </p>
+        </div>
+      )}
+
+      {unameNotice && (
+        <div className="card" style={{ borderColor: "#f9a825" }}>
+          <p>
+            {unameNotice.lead} From now on sign in with <strong>{unameNotice.username}</strong> and your
+            PIN.
+          </p>
+        </div>
+      )}
+
       {isOwnSession && kid.username && !kid.household_id && (
         <details style={{ marginBottom: "0.5rem" }}>
           <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>
@@ -389,7 +428,7 @@ export default async function KidHomePage({
             change it.
           </p>
           {query.uname === "changed" ? (
-            <p className="unlocked">Username saved. From now on sign in with your new username and the same PIN.</p>
+            <p className="unlocked">Username saved. From now on sign in with your new username and your PIN.</p>
           ) : query.uname === "linked" ? (
             <p className="muted">A parent is linked to this account, so only they can change your username.</p>
           ) : query.uname && query.uname in USERNAME_CHANGE_MESSAGES ? (
@@ -406,30 +445,11 @@ export default async function KidHomePage({
         </details>
       )}
       {isOwnSession && kid.username && (!kid.household_id || kid.linked_at) && (
-        <details style={{ marginBottom: "0.5rem" }}>
+        <details open={!!(query.pin && query.pin !== "changed")} style={{ marginBottom: "0.5rem" }}>
           <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>
             Change my PIN
           </summary>
           <p className="muted">Enter your current PIN, then a new 4-digit PIN twice. Other signed-in devices will need to sign in again.</p>
-          {query.pin === "changed" ? (
-            <p className="unlocked">PIN saved. From now on sign in with your username and your new PIN.</p>
-          ) : query.pin === "mismatch" ? (
-            <p className="overdue">The two PINs don&apos;t match.</p>
-          ) : query.pin === "easy" ? (
-            <p className="overdue">Please pick a less obvious PIN (not 0000, 1234 or other easy ones).</p>
-          ) : query.pin === "pin" ? (
-            <p className="overdue">PIN must be 4 digits.</p>
-          ) : query.pin === "same" ? (
-            <p className="overdue">Pick a different PIN from the one you have now.</p>
-          ) : query.pin === "wrong" || query.pin === "no" ? (
-            <p className="overdue">That current PIN isn&apos;t right.</p>
-          ) : query.pin === "locked" ? (
-            <p className="overdue">Too many tries. This account is locked for an hour.</p>
-          ) : query.pin === "missing" ? (
-            <p className="overdue">Enter your current PIN and a new PIN twice.</p>
-          ) : query.pin === "forbidden" ? (
-            <p className="overdue">That change could not be saved. Try again from this page.</p>
-          ) : null}
           <form action={changeMyPin} className="inline-form">
             <input type="hidden" name="child_id" value={kid.id} />
             <label>
@@ -447,14 +467,6 @@ export default async function KidHomePage({
             <button type="submit" className="btn secondary">Save PIN</button>
           </form>
         </details>
-      )}
-      {unameNotice && (
-        <div className="card" style={{ borderColor: "#f9a825" }}>
-          <p>
-            {unameNotice.lead} From now on sign in with <strong>{unameNotice.username}</strong> and your
-            same PIN.
-          </p>
-        </div>
       )}
       {isOwnSession && kid.household_id && kid.recently_linked && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
