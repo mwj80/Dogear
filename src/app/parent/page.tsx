@@ -359,7 +359,7 @@ export default async function ParentPage({
           ))}
         </div>
       )}
-      <FundsBanner cents={fundsAdded} />
+      <FundsBanner cents={fundsAdded} held={frozen} />
       {formError && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">{formError}</p>
