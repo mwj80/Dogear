@@ -90,7 +90,16 @@ type EpubRendition = {
 
 const SIZES = [80, 100, 110, 130, 150];
 
-function loadScript(src: string) {
+// M8: these two files come from public CDNs and run with the kid's or parent's session. Each load
+// carries the file's SHA-384 hash, so the browser refuses a changed file. Both CDNs send
+// Access-Control-Allow-Origin: *, which the integrity check needs. The versions are pinned in the
+// URLs. To upgrade one, change the URL and its hash together.
+const JSZIP_URL = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+const JSZIP_SRI = "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG";
+const EPUBJS_URL = "https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js";
+const EPUBJS_SRI = "sha384-ZqmkDa/1AGF4SKdSmXgEG+3G+Gsb6yNqUSq2Mqp0jDf1GWk+UY5eNbEd7hgwiywI";
+
+function loadScript(src: string, integrity?: string) {
   return new Promise<void>((resolve, reject) => {
     const existing = document.querySelector(`script[src="${src}"]`);
     if (existing) {
@@ -99,6 +108,10 @@ function loadScript(src: string) {
     }
     const s = document.createElement("script");
     s.src = src;
+    if (integrity) {
+      s.integrity = integrity;
+      s.crossOrigin = "anonymous";
+    }
     s.onload = () => resolve();
     s.onerror = () => reject(new Error(`Failed to load ${src}`));
     document.body.appendChild(s);
@@ -456,12 +469,8 @@ export default function Reader({
           setTotalKnown(true);
         }
         displaySplRef.current = splRef.current;
-        await loadScript(
-          "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
-        );
-        await loadScript(
-          "https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"
-        );
+        await loadScript(JSZIP_URL, JSZIP_SRI);
+        await loadScript(EPUBJS_URL, EPUBJS_SRI);
         if (cancelled || !hostRef.current || !window.ePub) return;
 
         let res = await fetch(epubPath);
