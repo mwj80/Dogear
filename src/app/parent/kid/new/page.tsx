@@ -11,6 +11,7 @@ import { removeKid, addGameAccount, removeGameAccount, approveGameRequest, rejec
 import { toggleSelfPurchase, toggleFullCatalog } from "../../purchase-actions";
 import { setKidPin } from "../pin-actions";
 import { RemoveKidForm } from "./remove-kid-form";
+import { ErrorBanner } from "./error-banner";
 import { PinForm } from "./pin-form";
 
 export const metadata = { title: "Kids" };
@@ -90,7 +91,7 @@ export default async function FamilyAdminPage({
   return (
     <main>
       <ParentHeader back />
-      {formError && <div className="warning">{formError}</div>}
+      {formError && <ErrorBanner message={formError} />}
       <h1>Kids</h1>
       <p>Add kids, set a PIN so they can sign in on their own device, and control who can buy books.</p>
       <p>
