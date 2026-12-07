@@ -26,9 +26,11 @@ export default async function KidSignInPage({
       ? "Enter your name and PIN."
       : params.error === "no"
         ? "That name and PIN did not match. Check them and try again."
-        : params.error === "locked"
-          ? "Too many tries. This account is locked for an hour."
-          : null;
+        : params.error === "code"
+          ? "Enter your family code. If you made your own account, enter the claim code you were shown instead."
+          : params.error === "locked"
+            ? "Too many tries. This account is locked for an hour."
+            : null;
 
   return (
     <main className="narrow">

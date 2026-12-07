@@ -33,12 +33,12 @@ export async function signInKid(formData: FormData) {
     redirect("/kid/sign-in?error=locked");
   }
 
-  async function fail(extraKey?: string) {
+  async function fail(extraKey?: string, errorCode = "no") {
     await db`INSERT INTO kid_sign_in_attempts (key) VALUES (${ipKey})`;
     if (extraKey) {
       await db`INSERT INTO kid_sign_in_attempts (key) VALUES (${extraKey})`;
     }
-    redirect("/kid/sign-in?error=no");
+    redirect(`/kid/sign-in?error=${errorCode}`);
   }
 
   async function checkCap(key: string) {
@@ -112,7 +112,9 @@ export async function signInKid(formData: FormData) {
 
   // Teen fallback: claim code + name + pin, unclaimed account
   if (!familyCode) {
-    if (!claimCode) await fail();
+    // P129: with no family code AND no claim code there is nothing to look up. Say so (the answer depends
+    // only on what was typed, so it tells nobody anything about accounts); still counts as one failure.
+    if (!claimCode) await fail(undefined, "code");
     const claimKey = `claim:${claimCode}`;
     await checkCap(claimKey);
     const teens = await db`
