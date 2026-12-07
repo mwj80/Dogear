@@ -609,3 +609,16 @@ body:has(.reader-stage) > footer { display: none; }
 @media (max-width: 600px) {
   .hero-actions .btn { width: 100%; display: flex; }
 }
+
+/* P160: kid settings toggles (avatar, username, PIN) look like buttons. */
+summary.kid-setting-toggle {
+  list-style: none;
+  width: fit-content;
+}
+summary.kid-setting-toggle::-webkit-details-marker { display: none; }
+summary.kid-setting-toggle::after {
+  content: "▾";
+  font-size: 0.85em;
+  margin-left: 0.15rem;
+}
+details[open] > summary.kid-setting-toggle::after { content: "▴"; }

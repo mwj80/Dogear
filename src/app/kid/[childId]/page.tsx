@@ -388,8 +388,8 @@ export default async function KidHomePage({
         <span>Hi, {kid.display_name}</span>
       </h1>
       {isOwnSession && (
-        <details style={{ marginBottom: "0.5rem" }}>
-          <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>
+        <details open={!kid.avatar} style={{ marginBottom: "0.5rem" }}>
+          <summary className="btn btn-secondary kid-setting-toggle">
             {kid.avatar ? "Change my avatar" : "Pick my avatar"}
           </summary>
           <AvatarPicker childId={kid.id} current={kid.avatar} action={setMyAvatar} />
@@ -445,7 +445,7 @@ export default async function KidHomePage({
 
       {isOwnSession && kid.username && !kid.household_id && (
         <details style={{ marginBottom: "0.5rem" }}>
-          <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>
+          <summary className="btn btn-secondary kid-setting-toggle">
             Change my username
           </summary>
           <p className="muted">
@@ -472,7 +472,7 @@ export default async function KidHomePage({
       )}
       {isOwnSession && kid.username && (!kid.household_id || kid.linked_at) && (
         <details open={!!(query.pin && query.pin !== "changed")} style={{ marginBottom: "0.5rem" }}>
-          <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>
+          <summary className="btn btn-secondary kid-setting-toggle">
             Change my PIN
           </summary>
           <p className="muted">Enter your current PIN, then a new 4-digit PIN twice. Other signed-in devices will need to sign in again.</p>
