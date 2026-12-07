@@ -6,6 +6,7 @@ import { sql } from "@/lib/db";
 import { pinsMatch, setKidSession, clearKidSession } from "@/lib/kid-auth";
 import { pruneOldAttempts, claimAttempts } from "@/lib/rate-limit";
 import { readFamilyDevice } from "@/lib/family-device";
+import { safeKidPath } from "@/lib/kid-path";
 import { ipGate, fail, checkCap, clearLockAlways, reserveAttempt, wrongPin, clearLockOnSuccess, type PinLockBack } from "@/lib/pin-lock";
 
 async function clientIp() {
@@ -80,7 +81,7 @@ export async function signInKid(formData: FormData) {
       await clearLockAlways(db, user.id);
       await db`UPDATE family_devices SET last_used_at = now() WHERE id = ${remembered.deviceId}::uuid`;
       await setKidSession(user.id);
-      const dest = next.startsWith(`/kid/${user.id}`) ? next : `/kid/${user.id}`;
+      const dest = safeKidPath(user.id, next);
       redirect(dest);
     }
 
@@ -89,7 +90,7 @@ export async function signInKid(formData: FormData) {
 
     await clearLockOnSuccess(db, user.id, back);
     await setKidSession(user.id);
-    const dest = next.startsWith(`/kid/${user.id}`) ? next : `/kid/${user.id}`;
+    const dest = safeKidPath(user.id, next);
     redirect(dest);
   }
 
@@ -122,7 +123,7 @@ export async function signInKid(formData: FormData) {
     await clearLockAlways(db, kid.id);
     await db`UPDATE family_devices SET last_used_at = now() WHERE id = ${remembered.deviceId}::uuid`;
     await setKidSession(kid.id);
-    const dest = next.startsWith(`/kid/${kid.id}`) ? next : `/kid/${kid.id}`;
+    const dest = safeKidPath(kid.id, next);
     redirect(dest);
   }
 
@@ -131,7 +132,7 @@ export async function signInKid(formData: FormData) {
 
   await clearLockOnSuccess(db, kid.id, back);
   await setKidSession(kid.id);
-  const dest = next.startsWith(`/kid/${kid.id}`) ? next : `/kid/${kid.id}`;
+  const dest = safeKidPath(kid.id, next);
   redirect(dest);
 }
 
