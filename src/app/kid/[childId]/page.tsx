@@ -339,8 +339,33 @@ export default async function KidHomePage({
     continueTitle = shelf.title;
     continueAuthor = shelf.author ?? "";
   }
+  // P158: an unfinished, owned teacher assignment comes before the last-read book.
+  const assignmentBook = assignments.find((a) => {
+    if (!a.owned || !books.some((b) => (b as ShelfBook).slug === a.slug)) return false;
+    const max = Number(a.max_location);
+    const total = Number(a.total_locations);
+    const target = Number(a.pages ?? 0);
+    const done =
+      a.criteria_type === "finish_book"
+        ? total > 0 && max >= total - 1
+        : max >= target;
+    return !done;
+  });
+  let continueAssignment: string | null = null;
+  if (assignmentBook) {
+    const shelf = books.find((b) => (b as ShelfBook).slug === assignmentBook.slug) as ShelfBook | undefined;
+    continueSlug = assignmentBook.slug;
+    continueTitle = shelf?.title ?? assignmentBook.book_title;
+    continueAuthor = shelf?.author ?? "";
+    continuePct = bookPercent(Number(assignmentBook.max_location), Number(assignmentBook.total_locations));
+    continueAssignment = `${assignmentBook.class_name}: ${assignmentBook.title}`;
+  }
   const continueHasProgress = continuePct > 0;
-  const continueLabel = continueHasProgress ? "Continue reading" : "Start reading";
+  const continueLabel = continueAssignment
+    ? "Your teacher’s assignment"
+    : continueHasProgress
+      ? "Continue reading"
+      : "Start reading";
   const todayPct = Math.min(100, Math.round((pagesToday / Math.max(goal, 1)) * 100));
 
   return (
@@ -495,7 +520,7 @@ export default async function KidHomePage({
       )}
       {join === "ok" && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked">Joined {joinedClass}. Your parent has been notified.</p>
+          <p className="unlocked">Joined {joinedClass}.{kid.household_id ? " Your parent has been notified." : ""}</p>
         </div>
       )}
       {join === "bad" && (
@@ -519,6 +544,9 @@ export default async function KidHomePage({
           <p className="section-head">{continueLabel}</p>
           <h2 style={{ textDecoration: "none", margin: "0.2rem 0" }}>{continueTitle}</h2>
           {continueAuthor && <p className="muted" style={{ margin: "0 0 0.35rem" }}>{continueAuthor}</p>}
+          {continueAssignment && (
+            <p className="muted" style={{ margin: "0 0 0.35rem" }}>{continueAssignment}</p>
+          )}
           {continueHasProgress && (
             <>
               <div

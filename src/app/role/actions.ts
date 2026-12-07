@@ -17,8 +17,9 @@ export async function setRole(formData: FormData) {
 
   const u = await ensureUser({ clerkUserId: userId, email, verified });
   if (await isLegacyDual(u.id)) redirect("/parent");
-  if (u.is_parent) redirect("/parent");
+  // P158: a teacher account goes to the teacher dashboard first (matches the home page).
   if (u.is_teacher) redirect("/teacher");
+  if (u.is_parent) redirect("/parent");
 
   const db = sql();
   if (role === "parent") {
