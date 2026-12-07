@@ -119,7 +119,7 @@ export async function claimKid(formData: FormData) {
   if (!userId) throw new Error("Not signed in");
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
-  const code = String(formData.get("claim_code") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const code = String(formData.get("link_code") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!code) redirect("/parent/classes?claim=missing");
   await ensureSchema();
 
@@ -149,7 +149,7 @@ export async function claimKid(formData: FormData) {
 
   const moved = await db`
     UPDATE children
-    SET household_id = ${hid}::uuid, claim_code = NULL, linked_at = now()
+    SET household_id = ${hid}::uuid, linked_at = now()
     WHERE id = ${childId}::uuid AND household_id IS NULL
     RETURNING display_name
   `;

@@ -565,7 +565,7 @@ export default async function KidHomePage({
           <p className="muted">
             {kid.household_id
               ? "No rewards yet. A parent can add one from the Rewards page."
-              : "No rewards yet. Rewards appear after a parent claims this account with your claim code."}
+              : "No rewards yet. Rewards appear after a parent links this account with your link code."}
           </p>
         ) : (
           <>
