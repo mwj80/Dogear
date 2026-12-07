@@ -15,7 +15,11 @@ export async function isAdmin(): Promise<boolean> {
   if (!userId) return false;
 
   const user = await currentUser();
-  const email = user?.primaryEmailAddress?.emailAddress?.toLowerCase() ?? "";
+  const primary = user?.primaryEmailAddress;
+  const email = primary?.emailAddress?.toLowerCase() ?? "";
+  // The address must be verified. Someone who signs up with an admin address but never
+  // proves they own it must not get admin.
+  if (primary?.verification?.status !== "verified") return false;
   return adminEmails().has(email);
 }
 
