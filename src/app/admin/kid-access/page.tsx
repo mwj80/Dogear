@@ -4,8 +4,9 @@ import { isAdmin } from "@/lib/admin";
 import { notFound, redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureSchema } from "@/lib/ensure-schema";
-import { makePinResetCode } from "../actions";
+import { changeUsernameAsAdmin, makePinResetCode, releaseHoldAsAdmin } from "../actions";
 import { ResetForm } from "./reset-form";
+import { USERNAME_CHANGE_MESSAGES, type UsernameChangeError } from "@/lib/username";
 
 export const metadata = { title: "Kid sign-in help" };
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ function formatCreated(value: string | null) {
 export default async function AdminKidAccessPage({
   searchParams
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; error?: string; done?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -36,6 +37,16 @@ export default async function AdminKidAccessPage({
 
   const params = await searchParams;
   const q = String(params.q ?? "").trim().slice(0, 40);
+  const flash =
+    params.done === "changed"
+      ? "Username changed. The old name is held for 30 days unless you release it."
+      : params.done === "released"
+        ? "That username is no longer held. Someone else may now pick it."
+        : params.error && (params.error in USERNAME_CHANGE_MESSAGES || params.error === "holdgone")
+          ? params.error === "holdgone"
+            ? "That hold is no longer active."
+            : USERNAME_CHANGE_MESSAGES[params.error as UsernameChangeError]
+          : null;
 
   type Hit = {
     id: string;
@@ -64,6 +75,22 @@ export default async function AdminKidAccessPage({
     hits = rows.slice(0, 20);
   }
 
+  type Hold = { id: string; username: string; child_id: string; display_name: string; held_until: string };
+  let holds: Hold[] = [];
+  if (q.length >= 2) {
+    const needle = q.toLowerCase();
+    holds = (await sql()`
+      SELECT h.id::text AS id, h.username, h.child_id::text AS child_id, c.display_name,
+             h.held_until::text AS held_until
+      FROM username_holds h
+      JOIN children c ON c.id = h.child_id
+      WHERE h.held_until > now()
+        AND (position(${needle} in h.username) > 0 OR position(${needle} in lower(c.display_name)) > 0)
+      ORDER BY h.held_until
+      LIMIT 20
+    `) as Hold[];
+  }
+
   return (
     <main className="narrow">
       <header className="top">
@@ -72,8 +99,15 @@ export default async function AdminKidAccessPage({
       <h1>Kid sign-in help</h1>
       <p>
         Find a kid account by username or name. PINs are never shown. For a forgotten PIN, make a one-time
-        reset code (shown once) after checking you are talking to the kid or their parent.
+        reset code (shown once) after checking you are talking to the kid or their parent. You can also
+        change a username (this does not count toward the 3-per-30-days limit) or release a held name early;
+        both need a short reason and are logged.
       </p>
+      {flash && (
+        <div className="card" style={{ borderColor: params.done ? "#2e7d32" : "#d32f2f" }}>
+          <p className={params.done ? "unlocked" : "overdue"}>{flash}</p>
+        </div>
+      )}
       <div className="card">
         <form className="inline-form" action="/admin/kid-access" method="get">
           <label>
@@ -102,7 +136,22 @@ export default async function AdminKidAccessPage({
                     {hit.created_at ? ` · created ${formatCreated(hit.created_at)}` : ""}
                     {hit.locked ? " · locked (too many PIN tries)" : ""}
                     {hit.username ? (
-                      <ResetForm childId={hit.id} action={makePinResetCode} />
+                      <>
+                        <ResetForm childId={hit.id} action={makePinResetCode} />
+                        <form action={changeUsernameAsAdmin} className="stack" style={{ marginTop: "0.6rem" }}>
+                          <input type="hidden" name="child_id" value={hit.id} />
+                          <input type="hidden" name="q" value={q} />
+                          <label>
+                            New username
+                            <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
+                          </label>
+                          <label>
+                            Reason
+                            <input name="reason" required minLength={3} maxLength={200} autoComplete="off" placeholder="Why this change" />
+                          </label>
+                          <button type="submit" className="btn btn-sm">Change username</button>
+                        </form>
+                      </>
                     ) : (
                       <p className="muted" style={{ margin: "0.35rem 0 0" }}>
                         No username yet: their parent can pick one and change the PIN on the parent Kids page.
@@ -115,6 +164,33 @@ export default async function AdminKidAccessPage({
           )}
         </div>
       )}
+      {q.length >= 2 && (
+        <div className="card">
+          <h2>Held usernames</h2>
+          {holds.length === 0 ? (
+            <p className="muted">No held usernames match this search.</p>
+          ) : (
+            <ul className="reward-list">
+              {holds.map((h) => (
+                <li key={h.id}>
+                  <strong>{h.username}</strong>
+                  {` · held from ${h.display_name} until ${formatCreated(h.held_until)}`}
+                  <form action={releaseHoldAsAdmin} className="stack" style={{ marginTop: "0.4rem" }}>
+                    <input type="hidden" name="hold_id" value={h.id} />
+                    <input type="hidden" name="q" value={q} />
+                    <label>
+                      Reason
+                      <input name="reason" required minLength={3} maxLength={200} autoComplete="off" placeholder="Why release this name" />
+                    </label>
+                    <button type="submit" className="btn btn-sm">Release hold</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </main>
   );
 }
+

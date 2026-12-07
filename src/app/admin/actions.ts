@@ -11,6 +11,7 @@ import { createHmac, randomInt } from "crypto";
 import { isUuid } from "@/lib/ids";
 import { creditBack } from "@/lib/fraud";
 import { processHeldReleases, tryOrderRelease } from "@/lib/check-unlocks";
+import { USERNAME_CHANGE_MESSAGES, applyUsernameChange, reasonProblem, releaseUsernameHold } from "@/lib/username";
 
 export async function updateRates(formData: FormData) {
   const { userId } = await auth();
@@ -164,4 +165,73 @@ export async function makePinResetCode(_prev: PinResetState, formData: FormData)
       AND (created_at, id) < (SELECT created_at, id FROM pin_reset_codes WHERE id = ${mine.id}::uuid)
   `;
   return { childId, code: `${code.slice(0, 5)}-${code.slice(5)}` };
+}
+
+function adminKidAccessUrl(q: string, extra: string) {
+  const query = new URLSearchParams();
+  if (q) query.set("q", q);
+  const [k, v] = extra.split("=");
+  if (k) query.set(k, v ?? "1");
+  return `/admin/kid-access?${query.toString()}`;
+}
+
+/** P142: an admin changes a kid's username, bypassing the 3-per-30-days limit. Same format, reserved,
+ *  rude-word, real-name and uniqueness rules. Requires a reason; logged with the admin's Clerk id. */
+export async function changeUsernameAsAdmin(formData: FormData) {
+  const { userId } = await auth();
+  if (!userId || !(await isAdmin())) notFound();
+  const childId = String(formData.get("child_id") ?? "");
+  const raw = String(formData.get("username") ?? "");
+  const q = String(formData.get("q") ?? "").trim().slice(0, 40);
+  const reasonRaw = String(formData.get("reason") ?? "");
+  if (!isUuid(childId)) redirect(adminKidAccessUrl(q, "error=notfound"));
+  const why = reasonProblem(reasonRaw);
+  if (why) redirect(adminKidAccessUrl(q, `error=${why}`));
+  await ensureSchema();
+  const db = sql();
+  const rows = await db`
+    SELECT display_name, username FROM children WHERE id = ${childId}::uuid LIMIT 1
+  `;
+  const kid = rows[0] as { display_name: string; username: string | null } | undefined;
+  if (!kid) redirect(adminKidAccessUrl(q, "error=notfound"));
+  if (!kid.username) redirect(adminKidAccessUrl(q, "error=none"));
+
+  const result = await applyUsernameChange({
+    db,
+    childId,
+    raw,
+    displayName: kid.display_name,
+    current: kid.username,
+    changedBy: userId,
+    owner: "any",
+    skipLimit: true,
+    reason: reasonRaw.trim().slice(0, 200)
+  });
+  if (!result.ok) redirect(adminKidAccessUrl(q, `error=${result.error}`));
+  revalidatePath("/admin/kid-access");
+  revalidatePath(`/kid/${childId}`);
+  redirect(adminKidAccessUrl(q, "done=changed"));
+}
+
+/** P142: an admin ends a 30-day username hold early so someone else may use the name. Requires a
+ *  reason; logged with the admin's Clerk id. */
+export async function releaseHoldAsAdmin(formData: FormData) {
+  const { userId } = await auth();
+  if (!userId || !(await isAdmin())) notFound();
+  const holdId = String(formData.get("hold_id") ?? "");
+  const q = String(formData.get("q") ?? "").trim().slice(0, 40);
+  const reasonRaw = String(formData.get("reason") ?? "");
+  if (!isUuid(holdId)) redirect(adminKidAccessUrl(q, "error=holdgone"));
+  const why = reasonProblem(reasonRaw);
+  if (why) redirect(adminKidAccessUrl(q, `error=${why}`));
+  await ensureSchema();
+  const result = await releaseUsernameHold({
+    db: sql(),
+    holdId,
+    releasedBy: userId,
+    reason: reasonRaw
+  });
+  if (!result.ok) redirect(adminKidAccessUrl(q, "error=holdgone"));
+  revalidatePath("/admin/kid-access");
+  redirect(adminKidAccessUrl(q, "done=released"));
 }
