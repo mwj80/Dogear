@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveProgress } from "./actions";
 import { pagesText } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
-import { REREAD_AFTER_MS, countedText, pickHint, rereadStalled, type HintKind } from "@/lib/reader-hints";
+import { REREAD_AFTER_MS, aheadHint, countedText, pickHint, rereadStalled, type HintKind } from "@/lib/reader-hints";
 
 type RewardInfo = {
   id: string;
@@ -265,6 +265,13 @@ export default function Reader({
   const [hint, setHint] = useState(false);
   // P96: which of the "ahead" / "re-reading" hints applies. Set on the existing credit tick only.
   const [hintKind, setHintKind] = useState<HintKind>("");
+  // P165: pages to go back for the far-ahead hint (null: not known, the hint keeps its old wording).
+  const [hintBack, setHintBack] = useState<number | null>(null);
+  // P165: the first reader page seen at each location since the last re-flow, so the far-ahead hint
+  // can count pages back exactly. Display only; credit never reads it.
+  const firstPageAtLocRef = useRef(new Map<number, number>());
+  // P165: true when this book's screens per location was learned on an earlier visit.
+  const splLearnedRef = useRef(false);
   const stallSinceRef = useRef(0);
   const [total, setTotal] = useState(0);
   // The page total is only shown once it rests on a measurement (see the relocated handler),
@@ -476,6 +483,7 @@ export default function Reader({
         const stored = Number(localStorage.getItem(`ll-spl:${childId || "parent"}:${bookId}`));
         if (Number.isFinite(stored) && stored > 0.5 && stored < 20) {
           splRef.current = stored;
+          splLearnedRef.current = true;
           setTotalKnown(true);
         }
         displaySplRef.current = splRef.current;
@@ -794,6 +802,8 @@ export default function Reader({
             // Not a page turn (a re-flow or resize). Keep the number the reader saw and move it
             // only by how far the text moved, the same rule boot uses when it restores a position.
             pageNow = pageRef.current + Math.round((at - lastLocRef.current) * displaySplRef.current);
+            // P165: pages per location changed, so the recorded first pages no longer line up.
+            firstPageAtLocRef.current.clear();
           }
           // Until epub.js says this is the book's real last screen, keep the total at least one
           // above the page, so it never reads "13 of 13" and then grows to "14 of 14".
@@ -825,6 +835,9 @@ export default function Reader({
           pageRef.current = pageNow;
           viewRef.current = pageNow;
           setPage(pageNow);
+          // P165: display only (the far-ahead hint's page count).
+          const firstSeenPage = firstPageAtLocRef.current.get(at);
+          if (firstSeenPage === undefined || pageNow < firstSeenPage) firstPageAtLocRef.current.set(at, pageNow);
           lastCfiRef.current = cfi;
           lastLocRef.current = at;
           setAtLoc(at);
@@ -979,7 +992,7 @@ export default function Reader({
   }, [bookId, childId, epubPath]);
 
   useEffect(() => {
-    const LOCATION_MS = 24000;
+    const LOCATION_MS = 20000;
     const ACTIVITY_MS = 90000;
     // Reading time only earns credit while the kid is within this many locations of the credited
     // spot. Skimming far ahead and waiting there earns nothing.
@@ -1039,7 +1052,23 @@ export default function Reader({
       const stalled = !farAhead && rereadStalled({ viewLoc, furthest: furthestRef.current, allowanceMs: allowanceMsRef.current, affordable });
       if (!stalled) stallSinceRef.current = 0;
       else if (!stallSinceRef.current) stallSinceRef.current = Date.now();
-      setHintKind(farAhead ? "ahead" : stalled && Date.now() - stallSinceRef.current >= REREAD_AFTER_MS ? "reread" : "");
+      // P165: the far-ahead hints say how many pages to go back, and "far enough" once in range.
+      // Read-only, like the line above: nothing here is a credit input.
+      const measured = locsFwdRef.current >= 2 || splLearnedRef.current;
+      const ahead = aheadHint({
+        farAhead,
+        stalled,
+        viewLoc,
+        credited: creditedMaxRef.current,
+        windowFrom,
+        furthest: furthestRef.current,
+        window: CREDIT_WINDOW,
+        page: pageRef.current,
+        firstPageOutside: firstPageAtLocRef.current.get(creditedMaxRef.current + CREDIT_WINDOW + 1) ?? null,
+        spl: measured ? splRef.current : null
+      });
+      setHintBack(ahead.pagesBack);
+      setHintKind(ahead.kind || (stalled && Date.now() - stallSinceRef.current >= REREAD_AFTER_MS ? "reread" : ""));
       if (gap > 0 && affordable > 0) {
         const advance = Math.min(gap, affordable);
         creditedMaxRef.current += advance;
@@ -1299,9 +1328,9 @@ export default function Reader({
           4rem holds three lines of the muted text (3 x 1.5 x 0.875rem), the longest hint at a 370px column. */}
       {!focus && (
         <div role="status" data-hint-slot="" style={{ margin: "0.25rem 0" }}>
-          {pickHint(hintKind, hint) && (
+          {pickHint(hintKind, hint, hintBack) && (
             <p className="muted" style={{ margin: 0, overflowWrap: "anywhere" }}>
-              {pickHint(hintKind, hint)}
+              {pickHint(hintKind, hint, hintBack)}
             </p>
           )}
         </div>

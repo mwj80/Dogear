@@ -11,7 +11,73 @@ export const HINT_REREAD =
 /** The re-reading stall must last this long (a few 2 s ticks) before it is shown, so a single step back is not flagged. */
 export const REREAD_AFTER_MS = 8000;
 
-export type HintKind = "" | "ahead" | "reread";
+/** P165: shown once the kid has gone back far enough but credit is still stopped for this visit. */
+export const HINT_FAR_ENOUGH = "That's far enough. Close and reopen the book to keep earning.";
+
+/** P165: the far-ahead hint with a page count. Falls back to HINT_AHEAD when the count is unknown. */
+export function aheadText(pagesBack: number | null): string {
+  if (pagesBack == null || !Number.isFinite(pagesBack) || pagesBack < 1) return HINT_AHEAD;
+  const n = Math.round(pagesBack);
+  return `You're ahead of your counted pages. Go back about ${n === 1 ? "1 more page" : `${n} more pages`}, then close and reopen the book to keep earning.`;
+}
+
+export type HintKind = "" | "ahead" | "reread" | "back";
+
+/**
+ * P165: reader pages to go back so the screen is within `window` locations of the credited spot,
+ * where a reopened book earns again. Read-only: it only uses values the reader already has.
+ * - 0 when the screen is already in range.
+ * - Exact when this visit saw the first page of the first location past the range
+ *   (`firstPageOutside`, from page turns since the last re-flow): the pages from there to here.
+ * - Otherwise estimated from the measured screens per location (`spl`), rounded up.
+ * - null when neither is known (screens per location not measured yet), so the caller keeps the
+ *   old wording without a number.
+ */
+export function pagesToGoBack(i: {
+  viewLoc: number;
+  credited: number;
+  window: number;
+  page: number;
+  firstPageOutside?: number | null;
+  spl: number | null;
+}): number | null {
+  if (!Number.isFinite(i.viewLoc) || i.viewLoc < 0 || !Number.isFinite(i.credited)) return null;
+  const over = i.viewLoc - (i.credited + i.window);
+  if (over <= 0) return 0;
+  const fp = i.firstPageOutside;
+  if (fp != null && Number.isFinite(fp) && Number.isFinite(i.page) && i.page >= fp) return i.page - fp + 1;
+  if (i.spl == null || !Number.isFinite(i.spl) || i.spl <= 0) return null;
+  return Math.max(1, Math.ceil(over * i.spl));
+}
+
+/**
+ * P165: which far-ahead hint applies, and its page count. Display only.
+ * - Far ahead: "ahead", with the pages to go back (null = no number).
+ * - Not far ahead, but credit is stalled and new text further on would be far ahead (so reading
+ *   forward cannot earn): still past the reopen range -> "ahead" with a count; in range -> "back".
+ * - Otherwise "" (the caller's other hints apply).
+ */
+export function aheadHint(i: {
+  farAhead: boolean;
+  stalled: boolean;
+  viewLoc: number;
+  credited: number;
+  windowFrom: number;
+  furthest: number;
+  window: number;
+  page: number;
+  firstPageOutside?: number | null;
+  spl: number | null;
+}): { kind: HintKind; pagesBack: number | null } {
+  const back = pagesToGoBack(i);
+  if (i.farAhead) return { kind: "ahead", pagesBack: back === 0 ? null : back };
+  const forwardBlocked = i.furthest - i.windowFrom >= i.window;
+  if (i.stalled && forwardBlocked && i.viewLoc >= 0) {
+    if (back === 0) return { kind: "back", pagesBack: 0 };
+    return { kind: "ahead", pagesBack: back };
+  }
+  return { kind: "", pagesBack: null };
+}
 
 /**
  * True when the kid is on text below the furthest point reached this visit and the reading-time
@@ -23,8 +89,9 @@ export function rereadStalled(i: { viewLoc: number; furthest: number; allowanceM
 }
 
 /** One hint at a time: far ahead first (it stops all credit), then the re-reading stall, then slow down. */
-export function pickHint(kind: HintKind, slow: boolean): string {
-  if (kind === "ahead") return HINT_AHEAD;
+export function pickHint(kind: HintKind, slow: boolean, pagesBack: number | null = null): string {
+  if (kind === "ahead") return aheadText(pagesBack);
+  if (kind === "back") return HINT_FAR_ENOUGH;
   if (kind === "reread") return HINT_REREAD;
   return slow ? HINT_SLOW : "";
 }
