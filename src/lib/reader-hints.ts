@@ -55,11 +55,16 @@ export function pagesToGoBack(i: {
  * - Far ahead: "ahead", with the pages to go back (null = no number).
  * - Not far ahead, but credit is stalled and new text further on would be far ahead (so reading
  *   forward cannot earn): still past the reopen range -> "ahead" with a count; in range -> "back".
+ * - P166: not far ahead any more, but this visit was far ahead (`wasAhead`): the kid is paging
+ *   back. Still more than `window` locations past the credited spot -> "ahead" with the count, so
+ *   it counts down as they go back; in range -> "back". This does not depend on the allowance,
+ *   which fast paging refills.
  * - Otherwise "" (the caller's other hints apply).
  */
 export function aheadHint(i: {
   farAhead: boolean;
   stalled: boolean;
+  wasAhead?: boolean;
   viewLoc: number;
   credited: number;
   windowFrom: number;
@@ -71,6 +76,10 @@ export function aheadHint(i: {
 }): { kind: HintKind; pagesBack: number | null } {
   const back = pagesToGoBack(i);
   if (i.farAhead) return { kind: "ahead", pagesBack: back === 0 ? null : back };
+  if (i.wasAhead && i.viewLoc >= 0) {
+    if (back === 0) return { kind: "back", pagesBack: 0 };
+    return { kind: "ahead", pagesBack: back };
+  }
   const forwardBlocked = i.furthest - i.windowFrom >= i.window;
   if (i.stalled && forwardBlocked && i.viewLoc >= 0) {
     if (back === 0) return { kind: "back", pagesBack: 0 };

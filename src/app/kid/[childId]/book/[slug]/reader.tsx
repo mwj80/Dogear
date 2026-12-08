@@ -273,6 +273,9 @@ export default function Reader({
   // P165: true when this book's screens per location was learned on an earlier visit.
   const splLearnedRef = useRef(false);
   const stallSinceRef = useRef(0);
+  // P166: true once this visit has been far ahead, so the go-back count stays on screen while the
+  // kid pages back. Display only; credit never reads it. Cleared when the book opens.
+  const aheadVisitRef = useRef(false);
   const [total, setTotal] = useState(0);
   // The page total is only shown once it rests on a measurement (see the relocated handler),
   // so the unmeasured first guess is never put on screen.
@@ -924,6 +927,7 @@ export default function Reader({
           }
           creditedMaxRef.current = startLocationAtOpen;
           newPagesRef.current = 0;
+          aheadVisitRef.current = false;
           lastCfiRef.current = shown;
           lastLocRef.current = resumeIdx;
           setAtLoc(resumeIdx);
@@ -1055,9 +1059,11 @@ export default function Reader({
       // P165: the far-ahead hints say how many pages to go back, and "far enough" once in range.
       // Read-only, like the line above: nothing here is a credit input.
       const measured = locsFwdRef.current >= 2 || splLearnedRef.current;
+      if (farAhead) aheadVisitRef.current = true;
       const ahead = aheadHint({
         farAhead,
         stalled,
+        wasAhead: aheadVisitRef.current,
         viewLoc,
         credited: creditedMaxRef.current,
         windowFrom,
@@ -1071,6 +1077,8 @@ export default function Reader({
       setHintKind(ahead.kind || (stalled && Date.now() - stallSinceRef.current >= REREAD_AFTER_MS ? "reread" : ""));
       if (gap > 0 && affordable > 0) {
         const advance = Math.min(gap, affordable);
+        // P166: display only. Earning again within range of the counted spot: drop "far enough".
+        if (ahead.kind === "back") aheadVisitRef.current = false;
         creditedMaxRef.current += advance;
         readMsRef.current -= advance * LOCATION_MS;
         readMsRef.current = Math.min(readMsRef.current, LOCATION_MS * 2);
