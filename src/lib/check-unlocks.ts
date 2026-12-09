@@ -328,13 +328,16 @@ async function holdReason(release: {
         )
       ), 0)::int AS paid_out,
       COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'spend' AND l.reward_id = ${release.reward_id}::uuid), 0)::int AS need,
+      COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'spend' AND l.reward_id IS NULL AND l.note LIKE 'Purchase: %'), 0)::int AS books,
       MIN(l.available_at) FILTER (WHERE l.kind = 'load' AND l.load_review IS DISTINCT FROM 'pending' AND l.available_at > now())::text AS next_clear,
       COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'load' AND l.load_review IS DISTINCT FROM 'pending' AND l.available_at > now() AND NOT ${approved}::boolean), 0)::int AS clearing_later
     FROM ledger l
     WHERE l.household_id = ${release.household_id}::uuid
   `;
-  const f = funds[0] as { cleared: number; in_review: number; reversed: number; paid_out: number; need: number; next_clear: string | null; clearing_later: number };
-  const spendable = Number(f.cleared) - Number(f.reversed) - Number(f.paid_out);
+  const f = funds[0] as { cleared: number; in_review: number; reversed: number; paid_out: number; need: number; books: number; next_clear: string | null; clearing_later: number };
+  // P193: money already spent on books (ledger 'spend' rows written by addOrBuyBook, note
+  // 'Purchase: <title>', no reward) is not available for gift cards either.
+  const spendable = Number(f.cleared) - Number(f.reversed) - Number(f.paid_out) - Number(f.books);
   if (spendable < Number(f.need)) {
     // P189: if only a load under review would cover it, say so (it waits for the admin, not a date).
     if (Number(f.in_review) > 0 && spendable + Number(f.clearing_later) < Number(f.need)) {
