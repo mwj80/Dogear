@@ -71,3 +71,7 @@ export function holdText(hours: number) {
 
 /** Copy shown to a kid while their gift card is held for any reason. */
 export const KID_HELD_MESSAGE = "Your reward is on its way, a grown-up is checking it.";
+
+/** P216: the gift card markup an admin can set (a $5 card costs the card amount times this). The floor is the one
+ *  the code always had (1.00); the cap stops a typo such as 12 from pricing every new gift card reward at 12x. */
+export const GIFT_MULTIPLIER_LIMITS = { min: 1, max: 5 } as const;

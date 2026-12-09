@@ -4,7 +4,8 @@ import { isAdmin } from "@/lib/admin";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { updateRates, approveRelease, approveLoad, rejectRelease, sendReleaseNow, unfreezeHousehold } from "./actions";
-import { PAYOUT_RULES, holdText } from "@/lib/payout-rules";
+import { PAYOUT_RULES, GIFT_MULTIPLIER_LIMITS, holdText } from "@/lib/payout-rules";
+import { shownError } from "@/lib/form-error";
 import { addCatalogBook } from "../parent/catalog-actions";
 import { isUuid } from "@/lib/ids";
 import { flashMessage, loadReviewSignals, SIGNAL_CARD_LIMIT } from "@/lib/review-signals";
@@ -28,7 +29,7 @@ function updatedLabel(value: string | Date | null) {
   return iso.slice(0, 16).replace("T", " ");
 }
 
-export default async function AdminPage({ searchParams }: { searchParams?: Promise<{ done?: string; r?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams?: Promise<{ done?: string; r?: string; error?: string; es?: string }> }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   if (!(await isAdmin())) redirect("/parent");
@@ -103,6 +104,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
     console.error("admin review signals failed", e instanceof Error ? e.message : e);
   }
   const sp = (await searchParams) ?? {};
+  const formError = shownError(sp.error, sp.es);
   let flash: string | null = null;
   if (sp.done && sp.r && isUuid(sp.r)) {
     try {
@@ -138,6 +140,9 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
       {flash && (
         <p role="status" className="card" style={{ background: "#e8f5e9", borderColor: "#2e7d32", fontWeight: 600 }}>{flash}</p>
       )}
+      {formError && (
+        <p role="alert" className="card" style={{ background: "#ffebee", borderColor: "#c62828", fontWeight: 600 }}>{formError}</p>
+      )}
       <h1>Admin rates</h1>
       <p>
         These set the cost from balance for new and edited rewards. Existing rewards keep the cost they were saved with.
@@ -150,7 +155,8 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
             <input
               name="gift_multiplier"
               type="number"
-              min="1.00"
+              min={GIFT_MULTIPLIER_LIMITS.min.toFixed(2)}
+              max={GIFT_MULTIPLIER_LIMITS.max.toFixed(2)}
               step="0.01"
               defaultValue={Number(rates.gift_multiplier)}
             />

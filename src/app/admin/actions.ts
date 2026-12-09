@@ -9,6 +9,8 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { claimAttempts } from "@/lib/rate-limit";
 import { createHmac, randomInt } from "crypto";
 import { isUuid } from "@/lib/ids";
+import { fail } from "@/lib/form-error";
+import { GIFT_MULTIPLIER_LIMITS } from "@/lib/payout-rules";
 import { creditBack } from "@/lib/fraud";
 import { processHeldReleases, tryOrderRelease } from "@/lib/check-unlocks";
 import { USERNAME_CHANGE_MESSAGES, applyUsernameChange, reasonProblem, releaseUsernameHold } from "@/lib/username";
@@ -18,10 +20,14 @@ export async function updateRates(formData: FormData) {
   if (!userId) throw new Error("Not signed in");
   await requireAdmin();
 
-  const gift = Number(formData.get("gift_multiplier"));
-  if (!Number.isFinite(gift) || gift < 1) {
-    throw new Error("Markup must be at least 1.00");
-  }
+  const raw = String(formData.get("gift_multiplier") ?? "").trim();
+  const gift = raw === "" ? NaN : Number(raw);
+  // P216: 1.00 to 5.00 (the floor was always 1.00; the cap is new). A bad value goes back to the form with a message
+  // and nothing is saved, so the current rate stays.
+  const { min, max } = GIFT_MULTIPLIER_LIMITS;
+  if (!Number.isFinite(gift)) fail("/admin", "Enter the markup as a number, for example 1.20.");
+  if (gift < min) fail("/admin", `The markup must be at least ${min.toFixed(2)}.`);
+  if (gift > max) fail("/admin", `The markup can be at most ${max.toFixed(2)}. Nothing was saved.`);
 
   const db = sql();
   const existing = await db`SELECT id FROM admin_rates LIMIT 1`;
