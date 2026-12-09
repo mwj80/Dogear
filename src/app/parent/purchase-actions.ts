@@ -240,9 +240,17 @@ export async function addCatalogBook(formData: FormData) {
         bookId = same.id;
         title = same.title;
       } else {
+        // P214: the new book's genre is shown to every family (and listed in the shop's genre filter), so it
+        // cannot be free text from this form. Only a genre label that already exists on a book in LitLoot is
+        // kept (stored spelling); anything else leaves the genre blank.
+        let shownGenre: string | null = null;
+        if (genre) {
+          const known = await db`SELECT genre FROM books WHERE lower(genre) = lower(${genre}) LIMIT 1`;
+          shownGenre = (known[0] as { genre?: string } | undefined)?.genre ?? null;
+        }
         const inserted = await db`
           INSERT INTO books (title, author, slug, price_cents, epub_path, genre)
-          VALUES (${found.title}, ${found.author}, ${slug}, 0, ${path}, ${genre || null})
+          VALUES (${found.title}, ${found.author}, ${slug}, 0, ${path}, ${shownGenre})
           ON CONFLICT (slug) DO NOTHING
           RETURNING id, title
         `;
