@@ -254,7 +254,10 @@ export default function Reader({
   // can report a screen's start as the start of a paragraph that began on the screen before, so
   // display(start) lands one screen early with the start still on screen. At the same size the
   // screen boundaries are the same, so the saved end tells the two screens apart.
-  const anchorEndRef = useRef<{ cfi: string; end: string; w: number; h: number } | null>(null);
+  // P176: fs = the font size it was drawn at; a saved end from another font size is ignored.
+  const anchorEndRef = useRef<{ cfi: string; end: string; w: number; h: number; fs?: number } | null>(null);
+  // P176: the font size the book was last drawn at, to tell an A+/A- change from the first draw.
+  const drawnSizeRef = useRef<number | null>(null);
   const shownCfiRef = useRef<string | null>(null);
   const lastLocRef = useRef(-1);
   const primedRef = useRef(false);
@@ -422,6 +425,7 @@ export default function Reader({
   function shortOfSavedScreen(rendition: EpubRendition, anchor: string) {
     const a = anchorEndRef.current;
     if (!a || a.cfi !== anchor || a.w !== fittedRef.current.w || a.h !== fittedRef.current.h) return false;
+    if ((a.fs ?? prefs.current.size) !== prefs.current.size) return false;
     try {
       const cl = rendition.currentLocation();
       const start = cl?.start?.cfi;
@@ -444,10 +448,11 @@ export default function Reader({
       if (!rendition || !anchor || !liveEnd || liveEnd === anchorEndRef.current?.end) return;
       if (rendition.currentLocation()?.start?.cfi !== anchor) return;
       const { w, h } = fittedRef.current;
-      anchorEndRef.current = { cfi: anchor, end: liveEnd, w, h };
+      const fs = prefs.current.size;
+      anchorEndRef.current = { cfi: anchor, end: liveEnd, w, h, fs };
       const key = `ll-pos:${childId || "parent"}:${bookId}`;
       const prev = JSON.parse(localStorage.getItem(key) || "null");
-      if (prev?.cfi === anchor) localStorage.setItem(key, JSON.stringify({ ...prev, end: liveEnd, w, h }));
+      if (prev?.cfi === anchor) localStorage.setItem(key, JSON.stringify({ ...prev, end: liveEnd, w, h, fs }));
     } catch { /* private mode */ }
   }
 
@@ -636,11 +641,32 @@ export default function Reader({
 
   useEffect(() => {
     prefs.current = { size, night };
-    applyTheme(renditionRef.current, size, night);
+    const rendition = renditionRef.current;
+    // P176 (display only): epub.js keeps the screen's place in the chapter when the font size
+    // changes, so the text under it moves (smaller text: onto unread text). Put the screen back on
+    // the text the kid was reading. The re-flow window keeps these reports out of the page number
+    // and every credit input, the same as a Focus or resize re-fit.
+    const resized = !!rendition && drawnSizeRef.current !== null && drawnSizeRef.current !== size;
+    const anchor = resized ? anchorRef.current ?? lastCfiRef.current : null;
+    if (resized) layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
+    applyTheme(rendition, size, night);
+    if (rendition) drawnSizeRef.current = size;
+    let fontTimer: number | undefined;
+    if (rendition && anchor) {
+      const back = () => {
+        if (renditionRef.current !== rendition) return;
+        // Let a page turn in progress finish first; it moves the anchor itself.
+        if (turningRef.current || turnQueuedRef.current > 0) return;
+        layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
+        try { void rendition.display(anchor).then(() => fixLanding(anchor)); } catch { /* invalid cfi */ }
+      };
+      fontTimer = window.setTimeout(back, 0);
+    }
     localStorage.setItem("litloot-font", String(size));
     localStorage.setItem("litloot-night", night ? "1" : "0");
     document.body.classList.toggle("night", night);
     return () => {
+      if (fontTimer) clearTimeout(fontTimer);
       document.body.classList.remove("night");
     };
   }, [size, night]);
@@ -845,6 +871,7 @@ export default function Reader({
         renditionRef.current = rendition;
         fittedRef.current = { w, h };
         applyTheme(rendition, prefs.current.size, prefs.current.night);
+        drawnSizeRef.current = prefs.current.size;
 
         // Strip Project Gutenberg license header and footer from display
         rendition.hooks.content.register((contents) => {
@@ -1046,11 +1073,12 @@ export default function Reader({
           anchorRef.current = cfi;
           const endCfi = loc?.end?.cfi;
           const { w: fw, h: fh } = fittedRef.current;
-          anchorEndRef.current = endCfi ? { cfi, end: endCfi, w: fw, h: fh } : null;
+          const fs = prefs.current.size;
+          anchorEndRef.current = endCfi ? { cfi, end: endCfi, w: fw, h: fh, fs } : null;
           lastLocRef.current = at;
           setAtLoc(at);
           try {
-            localStorage.setItem(`ll-pos:${childId || "parent"}:${bookId}`, JSON.stringify({ cfi, loc: at, page: pageRef.current, total: totalRef.current, end: endCfi, w: fw, h: fh }));
+            localStorage.setItem(`ll-pos:${childId || "parent"}:${bookId}`, JSON.stringify({ cfi, loc: at, page: pageRef.current, total: totalRef.current, end: endCfi, w: fw, h: fh, fs }));
           } catch { /* private mode */ }
           turningRef.current = false;
           dirRef.current = 1;
@@ -1123,7 +1151,7 @@ export default function Reader({
           try {
             const sp = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
             if (restoreTarget && sp?.cfi === restoreTarget && typeof sp.end === "string" && Number.isFinite(sp.w) && Number.isFinite(sp.h)) {
-              anchorEndRef.current = { cfi: restoreTarget, end: sp.end, w: sp.w, h: sp.h };
+              anchorEndRef.current = { cfi: restoreTarget, end: sp.end, w: sp.w, h: sp.h, fs: Number.isFinite(sp.fs) ? sp.fs : undefined };
             }
           } catch { /* private mode */ }
           const landedEarly = !!restoreTarget
