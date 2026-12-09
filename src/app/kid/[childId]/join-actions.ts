@@ -93,7 +93,8 @@ export async function joinClassAsKid(formData: FormData) {
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath(`/kid/${childId}`);
-  redirect(`/kid/${childId}?join=ok&class=${encodeURIComponent(klass.name)}`);
+  // P203: the kid page looks the class up from this id (a class this kid is enrolled in); no name text in the URL.
+  redirect(`/kid/${childId}?join=ok&class=${klass.id}`);
 }
 
 export async function dismissNotice(formData: FormData) {

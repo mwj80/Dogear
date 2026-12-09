@@ -104,7 +104,6 @@ export default async function KidHomePage({
   const isOwnSession = session === childId;
   const requested = query.requested === "1";
   const join = query.join;
-  const joinedClass = query.class ? decodeURIComponent(query.class) : "";
   const db = sql();
   await ensurePageLog();
   await ensureSchema();
@@ -292,6 +291,20 @@ export default async function KidHomePage({
   const chartMax = Math.max(goal, ...last14.map((d) => d.pages), 1);
   // P130: classes the kid has joined that have no assignments yet were invisible (only classes with
   // assignments were listed), so a kid who just joined saw nothing but a one-time banner.
+  // P203: "Joined X." names the class from its id (?class=<class id>), only if this kid is enrolled in it.
+  // No class text is taken from the URL; a failed lookup says "the class".
+  let joinedClass = "";
+  if (query.join === "ok" && isUuid(String(query.class ?? ""))) {
+    try {
+      const joined = (await db`
+        SELECT cl.name FROM enrollments e JOIN classes cl ON cl.id = e.class_id
+        WHERE e.child_id = ${childId}::uuid AND e.class_id = ${String(query.class)}::uuid LIMIT 1
+      `) as { name: string }[];
+      joinedClass = String(joined[0]?.name ?? "");
+    } catch {
+      // generic wording below
+    }
+  }
   const enrolledRows = (await db`
     SELECT cl.name AS class_name
     FROM enrollments e JOIN classes cl ON cl.id = e.class_id
@@ -532,7 +545,7 @@ export default async function KidHomePage({
       )}
       {join === "ok" && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked">Joined {joinedClass}.{kid.household_id ? " Your parent has been notified." : ""}</p>
+          <p className="unlocked">Joined {joinedClass || "the class"}.{kid.household_id ? " Your parent has been notified." : ""}</p>
         </div>
       )}
       {join === "bad" && (
