@@ -56,6 +56,7 @@ export type ReviewInput = {
     newPages: number | null; // pages of new reading the goal needs, when known
     goalLabel: string;
     creditedPages: number | null;
+    cardValueCents?: number | null; // P231: the release's gift-card amount, shown when no family charge is recorded
   };
   sameCardFamilies: string[];
   fingerprintsKnown: number;
@@ -141,9 +142,17 @@ export function buildReview(i: ReviewInput): Review {
   if (first) {
     pat.push({ label: "Reward timing", text: `Reward created ${spanText(rewardAt - first.t)} after the first load.`, flag: "info" });
   }
+  // P231: a gift-card reward with no recorded family charge (cost_cents 0, for example a QA seed) used to read
+  // "costs the family $0.00". Show the card value instead, and say that no family charge is recorded.
+  const cardValue = i.reward.cardValueCents != null && i.reward.cardValueCents > 0 ? i.reward.cardValueCents : null;
   pat.push({
     label: "Reward price vs goal",
-    text: `${i.reward.faceValue} costs the family ${usd(i.reward.costCents)}; goal: ${i.reward.goalLabel}.`,
+    text:
+      i.reward.costCents === 0
+        ? cardValue != null
+          ? `${i.reward.faceValue}: card value ${usd(cardValue)} (no family charge recorded); goal: ${i.reward.goalLabel}.`
+          : `${i.reward.faceValue} (no family charge recorded); goal: ${i.reward.goalLabel}.`
+        : `${i.reward.faceValue} costs the family ${usd(i.reward.costCents)}; goal: ${i.reward.goalLabel}.`,
     flag: "info"
   });
   const loadedFast = loadAts.filter((l) => l.t - signup <= NEW_ACCOUNT_MS).reduce((n, l) => n + l.amountCents, 0);
@@ -164,11 +173,16 @@ export function buildReview(i: ReviewInput): Review {
   });
   if (i.reward.unlockedAt) {
     const span = new Date(i.reward.unlockedAt).getTime() - rewardAt;
-    const pages = i.reward.creditedPages ?? i.reward.newPages ?? 0;
+    // P231: judged on the goal size, not the running credited total (page_log is kept per day, so pages read days
+    // after the unlock were counted and a normal card read "44 pages reached 0 seconds after the reward was created").
+    // The running count stays on the "Pages credited" line above.
+    const goalPages = i.reward.newPages ?? i.reward.creditedPages;
+    const pages = goalPages ?? 0;
+    const goalText = goalPages != null ? ` (goal: ${goalPages} ${goalPages === 1 ? "page" : "pages"})` : "";
     rd.push(
       pages >= PAID_MIN_GOAL_PAGES && span < FAST_UNLOCK_MS
-        ? { label: "Speed", text: `${pages} pages reached ${spanText(span)} after the reward was created. That is faster than a person normally reads.`, flag: "check" }
-        : { label: "Speed", text: `Unlocked ${spanText(span)} after the reward was created.`, flag: "ok" }
+        ? { label: "Speed", text: `Unlocked ${spanText(span)} after the reward was created${goalText}. That is faster than a person normally reads.`, flag: "check" }
+        : { label: "Speed", text: `Unlocked ${spanText(span)} after the reward was created${goalText}.`, flag: "ok" }
     );
   } else {
     rd.push({ label: "Speed", text: "Not unlocked yet.", flag: "info" });
@@ -365,6 +379,7 @@ export async function loadReviewSignals(releaseIds: string[]): Promise<Map<strin
         const rows = (await db`
           SELECT rr.id::text AS id, c.household_id::text AS household_id, c.id::text AS child_id,
                  r.face_value, r.cost_cents, r.created_at::text AS reward_created, r.unlocked_at::text AS unlocked_at,
+                 rr.amount_cents AS release_amount_cents,
                  r.criteria_type, r.scope, r.book_id::text AS book_id, r.criteria_json,
                  u.email, u.created_at::text AS account_created, h.frozen_reason
           FROM reward_releases rr
@@ -490,7 +505,8 @@ export async function loadReviewSignals(releaseIds: string[]): Promise<Map<strin
             unlockedAt: (c.card.unlocked_at as string | null) ?? null,
             newPages: c.newPages,
             goalLabel: c.goalLabel,
-            creditedPages: c.credited
+            creditedPages: c.credited,
+            cardValueCents: c.card.release_amount_cents != null ? Number(c.card.release_amount_cents) : null
           },
           sameCardFamilies: [...sameCard],
           fingerprintsKnown,
