@@ -12,6 +12,7 @@ import { searchGutendex, freshCatalogHits, relevantCatalogHits, localSearchTerms
 import { addOrBuyBook, addCatalogBook } from "../purchase-actions";
 import { ParentHeader } from "../header";
 import { shownError } from "@/lib/form-error";
+import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "Shop" };
 
@@ -22,7 +23,7 @@ function money(cents: number) {
 export default async function ParentShopPage({
   searchParams
 }: {
-  searchParams: Promise<{ q?: string; genre?: string; error?: string; es?: string; added?: string; title?: string; for?: string }>;
+  searchParams: Promise<{ q?: string; genre?: string; error?: string; es?: string; added?: string; kid?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -34,8 +35,6 @@ export default async function ParentShopPage({
   const terms = localSearchTerms(q).join(" ");
   const genre = String(params.genre ?? "").trim();
   const error = shownError(params.error, params.es);
-  const addedTitle = params.added === "1" ? String(params.title ?? "").trim() : "";
-  const addedFor = String(params.for ?? "").trim();
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
@@ -69,6 +68,29 @@ export default async function ParentShopPage({
     ORDER BY COALESCE(series, title), series_number NULLS LAST, title
   `) as { id: string; slug: string; title: string; author: string; genre: string; price_cents: number; series: string | null; series_number: number | null; teaser: string | null; cover_url: string | null; age_min: number | null; age_max: number | null; publisher: string | null; source: string | null; drm_required: boolean }[];
 
+  // P197: the "added" banner is built from ids (?added=<book id>&kid=<kid id>), never from URL text.
+  // The book must be on the shelf of a kid in this family, and the kid must belong to this family.
+  let added: { title: string | null; kid: string | null } | null = null;
+  if (isUuid(String(params.added ?? ""))) {
+    added = { title: null, kid: null };
+    try {
+      const kidParam = isUuid(String(params.kid ?? "")) ? String(params.kid) : null;
+      const rows = (await db`
+        SELECT b.title,
+               (SELECT c.display_name FROM children c JOIN kid_books kb ON kb.child_id = c.id AND kb.book_id = b.id
+                WHERE c.id = ${kidParam}::uuid AND c.household_id = ${household.household_id}::uuid LIMIT 1) AS kid
+        FROM books b
+        WHERE b.id = ${String(params.added)}::uuid
+          AND EXISTS (SELECT 1 FROM kid_books kb JOIN children c ON c.id = kb.child_id
+                      WHERE kb.book_id = b.id AND c.household_id = ${household.household_id}::uuid)
+        LIMIT 1
+      `) as { title: string; kid: string | null }[];
+      if (rows[0]) added = { title: String(rows[0].title ?? "").trim() || null, kid: String(rows[0].kid ?? "").trim() || null };
+    } catch {
+      // lookup failed: the generic message below
+    }
+  }
+
   const catalogResult = q ? await searchGutendex({ q, allowAdult: true }) : { hits: [] };
   // Only books this family can see count as already in LitLoot; another family's import is not
   // hidden from the Project Gutenberg results, so adding it links this family to the shared row.
@@ -101,9 +123,13 @@ export default async function ParentShopPage({
       {error && (
         <div className="warning">{error}</div>
       )}
-      {addedTitle && (
+      {added && (
         <div className="warning" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>
-          {addedFor ? <>Added {addedTitle} to {addedFor}'s library.</> : <>Added {addedTitle} to your library.</>}
+          {added.title
+            ? added.kid
+              ? <>Added {added.title} to {added.kid}&apos;s library.</>
+              : <>Added {added.title} to your library.</>
+            : <>Book added to the library.</>}
         </div>
       )}
 

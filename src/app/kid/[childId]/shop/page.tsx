@@ -20,7 +20,7 @@ export default async function KidShopPage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ q?: string; genre?: string; error?: string; es?: string; added?: string; title?: string }>;
+  searchParams: Promise<{ q?: string; genre?: string; error?: string; es?: string; added?: string }>;
 }) {
   const { childId } = await params;
   await assertKidAccess(childId);
@@ -33,10 +33,26 @@ export default async function KidShopPage({
   const terms = localSearchTerms(q).join(" ");
   const genre = String(filters.genre ?? "").trim();
   const error = shownError(filters.error, filters.es);
-  const addedTitle = filters.added === "1" ? String(filters.title ?? "").trim() : "";
   const db = sql();
   await ensureSchema();
   await ensureClassics();
+  // P197: the "added" banner is built from the book id (?added=<book id>), never from URL text. The book
+  // must be on this kid's own shelf.
+  let added: { title: string | null } | null = null;
+  if (isUuid(String(filters.added ?? ""))) {
+    added = { title: null };
+    try {
+      const rows = (await db`
+        SELECT b.title FROM books b
+        WHERE b.id = ${String(filters.added)}::uuid
+          AND EXISTS (SELECT 1 FROM kid_books kb WHERE kb.book_id = b.id AND kb.child_id = ${childId}::uuid)
+        LIMIT 1
+      `) as { title: string }[];
+      if (rows[0]) added = { title: String(rows[0].title ?? "").trim() || null };
+    } catch {
+      // lookup failed: the generic message below
+    }
+  }
 
   const kids = await db`
     SELECT id, display_name,
@@ -125,8 +141,10 @@ export default async function KidShopPage({
       {error && (
         <div className="warning">{error}</div>
       )}
-      {addedTitle && (
-        <div className="warning" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>Added {addedTitle} to your library.</div>
+      {added && (
+        <div className="warning" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>
+          {added.title ? <>Added {added.title} to your library.</> : <>Book added to your library.</>}
+        </div>
       )}
 
       <form key={`${q}|${genre}`} method="get" className="card" style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
