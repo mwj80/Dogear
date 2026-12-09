@@ -275,6 +275,17 @@ export async function addCatalogBook(formData: FormData) {
     }
     if (!bookId) fail(back, "Could not add that book.");
 
+    // P233: this adds a book for free, so it must be a free book. A Gutenberg id whose title and author match a
+    // priced LitLoot copy (Pride and Prejudice, Treasure Island at 50 cents) used to put that priced copy on the
+    // shelf with no charge. The shop never shows that button for such a book; a hand-made form post did it.
+    const terms = await db`
+      SELECT price_cents, COALESCE(drm_required, false) AS drm, COALESCE(license_status, 'available') AS license
+      FROM books WHERE id = ${bookId}::uuid LIMIT 1
+    `;
+    const t = terms[0] as { price_cents: number; drm: boolean; license: string } | undefined;
+    if (!t || t.drm || t.license !== "available") fail(back, "That book is not available in LitLoot.");
+    if (Number(t.price_cents || 0) > 0) fail(back, "That book is in the LitLoot shop. Get it from the shop list.");
+
     await db`
       INSERT INTO kid_books (child_id, book_id, purchased_by)
       VALUES (${childId}::uuid, ${bookId}::uuid, ${by})
