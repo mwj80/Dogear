@@ -248,7 +248,7 @@ async function holdReason(release: {
         AND rr.id <> ${release.id}::uuid
         AND rr.status <> 'canceled'
         AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
-        AND (rr.ordered_at IS NOT NULL OR rr.review_result = 'approved')
+        AND (rr.ordered_at IS NOT NULL OR rr.review_result IN ('approved', 'approved_review'))
       LIMIT 1
     `;
     if (!prior[0]) return { reason: "first_review", until: null };
@@ -267,8 +267,9 @@ async function holdReason(release: {
 
   // Gift cards can only be paid from loads that have cleared, net of refunds and
   // disputes and of gift cards already ordered. Loads from before P91 have no
-  // available_at and count as cleared. A card an admin approved skips the wait:
+  // available_at and count as cleared. A first card an admin approved skips the wait:
   // its loads count as cleared (reversals and cards already sent still count).
+  // P172: a $25-and-up review approval ('approved_review') does not skip it.
   const approved = release.review_result === "approved";
   const funds = await db`
     SELECT

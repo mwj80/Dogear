@@ -53,7 +53,11 @@ export async function approveRelease(formData: FormData) {
   const db = sql();
   const rows = await db`
     UPDATE reward_releases rr
-    SET reviewed_at = now(), review_result = 'approved', identifier = 'checking'
+    -- P172: only a first-card approval skips the funds wait ('approved'); a $25-and-up review
+    -- approval ('approved_review') still waits for the family's funds to clear.
+    SET reviewed_at = now(),
+        review_result = CASE WHEN rr.identifier = 'first_review' THEN 'approved' ELSE 'approved_review' END,
+        identifier = 'checking'
     FROM rewards r
     WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held' AND rr.identifier IN ('first_review', 'review')
       AND r.id = rr.reward_id
