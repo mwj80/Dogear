@@ -90,6 +90,40 @@ export async function approveRelease(formData: FormData) {
   redirect(`/admin?done=${householdId ? "approved" : "noop"}&r=${releaseId}`);
 }
 
+// P195: admin "send now" for a card held by the family's 7-day limit (weekly_cap) or the new-family
+// daily limit (new_family_cap). Modeled on the site_cap path above: it skips that ONE limit only.
+// Frozen families, funds clearing, the family daily limit, review, first-card review, large-load
+// review and the site-wide limit are all re-checked, and no refund is made: if another hold
+// applies, the card stays held with that reason.
+export async function sendReleaseNow(formData: FormData) {
+  await requireAdmin();
+  const releaseId = String(formData.get("release_id") ?? "");
+  if (!isUuid(releaseId)) return;
+  const db = sql();
+  let householdId: string | undefined;
+  let skip: "weekly" | "new_family" | null = null;
+  for (const which of ["weekly", "new_family"] as const) {
+    const identifier = which === "weekly" ? "weekly_cap" : "new_family_cap";
+    const queued = await db`
+      UPDATE reward_releases rr
+      SET identifier = 'checking'
+      FROM rewards r
+      WHERE rr.id = ${releaseId}::uuid AND rr.status = 'held' AND rr.identifier = ${identifier}
+        AND r.id = rr.reward_id
+        AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
+      RETURNING r.household_id::text AS household_id
+    `;
+    householdId = (queued[0] as { household_id?: string } | undefined)?.household_id;
+    if (householdId) { skip = which; break; }
+  }
+  if (householdId && skip) {
+    await tryOrderRelease(releaseId, skip === "weekly" ? { skipWeeklyCap: true } : { skipNewFamilyCap: true });
+  }
+  revalidatePath("/admin");
+  revalidatePath("/parent");
+  redirect(`/admin?done=${householdId ? "sent_now" : "noop"}&r=${releaseId}`);
+}
+
 // P189: approve a large load that went to review. It then counts like any other load (its normal
 // funds hold still applies), and the family's held gift cards are re-checked.
 export async function approveLoad(formData: FormData) {

@@ -253,7 +253,7 @@ async function holdReason(release: {
   reviewed_at: string | null;
   review_result?: string | null;
   product_id?: string | null;
-}, opts: { skipSiteCap?: boolean } = {}): Promise<{ reason: HoldReason; until: string | null } | null> {
+}, opts: { skipSiteCap?: boolean; skipWeeklyCap?: boolean; skipNewFamilyCap?: boolean } = {}): Promise<{ reason: HoldReason; until: string | null } | null> {
   const db = sql();
   if (await isHouseholdFrozen(release.household_id)) return { reason: "frozen", until: null };
 
@@ -362,7 +362,8 @@ async function holdReason(release: {
 
   // P189: rolling 7-day ceiling per family ($200 until the family's first load is 60 days old, then
   // $250). A card that would go over waits until enough of the week's earlier cards are 7 days old.
-  {
+  // P195: an admin "send now" on a weekly_cap card skips this one limit only (opts.skipWeeklyCap).
+  if (!opts.skipWeeklyCap) {
     const ceiling = age.weekly_older ? PAYOUT_RULES.weeklyPayoutCapOlderCents : PAYOUT_RULES.weeklyPayoutCapCents;
     const week = (await db`
       SELECT COALESCE(rr.amount_cents, 0)::int AS cents, (rr.ordered_at + interval '7 days')::text AS frees_at
@@ -390,7 +391,8 @@ async function holdReason(release: {
   // P188: a separate daily limit across all new families (first load under newFamilyDays old, or no
   // load yet). A card from a new family that would take today's new-family total over it waits in the
   // queue until the next ET day. Not sticky, like the site-wide limit.
-  if (!age.older) {
+  // P195: admin send-now on a new_family_cap card skips this one limit only (opts.skipNewFamilyCap).
+  if (!age.older && !opts.skipNewFamilyCap) {
     const fresh = await db`
       SELECT COALESCE(SUM(rr.amount_cents), 0)::int AS cents,
              ((((now() AT TIME ZONE 'America/New_York')::date + 1)::timestamp) AT TIME ZONE 'America/New_York')::text AS next_day
@@ -439,7 +441,7 @@ async function holdReason(release: {
  * Tremendous fails right after a shortfall was covered.
  */
 type OrderResult = "skipped" | "ordered" | "failed" | HoldReason;
-type OrderOpts = { onFailure?: "failed" | "refund_shortfall"; shortfallCents?: number; skipSiteCap?: boolean; retried?: boolean };
+type OrderOpts = { onFailure?: "failed" | "refund_shortfall"; shortfallCents?: number; skipSiteCap?: boolean; skipWeeklyCap?: boolean; skipNewFamilyCap?: boolean; retried?: boolean };
 
 export async function tryOrderRelease(releaseId: string, opts: OrderOpts = {}): Promise<OrderResult> {
   const result = await tryOrderReleaseOnce(releaseId, opts);
@@ -489,7 +491,7 @@ async function tryOrderReleaseOnce(releaseId: string, opts: OrderOpts = {}): Pro
   // F1 belt: order exactly the amount that was recorded for the caps and the review, never a newer one.
   const orderAmount = amountCents / 100;
 
-  const hold = await holdReason({ ...row, amount_cents: amountCents, product_id: productId ?? null }, { skipSiteCap: opts.skipSiteCap });
+  const hold = await holdReason({ ...row, amount_cents: amountCents, product_id: productId ?? null }, { skipSiteCap: opts.skipSiteCap, skipWeeklyCap: opts.skipWeeklyCap, skipNewFamilyCap: opts.skipNewFamilyCap });
   if (hold) {
     if (hold.reason === "site_cap") await notifySitePause(row.id, amountCents);
     await db`
@@ -520,7 +522,7 @@ async function tryOrderReleaseOnce(releaseId: string, opts: OrderOpts = {}): Pro
   // order, going past the daily cap or the funds. Now that this card's mark is written, check
   // again. A card that marks later always sees every earlier mark, so at most the ones that fit
   // go through. Cards that collide step back and are tried again once after a short random pause.
-  const verify = await holdReason({ ...row, amount_cents: amountCents, product_id: productId ?? null }, { skipSiteCap: opts.skipSiteCap });
+  const verify = await holdReason({ ...row, amount_cents: amountCents, product_id: productId ?? null }, { skipSiteCap: opts.skipSiteCap, skipWeeklyCap: opts.skipWeeklyCap, skipNewFamilyCap: opts.skipNewFamilyCap });
   if (verify) {
     if (verify.reason === "site_cap") await notifySitePause(row.id, amountCents);
     await db`

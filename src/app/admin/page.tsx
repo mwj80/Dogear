@@ -3,7 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { isAdmin } from "@/lib/admin";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { updateRates, approveRelease, approveLoad, rejectRelease, unfreezeHousehold } from "./actions";
+import { updateRates, approveRelease, approveLoad, rejectRelease, sendReleaseNow, unfreezeHousehold } from "./actions";
 import { PAYOUT_RULES, holdText } from "@/lib/payout-rules";
 import { addCatalogBook } from "../parent/catalog-actions";
 import { isUuid } from "@/lib/ids";
@@ -109,7 +109,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
       let row: Record<string, unknown> | null = null;
       if (sp.done === "unfrozen") {
         row = ((await db`SELECT u.email FROM households h JOIN users u ON u.id = h.parent_user_id WHERE h.id = ${sp.r}::uuid`)[0] as Record<string, unknown>) ?? null;
-      } else if (sp.done === "approved" || sp.done === "rejected") {
+      } else if (sp.done === "approved" || sp.done === "sent_now" || sp.done === "rejected") {
         row = ((await db`
           SELECT rr.face_value, rr.status, rr.identifier, c.display_name AS kid,
                  COALESCE((SELECT SUM(l.amount_cents) FROM ledger l WHERE l.reward_id = rr.reward_id AND l.kind = 'adjust' AND l.note = 'Gift card canceled after freeze (credit)'), 0)::int AS credited_cents
@@ -190,7 +190,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
 
       <h2 style={{ marginTop: "2rem" }}>Gift cards on hold</h2>
       <p className="muted">
-        A family's first gift card waits here for approval, and Approve sends it right away (no funds wait) unless the family is frozen. Later cards wait for funds to clear ({holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families, {PAYOUT_RULES.holdHoursEstablished > 0 ? holdText(PAYOUT_RULES.holdHoursEstablished) : "no wait"} once established) or for the {usd(PAYOUT_RULES.dailyPayoutCapCents)} daily limit. Families past their first {PAYOUT_RULES.newFamilyDays} days also send cards of ${PAYOUT_RULES.reviewAtOrAboveCents / 100} or more here for review (Approve still waits for the family's funds to clear), and money from a card the family never used before waits {holdText(PAYOUT_RULES.newCardHoldHours)}. Once all families' gift cards today pass {usd(PAYOUT_RULES.siteDailyPayoutCapCents)}, new cards queue here until midnight ET; Approve sends one now. Reject cancels the card and returns its cost to the family balance.
+        A family's first gift card waits here for approval, and Approve sends it right away (no funds wait) unless the family is frozen. Later cards wait for funds to clear ({holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families, {PAYOUT_RULES.holdHoursEstablished > 0 ? holdText(PAYOUT_RULES.holdHoursEstablished) : "no wait"} once established) or for the {usd(PAYOUT_RULES.dailyPayoutCapCents)} daily limit. Families past their first {PAYOUT_RULES.newFamilyDays} days also send cards of ${PAYOUT_RULES.reviewAtOrAboveCents / 100} or more here for review (Approve still waits for the family's funds to clear), and money from a card the family never used before waits {holdText(PAYOUT_RULES.newCardHoldHours)}. Once all families' gift cards today pass {usd(PAYOUT_RULES.siteDailyPayoutCapCents)}, new cards queue here until midnight ET; Approve sends one now. Send now sends a card waiting on the family 7-day limit or the new-family daily limit past that one limit only (funds, review, the family daily limit and the site-wide limit still apply). Reject cancels the card and returns its cost to the family balance.
       </p>
       {held.length === 0 ? (
         <p className="muted">Nothing on hold.</p>
@@ -242,6 +242,12 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
                   <form action={approveRelease}>
                     <input type="hidden" name="release_id" value={r.id} />
                     <button type="submit" className="btn btn-sm">Approve</button>
+                  </form>
+                )}
+                {(r.identifier === "weekly_cap" || r.identifier === "new_family_cap") && (
+                  <form action={sendReleaseNow}>
+                    <input type="hidden" name="release_id" value={r.id} />
+                    <button type="submit" className="btn btn-sm">Send now</button>
                   </form>
                 )}
                 <form action={rejectRelease}>

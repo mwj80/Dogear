@@ -204,19 +204,27 @@ export function flashMessage(
   if (kind === "unfrozen") return row?.email ? `Unfrozen: ${row.email} can use LitLoot again.` : null;
   if (!row || !row.face_value) return null;
   const card = `${row.face_value} for ${row.kid ?? "the kid"}`;
-  if (kind === "approved") {
-    if (row.status === "pending" || row.status === "sent") return `Approved: ${card} was sent.`;
+  if (kind === "approved" || kind === "sent_now") {
+    // P195: "Send now" is the admin button for cards held by the weekly or new-family limit.
+    const verb = kind === "sent_now" ? "Sent now" : "Approved";
+    if (row.status === "pending" || row.status === "sent") return `${verb}: ${card} was sent.`;
     if (row.status === "held") {
       const why =
         row.identifier === "clearing" ? "the family's funds are still clearing"
           : row.identifier === "daily_cap" ? "the daily limit is reached, so it sends tomorrow"
             : row.identifier === "site_cap" ? "the site-wide daily limit is reached, so it sends tomorrow"
-            : row.identifier === "frozen" ? "the family is frozen"
-              : "it is still being checked";
-      return `Approved: ${card} is approved but not sent yet because ${why}.`;
+              : row.identifier === "weekly_cap" ? "the family's 7-day limit is still reached"
+                : row.identifier === "new_family_cap" ? "the new-family daily limit is still reached"
+                  : row.identifier === "load_review" ? "a large load is waiting for approval"
+                    : row.identifier === "first_review" || row.identifier === "review" ? "it still needs review"
+                      : row.identifier === "frozen" ? "the family is frozen"
+                        : "it is still being checked";
+      return kind === "sent_now"
+        ? `Sent now: ${card} is still on hold because ${why}.`
+        : `Approved: ${card} is approved but not sent yet because ${why}.`;
     }
-    if (row.status === "failed") return `Approved, but ordering ${card} failed. It needs a retry from the parent page.`;
-    return `Approved: ${card} is being processed.`;
+    if (row.status === "failed") return kind === "sent_now" ? `Send now: ordering ${card} failed. It needs a retry from the parent page.` : `Approved, but ordering ${card} failed. It needs a retry from the parent page.`;
+    return `${verb}: ${card} is being processed.`;
   }
   if (kind === "rejected") {
     return Number(row.credited_cents ?? 0) > 0
