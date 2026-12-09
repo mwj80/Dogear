@@ -1,7 +1,8 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 
+// P174: fail closed. With ADMIN_EMAILS unset or empty, nobody is an admin (no default address).
 function adminEmails() {
-  const raw = process.env.ADMIN_EMAILS || "admin@litloot.net";
+  const raw = process.env.ADMIN_EMAILS ?? "";
   return new Set(
     raw
       .split(",")
