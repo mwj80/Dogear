@@ -242,6 +242,8 @@ export default function Reader({
   const renditionRef = useRef<EpubRendition | null>(null);
   const bookRef = useRef<EpubBook | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // P183: set once the Kid Home link has saved and started the move to Kid Home.
+  const leftRef = useRef(false);
   const [page, setPage] = useState(startLocation + 1);
   const viewRef = useRef(startLocation + 1);
   const lastCfiRef = useRef<string | null>(null);
@@ -1419,7 +1421,11 @@ export default function Reader({
       storeSpl();
       credit();
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      if (childId) void saveProgress(payload());
+      // P183: after the Kid Home link (leave below) has saved, this unmount runs once Kid Home is
+      // already the page, so a save sent from here goes to Kid Home's address, where the server does
+      // not run it and answers with a non-action reply ("An unexpected response was received from the
+      // server" in the console). That save never reached the database, so skipping it changes nothing.
+      if (childId && !leftRef.current) void saveProgress(payload());
     };
   }, [bookId, childId]);
 
@@ -1438,6 +1444,7 @@ export default function Reader({
           });
         }
       } finally {
+        leftRef.current = true;
         router.push(href);
       }
     }
