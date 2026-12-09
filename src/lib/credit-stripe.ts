@@ -112,9 +112,10 @@ export async function creditStripeSession(session: Session) {
   // before waits newCardHoldHours before the money can pay for gift cards. If
   // Stripe can't tell us the card, it is treated as new. First-week families keep
   // their rules above.
-  let fingerprint: string | null = null;
+  // F2: store the card fingerprint for every load, first week included, so a dispute can find the
+  // other families that used the same card. Only families past their first week get the new-card hold.
+  const fingerprint: string | null = await sessionCardFingerprint(session.id);
   if (h?.old_enough) {
-    fingerprint = await sessionCardFingerprint(session.id);
     const seen = fingerprint ? await householdHasSeenCard(householdId, session.id, fingerprint) : false;
     if (!seen && PAYOUT_RULES.newCardHoldHours > holdHours) {
       holdHours = PAYOUT_RULES.newCardHoldHours;

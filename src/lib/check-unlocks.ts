@@ -54,18 +54,23 @@ export function streakEndingToday(
   return streak;
 }
 
-async function spendAndUnlock(reward: RewardRow, note: string) {
+async function spendAndUnlock(loaded: RewardRow, note: string): Promise<RewardRow | false> {
   const db = sql();
 
-  // Claim first so a second check cannot spend again.
+  // Claim first so a second check cannot spend again. F1: take the cost, card and face value from
+  // the row the claim actually changed, not from the copy read earlier in the loop. A parent edit
+  // that landed in between would otherwise leave the debit, the recorded amount and the caps on the
+  // old value.
   const claimed = await db`
     UPDATE rewards
     SET status = 'unlocked',
         unlocked_at = now()
-    WHERE id = ${reward.id}::uuid AND status = 'active'
-    RETURNING id
+    WHERE id = ${loaded.id}::uuid AND status = 'active'
+    RETURNING cost_cents, face_value, reward_type, criteria_json
   `;
-  if (!claimed[0]) return false;
+  const fresh = claimed[0] as Pick<RewardRow, "cost_cents" | "face_value" | "reward_type" | "criteria_json"> | undefined;
+  if (!fresh) return false;
+  const reward: RewardRow = { ...loaded, ...fresh };
 
   const cost = Number(reward.cost_cents);
   const debit = await db`
@@ -101,7 +106,7 @@ async function spendAndUnlock(reward: RewardRow, note: string) {
     SET shortfall_cents = ${shortfall}
     WHERE id = ${reward.id}::uuid
   `;
-  return true;
+  return reward;
 }
 
 function providerFor(rewardType: string) {
@@ -327,6 +332,8 @@ export async function tryOrderRelease(
   const productId = json.tremendous_product_id as string | undefined;
   const amount = Number(json.tremendous_amount || 0) || Math.max(1, Number(row.cost_cents || 0) / 100 || 5);
   const amountCents = row.amount_cents || Math.round(amount * 100);
+  // F1 belt: order exactly the amount that was recorded for the caps and the review, never a newer one.
+  const orderAmount = amountCents / 100;
 
   const hold = await holdReason({ ...row, amount_cents: amountCents }, { skipSiteCap: opts.skipSiteCap });
   if (hold) {
@@ -378,7 +385,7 @@ export async function tryOrderRelease(
   let link: string | null = null;
   try {
     link = await createTremendousLink({
-      amount,
+      amount: orderAmount,
       productId,
       recipientName: recipient.name,
       recipientEmail: recipient.email,
@@ -599,7 +606,7 @@ export async function checkUnlocks(
           await sendEmail({
             to,
             subject: "LitLoot: a reward unlocked",
-            text: "A reward unlocked for one of your kids.\n\n" + reward.face_value + "\n\nOpen LitLoot to see the code."
+            text: "A reward unlocked for one of your kids.\n\n" + claimed.face_value + "\n\nOpen LitLoot to see the code."
           });
         }
       } catch (e) {
@@ -607,8 +614,8 @@ export async function checkUnlocks(
       }
     }
     if (!claimed) continue;
-    await queueRelease(reward, childId);
-    unlocked.push({ id: reward.id, face_value: reward.face_value });
+    await queueRelease(claimed, childId);
+    unlocked.push({ id: claimed.id, face_value: claimed.face_value });
   }
   if (unlocked.length > 0) {
     try {
