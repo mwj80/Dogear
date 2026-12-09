@@ -6,7 +6,7 @@ import { createTremendousLink, getTremendousOrderLink } from "./tremendous";
 import { sendEmail } from "./email";
 import { dayIn, dayOfIn, shiftDay } from "./today";
 import { childTimeZone } from "./family-time-zone";
-import { isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
+import { cancelIfFrozen, isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
 import { PAYOUT_RULES, REWARD_LIMITS, PAID_REWARD_TYPES } from "./payout-rules";
 import { brandOfProduct } from "./curated-rewards";
 
@@ -435,10 +435,32 @@ async function holdReason(release: {
  * onFailure "refund_shortfall" keeps the old releaseAwaitingFunds behaviour when
  * Tremendous fails right after a shortfall was covered.
  */
-export async function tryOrderRelease(
-  releaseId: string,
-  opts: { onFailure?: "failed" | "refund_shortfall"; shortfallCents?: number; skipSiteCap?: boolean; retried?: boolean } = {}
-) {
+type OrderResult = "skipped" | "ordered" | "failed" | HoldReason;
+type OrderOpts = { onFailure?: "failed" | "refund_shortfall"; shortfallCents?: number; skipSiteCap?: boolean; retried?: boolean };
+
+export async function tryOrderRelease(releaseId: string, opts: OrderOpts = {}): Promise<OrderResult> {
+  const result = await tryOrderReleaseOnce(releaseId, opts);
+  // P192: a freeze that landed while this card was 'ordering' skipped it. Now that the card has a
+  // final state, run the freeze cancel pass again if the household is frozen.
+  if (result === "ordered" || result === "failed" || result === "frozen") {
+    try {
+      const rows = await sql()`
+        SELECT r.household_id::text AS household_id
+        FROM reward_releases rr JOIN rewards r ON r.id = rr.reward_id
+        JOIN households h ON h.id = r.household_id
+        WHERE rr.id = ${releaseId}::uuid AND h.frozen_at IS NOT NULL
+        LIMIT 1
+      `;
+      const frozenHousehold = (rows[0] as { household_id?: string } | undefined)?.household_id;
+      if (frozenHousehold) await cancelIfFrozen(frozenHousehold);
+    } catch (e) {
+      console.error("freeze check after order failed", releaseId, e instanceof Error ? e.message : e);
+    }
+  }
+  return result;
+}
+
+async function tryOrderReleaseOnce(releaseId: string, opts: OrderOpts = {}): Promise<OrderResult> {
   const db = sql();
   const claimed = await db`
     UPDATE reward_releases rr

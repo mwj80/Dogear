@@ -85,6 +85,24 @@ export async function freezeHousehold(householdId: string, reason: string) {
 }
 
 /**
+ * P192: freezeHousehold's cancel pass skips a card that is mid-order ('ordering'). Whoever finishes
+ * that order calls this afterwards: if the household is frozen by then, the same cancel pass runs
+ * again and now sees the card in its final state (pending with a link, failed, or held). Tremendous
+ * refuses to cancel a redeemed card, so a redeemed card is kept. The status-guarded updates and the
+ * once-per-reward credit in creditBack mean a second pass never refunds twice. Never throws.
+ */
+export async function cancelIfFrozen(householdId: string | null | undefined) {
+  if (!householdId) return null;
+  try {
+    if (!(await isHouseholdFrozen(householdId))) return null;
+    return await cancelOpenReleases(householdId);
+  } catch (e) {
+    console.error("cancel after freeze failed", householdId, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/**
  * Cancel a frozen household's gift cards where possible.
  * - Not ordered yet (awaiting_funds): marked canceled, nothing to call.
  * - Ordered (pending, sent, failed with an order, unmatched): ask Tremendous to cancel
@@ -92,7 +110,7 @@ export async function freezeHousehold(householdId: string, reason: string) {
  *   and are counted as kept.
  * - sent (marked "Reward used") is treated like pending: marking a card used
  *   proves nothing about redemption, so Tremendous is asked too (P101).
- * - ordering (in flight) is left alone.
+ * - ordering (in flight) is left alone here; P192: the order path calls cancelIfFrozen when it ends.
  */
 export async function cancelOpenReleases(householdId: string) {
   const db = sql();

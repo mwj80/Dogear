@@ -7,7 +7,7 @@ import { tryOrderRelease } from "@/lib/check-unlocks";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { revalidatePath } from "next/cache";
-import { isHouseholdFrozen } from "@/lib/fraud";
+import { cancelIfFrozen, isHouseholdFrozen } from "@/lib/fraud";
 
 /**
  * Retry a failed gift card. P107: a retry is a fresh order, so it goes through the same
@@ -43,6 +43,8 @@ export async function retryRelease(releaseId: string) {
   const existing = await getTremendousOrderLink(`reward-${row.reward_id}`);
   if (existing) {
     await db`UPDATE reward_releases SET status = 'pending', code = ${existing} WHERE id = ${releaseId}::uuid`;
+    // P192: if a freeze landed while this card was 'ordering', cancel it now like the freeze would.
+    await cancelIfFrozen(household.household_id);
     revalidatePath("/parent");
     return;
   }

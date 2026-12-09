@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { getTremendousOrderLink } from "./tremendous";
+import { cancelIfFrozen } from "./fraud";
 
 /** Recover stuck gift-card releases for one household by looking up existing
  *  Tremendous orders. Never POST /orders. Caps the batch so a dashboard load
@@ -46,13 +47,16 @@ export async function reconcileHouseholdReleases(householdId: string) {
         if (link) break;
       }
       if (!link) continue;
-      await db`
+      const linked = await db`
         UPDATE reward_releases
         SET status = 'pending', code = ${link}
         WHERE id = ${row.id}::uuid
           AND status IN ('ordering', 'failed')
           AND code IS NULL
+        RETURNING id
       `;
+      // P192: a card stuck in 'ordering' during a freeze is now pending; cancel it like the freeze would.
+      if (linked[0]) await cancelIfFrozen(householdId);
     } catch (err) {
       console.error(
         "reconcile release failed",
