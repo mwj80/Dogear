@@ -64,7 +64,14 @@ export function mapGutenbergGenre(subjects: unknown, bookshelves: unknown): LitL
       .map((x) => x.slice(0, 200).toLowerCase().replace(/science-fiction & fantasy/g, ""));
   const subj = clean(subjects);
   const shelves = clean(bookshelves);
-  return firstMatch(SUBJECT_RULES, subj) ?? firstMatch(SHELF_RULES, shelves) ?? firstMatch(SUBJECT_RULES, shelves);
+  // P225: a play collection can sit on the "Category: Poetry" shelf (Shakespeare's Complete Works does; its subject is
+  // "English drama"). When the book shows drama, that shelf alone does not make it Poetry: the Poetry rule is skipped
+  // for the shelves (both passes), so the other shelves decide (Shakespeare's Classics shelf gives Classic) or nothing
+  // is set. A "poetry"/"poems" subject still makes a book Poetry.
+  const drama = [...subj, ...shelves].some((t) => /\bdrama|\bplays\b/.test(t));
+  const shelfRules = drama ? SHELF_RULES.filter(([genre]) => genre !== "Poetry") : SHELF_RULES;
+  const shelfSubjectRules = drama ? SUBJECT_RULES.filter(([genre]) => genre !== "Poetry") : SUBJECT_RULES;
+  return firstMatch(SUBJECT_RULES, subj) ?? firstMatch(shelfRules, shelves) ?? firstMatch(shelfSubjectRules, shelves);
 }
 
 const GENRE_LOOKUP_TIMEOUT_MS = 2500;
