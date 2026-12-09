@@ -6,30 +6,53 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { creditStripeSession } from "@/lib/credit-stripe";
 import { ensureSchema } from "@/lib/ensure-schema";
+import { claimAttempts } from "@/lib/rate-limit";
+
+const CHECKOUT_SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9]{10,200}$/;
+const SUCCESS_LOOKUPS_PER_HOUR = 30;
+
+function NotCompleted() {
+  return (
+    <main>
+      <h1>Payment not completed</h1>
+      <p><Link href="/parent/funds">Back to Add Funds</Link></p>
+    </main>
+  );
+}
 
 export default async function FundsSuccessPage({
   searchParams
 }: {
-  searchParams: Promise<{ session_id?: string }>;
+  searchParams: Promise<{ session_id?: string | string[] }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
   const sessionId = params.session_id;
   if (!sessionId) redirect("/parent/funds");
+  // P212: a Checkout session id is `cs_test_` or `cs_live_` plus letters and digits. Anything else (or a
+  // list of ids, which Next gives for a repeated ?session_id=) is not looked up at Stripe.
+  if (typeof sessionId !== "string" || !CHECKOUT_SESSION_ID.test(sessionId)) {
+    return <NotCompleted />;
+  }
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   await ensureSchema();
 
-  const session = await stripe().checkout.sessions.retrieve(sessionId);
+  // P212: each page view is one Stripe API call, so they are limited per family (a normal visit is one or two),
+  // and a session Stripe does not know gives the same "not completed" page instead of an error page.
+  const limit = await claimAttempts([{ key: `fundsuccess:${household.household_id}`, max: SUCCESS_LOOKUPS_PER_HOUR, windowSeconds: 3600 }]);
+  if (limit.over) return <NotCompleted />;
+  let session: Awaited<ReturnType<ReturnType<typeof stripe>["checkout"]["sessions"]["retrieve"]>>;
+  try {
+    session = await stripe().checkout.sessions.retrieve(sessionId);
+  } catch (err) {
+    console.error("funds success: session lookup failed", err instanceof Error ? err.message : err);
+    return <NotCompleted />;
+  }
   if (session.payment_status !== "paid") {
-    return (
-      <main>
-        <h1>Payment not completed</h1>
-        <p><Link href="/parent/funds">Back to Add Funds</Link></p>
-      </main>
-    );
+    return <NotCompleted />;
   }
 
   const hid = session.metadata?.household_id;
