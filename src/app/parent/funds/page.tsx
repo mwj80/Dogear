@@ -67,6 +67,21 @@ export default async function AddFundsPage({
           </p>
         </div>
       )}
+      {error === "busy" && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p>You&apos;ve started a lot of checkouts in a short time. Please wait a while and try again.</p>
+        </div>
+      )}
+      {error === "checkcheck" && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p>We couldn&apos;t check your earlier checkouts just now. Please try again in a few minutes.</p>
+        </div>
+      )}
+      {error === "stripe_down" && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p>Payments could not be started just now. Please try again in a few minutes.</p>
+        </div>
+      )}
       {error === "stripe" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p>Payments are not configured yet.</p>

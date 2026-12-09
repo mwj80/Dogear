@@ -10,17 +10,24 @@ import { isHouseholdFrozen } from "@/lib/fraud";
 import { sql } from "@/lib/db";
 import { PAYOUT_RULES } from "@/lib/payout-rules";
 import { checkoutReturnOrigin } from "@/lib/checkout-origin";
+import { claimAttempts } from "@/lib/rate-limit";
 
 const CHECKOUT_EXPIRES_SECONDS = 32 * 60;
+/** P190: checkouts a family may start (Stripe session created) per hour and per day. A cancel and
+ *  a new try stays well inside this; a script opening dozens does not. */
+const CHECKOUT_LIMITS = { perHour: 10, perDay: 30 } as const;
+/** How many sessions per status the open-checkout scan reads before it gives up (fails closed). */
+const SESSION_SCAN_MAX = 500;
 
 /**
  * Money from this household's Checkout sessions of the last day that Stripe has
  * taken or may still take, but that is not in the ledger yet. Open sessions are
  * expired (one open checkout per new family); a session that can't be expired
- * any more, or is complete and paid without a ledger row, counts. If Stripe
- * can't be listed, returns 0: the webhook re-checks the cap when money lands.
+ * any more, or is complete and paid without a ledger row, counts.
+ * P190: returns null when the scan could not be completed (Stripe could not be listed, or there
+ * were more than SESSION_SCAN_MAX sessions to read). The caller then fails closed for the cap.
  */
-async function unlandedCheckoutCents(householdId: string) {
+async function unlandedCheckoutCents(householdId: string): Promise<number | null> {
   try {
     const since = Math.floor(Date.now() / 1000) - 24 * 3600;
     let cents = 0;
@@ -28,7 +35,7 @@ async function unlandedCheckoutCents(householdId: string) {
     for (const status of ["open", "complete"] as const) {
       let seen = 0;
       for await (const s of stripe().checkout.sessions.list({ status, created: { gte: since }, limit: 100 })) {
-        if (++seen > 500) break;
+        if (++seen > SESSION_SCAN_MAX) return null;
         if (s.metadata?.household_id !== householdId) continue;
         const amount = Number(s.amount_total ?? 0);
         if (status === "open") {
@@ -54,7 +61,7 @@ async function unlandedCheckoutCents(householdId: string) {
     return cents;
   } catch (e) {
     console.error("open checkout check failed", e);
-    return 0;
+    return null;
   }
 }
 
@@ -97,6 +104,8 @@ export async function createCheckoutSession(formData: FormData) {
   // older open ones are expired here, and any that can no longer be expired
   // (paid, money not landed yet) count toward the cap.
   const unlanded = w?.in_window ? await unlandedCheckoutCents(household.household_id) : 0;
+  // P190: if the earlier checkouts could not be checked, do not treat them as $0 for the cap.
+  if (unlanded === null) redirect("/parent/funds?error=checkcheck");
   if (w?.in_window && Number(w.loaded) + unlanded + cents > PAYOUT_RULES.newFamilyFundingCapCents) {
     const left = Math.max(0, PAYOUT_RULES.newFamilyFundingCapCents - Number(w.loaded) - unlanded);
     redirect(`/parent/funds?error=cap&left=${left}`);
@@ -110,34 +119,51 @@ export async function createCheckoutSession(formData: FormData) {
     process.env.NEXT_PUBLIC_APP_URL || "https://app.litloot.us"
   );
 
-  const session = await stripe().checkout.sessions.create({
-    mode: "payment",
-    customer_email: email,
-    line_items: [
-      {
-        price_data: {
-          currency: "usd",
-          unit_amount: cents,
-          product_data: { name: "LitLoot balance" }
-        },
-        quantity: 1
-      }
-    ],
-    // Ask the card issuer for 3D Secure on every load. If the card does not
-    // support it, Stripe proceeds normally; when it authenticates, fraud
-    // chargeback liability usually shifts to the issuer.
-    payment_method_options: {
-      card: { request_three_d_secure: "any" }
-    },
-    metadata: {
-      household_id: household.household_id,
-      cents: String(cents)
-    },
-    // P102: unpaid checkouts die quickly (Stripe's minimum is 30 minutes).
-    expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_EXPIRES_SECONDS,
-    success_url: `${origin}/parent/funds/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${origin}/parent/funds?canceled=1`
-  });
+  // P190: a modest limit on starting checkouts per family (counted only when a session is opened).
+  const limit = await claimAttempts([
+    { key: `checkout:hh:${household.household_id}`, max: CHECKOUT_LIMITS.perHour, windowSeconds: 3600 },
+    { key: `checkout:hh-day:${household.household_id}`, max: CHECKOUT_LIMITS.perDay, windowSeconds: 86400 }
+  ]);
+  if (limit.over) redirect("/parent/funds?error=busy");
+
+  let session: Awaited<ReturnType<ReturnType<typeof stripe>["checkout"]["sessions"]["create"]>>;
+  try {
+    session = await stripe().checkout.sessions.create({
+      mode: "payment",
+      // P190: card only (3D Secure is requested below). Apple Pay and Google Pay are card wallets.
+      payment_method_types: ["card"],
+      customer_email: email,
+      line_items: [
+        {
+          price_data: {
+            currency: "usd",
+            unit_amount: cents,
+            product_data: { name: "LitLoot balance" }
+          },
+          quantity: 1
+        }
+      ],
+      // Ask the card issuer for 3D Secure on every load. If the card does not
+      // support it, Stripe proceeds normally; when it authenticates, fraud
+      // chargeback liability usually shifts to the issuer.
+      payment_method_options: {
+        card: { request_three_d_secure: "any" }
+      },
+      metadata: {
+        household_id: household.household_id,
+        cents: String(cents)
+      },
+      // P102: unpaid checkouts die quickly (Stripe's minimum is 30 minutes).
+      expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_EXPIRES_SECONDS,
+      success_url: `${origin}/parent/funds/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/parent/funds?canceled=1`
+    });
+  } catch (e) {
+    // Stripe refused or could not be reached: this try does not count toward the limit.
+    console.error("checkout session create failed", e instanceof Error ? e.message : e);
+    await limit.release().catch(() => {});
+    redirect("/parent/funds?error=stripe_down");
+  }
 
   if (!session.url) redirect("/parent/funds?error=stripe");
   redirect(session.url);
