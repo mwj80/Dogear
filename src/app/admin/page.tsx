@@ -166,7 +166,11 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
                   : r.identifier === "daily_cap"
                     ? "Daily limit reached"
                     : r.identifier === "review" && !r.reviewed
-                      ? `$${PAYOUT_RULES.reviewAtOrAboveCents / 100} or more: needs review`
+                      ? r.amount_cents != null && r.amount_cents < PAYOUT_RULES.reviewAtOrAboveCents
+                        ? `Visa, family under ${PAYOUT_RULES.visaReviewUntilFamilyDays} days: needs review`
+                        : `$${PAYOUT_RULES.reviewAtOrAboveCents / 100} or more: needs review`
+                      : r.identifier === "new_family_cap"
+                        ? `New-family daily limit (${usd(PAYOUT_RULES.newFamiliesDailyPayoutCapCents)}): queued${r.held_until ? ` until ${day(r.held_until)}` : ""}`
                       : r.identifier === "site_cap"
                         ? `Site-wide daily limit (${usd(PAYOUT_RULES.siteDailyPayoutCapCents)}): queued${r.held_until ? ` until ${day(r.held_until)}` : ""}`
                         : r.identifier}

@@ -8,6 +8,7 @@ import { dayIn, dayOfIn, shiftDay } from "./today";
 import { childTimeZone } from "./family-time-zone";
 import { isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
 import { PAYOUT_RULES, REWARD_LIMITS, PAID_REWARD_TYPES } from "./payout-rules";
+import { brandOfProduct } from "./curated-rewards";
 
 type RewardRow = {
   id: string;
@@ -237,7 +238,7 @@ async function queueRelease(reward: RewardRow, childId: string) {
   if (releaseId && status === "held") await tryOrderRelease(releaseId);
 }
 
-type HoldReason = "frozen" | "first_review" | "review" | "clearing" | "daily_cap" | "site_cap";
+type HoldReason = "frozen" | "first_review" | "review" | "clearing" | "daily_cap" | "new_family_cap" | "site_cap";
 
 function payoutAdminEmails() {
   return (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
@@ -251,6 +252,7 @@ async function holdReason(release: {
   amount_cents: number;
   reviewed_at: string | null;
   review_result?: string | null;
+  product_id?: string | null;
 }, opts: { skipSiteCap?: boolean } = {}): Promise<{ reason: HoldReason; until: string | null } | null> {
   const db = sql();
   if (await isHouseholdFrozen(release.household_id)) return { reason: "frozen", until: null };
@@ -272,13 +274,21 @@ async function holdReason(release: {
 
   // P103: a family past its first week (first load older than newFamilyDays) gets
   // the same admin review for any card of reviewAtOrAboveCents or more. Approve = reviewed.
+  // P188: a family's age is the age of its first load (no load yet = new).
+  const ageRows = await db`
+    SELECT COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.newFamilyDays}), false) AS older,
+           COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.visaReviewUntilFamilyDays}), false) AS visa_ok
+    FROM ledger
+    WHERE household_id = ${release.household_id}::uuid AND kind = 'load'
+  `;
+  const age = (ageRows[0] as { older?: boolean; visa_ok?: boolean } | undefined) ?? {};
   if (!release.reviewed_at && Number(release.amount_cents) >= PAYOUT_RULES.reviewAtOrAboveCents) {
-    const age = await db`
-      SELECT COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.newFamilyDays}), false) AS older
-      FROM ledger
-      WHERE household_id = ${release.household_id}::uuid AND kind = 'load'
-    `;
-    if ((age[0] as { older?: boolean } | undefined)?.older) return { reason: "review", until: null };
+    if (age.older) return { reason: "review", until: null };
+  }
+  // P188: every Visa card (any amount) waits for an admin until the family is
+  // visaReviewUntilFamilyDays old. Same review as above: approval still waits for funds to clear.
+  if (!release.reviewed_at && !age.visa_ok && brandOfProduct(release.product_id) === "Visa") {
+    return { reason: "review", until: null };
   }
 
   // Gift cards can only be paid from loads that have cleared, net of refunds and
@@ -319,6 +329,29 @@ async function holdReason(release: {
   const orderedToday = Number((today[0] as { cents: number }).cents);
   if (orderedToday > 0 && orderedToday + Number(release.amount_cents) > PAYOUT_RULES.dailyPayoutCapCents) {
     return { reason: "daily_cap", until: null };
+  }
+
+  // P188: a separate daily limit across all new families (first load under newFamilyDays old, or no
+  // load yet). A card from a new family that would take today's new-family total over it waits in the
+  // queue until the next ET day. Not sticky, like the site-wide limit.
+  if (!age.older) {
+    const fresh = await db`
+      SELECT COALESCE(SUM(rr.amount_cents), 0)::int AS cents,
+             ((((now() AT TIME ZONE 'America/New_York')::date + 1)::timestamp) AT TIME ZONE 'America/New_York')::text AS next_day
+      FROM reward_releases rr
+      JOIN rewards r ON r.id = rr.reward_id
+      WHERE rr.id <> ${release.id}::uuid
+        AND rr.status <> 'canceled'
+        AND rr.ordered_at >= ((now() AT TIME ZONE 'America/New_York')::date)::timestamp AT TIME ZONE 'America/New_York'
+        AND NOT COALESCE((
+          SELECT MIN(l.created_at) < now() - make_interval(days => ${PAYOUT_RULES.newFamilyDays})
+          FROM ledger l WHERE l.household_id = r.household_id AND l.kind = 'load'
+        ), false)
+    `;
+    const nf = fresh[0] as { cents: number; next_day: string };
+    if (Number(nf.cents) + Number(release.amount_cents) > PAYOUT_RULES.newFamiliesDailyPayoutCapCents) {
+      return { reason: "new_family_cap", until: nf.next_day };
+    }
   }
 
   // P103: site-wide daily limit across all families. A card that would take today's
@@ -378,7 +411,7 @@ export async function tryOrderRelease(
   // F1 belt: order exactly the amount that was recorded for the caps and the review, never a newer one.
   const orderAmount = amountCents / 100;
 
-  const hold = await holdReason({ ...row, amount_cents: amountCents }, { skipSiteCap: opts.skipSiteCap });
+  const hold = await holdReason({ ...row, amount_cents: amountCents, product_id: productId ?? null }, { skipSiteCap: opts.skipSiteCap });
   if (hold) {
     if (hold.reason === "site_cap") await notifySitePause(row.id, amountCents);
     await db`
@@ -409,7 +442,7 @@ export async function tryOrderRelease(
   // order, going past the daily cap or the funds. Now that this card's mark is written, check
   // again. A card that marks later always sees every earlier mark, so at most the ones that fit
   // go through. Cards that collide step back and are tried again once after a short random pause.
-  const verify = await holdReason({ ...row, amount_cents: amountCents }, { skipSiteCap: opts.skipSiteCap });
+  const verify = await holdReason({ ...row, amount_cents: amountCents, product_id: productId ?? null }, { skipSiteCap: opts.skipSiteCap });
   if (verify) {
     if (verify.reason === "site_cap") await notifySitePause(row.id, amountCents);
     await db`

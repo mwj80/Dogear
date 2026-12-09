@@ -23,7 +23,12 @@ export const PAYOUT_RULES = {
   /** Gift cards of this face value (cents) or more wait for an admin, like the first card. Exactly this amount is reviewed (Matt, P104). */
   reviewAtOrAboveCents: 2500,
   /** Site-wide: gift cards ordered across all families per America/New_York day. A card that would go over waits in the queue. */
-  siteDailyPayoutCapCents: 50000
+  siteDailyPayoutCapCents: 50000,
+  // P188 (Matt, Dec 9): new-family payout limits.
+  /** Gift cards ordered per America/New_York day across all families whose first load is under newFamilyDays old. A card that would go over waits in the queue. */
+  newFamiliesDailyPayoutCapCents: 15000,
+  /** Every Visa gift card waits for an admin until the family's first load is this many days old (any amount). */
+  visaReviewUntilFamilyDays: 30
 } as const;
 
 /**
