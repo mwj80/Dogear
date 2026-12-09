@@ -33,6 +33,8 @@ export async function renameKid(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
   const name = String(formData.get("display_name") ?? "").trim().slice(0, 40);
   if (!childId || !name) fail("/parent/kid/new", "Name is required");
+  // P213: an id that is not a uuid is "not found" (it used to reach the database and end in an error page).
+  if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
   const db = sql();
   await db`
     UPDATE children
@@ -77,6 +79,7 @@ export async function removeKid(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
   if (!childId) throw new Error("Missing kid");
+  if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
   const db = sql();
 
   const kids = await db`
@@ -123,6 +126,7 @@ export async function addGameAccount(formData: FormData) {
   const identifier = String(formData.get("identifier") ?? "").trim().slice(0, GAME_IDENTIFIER_MAX);
   const provider = (providerSelect === "other" ? otherLabel : providerSelect).slice(0, GAME_PROVIDER_MAX);
   if (!childId || !provider || !identifier) throw new Error("Game and identifier are required");
+  if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
 
   const db = sql();
   const kids = await db`
@@ -159,6 +163,7 @@ export async function removeGameAccount(formData: FormData) {
   const household = await householdOfUser();
   const accountId = String(formData.get("account_id") ?? "");
   if (!accountId) throw new Error("Missing account");
+  if (!isUuid(accountId)) fail("/parent/kid/new", "Account not found");
   const db = sql();
   await db`
     DELETE FROM kid_game_accounts a
@@ -218,6 +223,7 @@ export async function approveGameRequest(formData: FormData) {
   const household = await householdOfUser();
   const requestId = String(formData.get("request_id") ?? "");
   if (!requestId) throw new Error("Missing request");
+  if (!isUuid(requestId)) fail("/parent/kid/new", "Request not found");
   const db = sql();
 
   const rows = await db`
@@ -257,6 +263,7 @@ export async function rejectGameRequest(formData: FormData) {
   const household = await householdOfUser();
   const requestId = String(formData.get("request_id") ?? "");
   if (!requestId) throw new Error("Missing request");
+  if (!isUuid(requestId)) fail("/parent/kid/new", "Request not found");
   const db = sql();
   await db`
     UPDATE kid_game_requests r
@@ -276,6 +283,7 @@ export async function markReleaseSent(formData: FormData) {
   const db = sql();
   let rewardId = String(formData.get("reward_id") ?? "");
   const releaseId = String(formData.get("release_id") ?? "");
+  if ((rewardId && !isUuid(rewardId)) || (releaseId && !isUuid(releaseId))) fail("/parent", "Reward not found");
   if (!rewardId && releaseId) {
     const rows = await db`
       SELECT rr.reward_id::text AS reward_id
@@ -312,6 +320,7 @@ export async function restoreRewardUsed(formData: FormData) {
   const household = await householdOfUser();
   const rewardId = String(formData.get("reward_id") ?? "");
   if (!rewardId) throw new Error("Missing reward");
+  if (!isUuid(rewardId)) fail("/parent", "Reward not found");
   const db = sql();
   const kids = await db`
     SELECT child_id::text AS child_id FROM rewards
@@ -334,6 +343,7 @@ export async function toggleShowRewardCodes(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
   const on = formData.get("show_reward_codes") === "on";
   if (!childId) throw new Error("Missing kid");
+  if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
   const db = sql();
   const kids = await db`
     SELECT display_name FROM children

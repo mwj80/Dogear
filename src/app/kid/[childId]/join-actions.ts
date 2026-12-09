@@ -9,6 +9,7 @@ import { assertKidAccess } from "@/lib/kid-auth";
 import { sendEmail } from "@/lib/email";
 import { grantFreeAssignmentBooks } from "@/lib/assignment-books";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
+import { isUuid } from "@/lib/ids";
 import { noticeName, escapeHtml } from "@/lib/notice-text";
 
 export async function joinClassAsKid(formData: FormData) {
@@ -100,6 +101,7 @@ export async function joinClassAsKid(formData: FormData) {
 export async function dismissNotice(formData: FormData) {
   const noticeId = String(formData.get("notice_id") ?? "");
   if (!noticeId) return;
+  if (!isUuid(noticeId)) return;
   const { userId } = await auth();
   if (!userId) return;
   const db = sql();

@@ -9,6 +9,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { hashPin } from "@/lib/kid-auth";
+import { isUuid } from "@/lib/ids";
 import { PIN_MESSAGES, pinProblem } from "@/lib/pin";
 import { isAvatarKey } from "@/lib/avatars";
 import { USERNAME_CHANGE_MESSAGES, USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, applyUsernameChange, claimUsernameProbe, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
@@ -19,7 +20,7 @@ export async function setKidPin(formData: FormData) {
 
   const childId = String(formData.get("child_id") ?? "");
   const pin = String(formData.get("pin") ?? "").trim();
-  if (!childId) fail("/parent/kid/new", "Kid not found");
+  if (!childId || !isUuid(childId)) fail("/parent/kid/new", "Kid not found");
   const pinIssue = pinProblem(pin);
   if (pinIssue) fail("/parent/kid/new", PIN_MESSAGES[pinIssue]);
 
@@ -55,7 +56,7 @@ export async function setKidUsername(formData: FormData) {
   if (!userId) throw new Error("Not signed in");
   const childId = String(formData.get("child_id") ?? "");
   const raw = String(formData.get("username") ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(childId)) fail("/parent/kid/new", "Kid not found");
+  if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
@@ -104,7 +105,7 @@ export async function changeKidUsername(formData: FormData) {
   if (!userId) throw new Error("Not signed in");
   const childId = String(formData.get("child_id") ?? "");
   const raw = String(formData.get("username") ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(childId)) fail("/parent/kid/new", "Kid not found");
+  if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
@@ -149,7 +150,7 @@ export async function setKidAvatarByParent(formData: FormData) {
   if (!userId) throw new Error("Not signed in");
   const childId = String(formData.get("child_id") ?? "");
   const avatar = String(formData.get("avatar") ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(childId) || !isAvatarKey(avatar)) fail("/parent/kid/new", "Pick one of the avatars.");
+  if (!isUuid(childId) || !isAvatarKey(avatar)) fail("/parent/kid/new", "Pick one of the avatars.");
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
