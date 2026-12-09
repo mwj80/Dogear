@@ -3,7 +3,7 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { fail } from "@/lib/form-error";
+import { fail, signErrorUrl } from "@/lib/form-error";
 import { MAX_KIDS_PER_HOUSEHOLD, PAID_REWARD_TYPES, REWARD_LIMITS } from "@/lib/payout-rules";
 import { isUuid } from "@/lib/ids";
 import { sql } from "@/lib/db";
@@ -162,7 +162,7 @@ export async function createFinishReward(formData: FormData) {
   const days = Number(formData.get("days") ?? 0);
   // P99: a failed save returns to the form with the message and the parent's choices (no re-typing).
   const failForm = (message: string): never =>
-    redirect(
+    redirect(signErrorUrl(
       rewardFormErrorUrl(message, {
         kid: childId,
         scope,
@@ -173,7 +173,7 @@ export async function createFinishReward(formData: FormData) {
         gift: curatedId,
         face: String(formData.get("face_value") ?? "")
       })
-    );
+    ));
   if (!childId || !faceValue) failForm("Kid and reward value are required");
   if (!isUuid(childId)) failForm("Kid is not valid");
   if (bookId && !isUuid(bookId)) failForm("Book is not valid");
@@ -367,7 +367,7 @@ export async function updateReward(formData: FormData) {
   // (it used to land on the new-reward form, and the edit was lost). Without a valid id: the banner.
   const failEdit = (message: string): never => {
     if (!isUuid(rewardId)) fail("/parent/reward/new", message);
-    redirect(
+    redirect(signErrorUrl(
       rewardEditErrorUrl(message, rewardId, {
         goal: String(formData.get("goal") ?? ""),
         pages: String(formData.get("pages") ?? ""),
@@ -375,7 +375,7 @@ export async function updateReward(formData: FormData) {
         gift: String(formData.get("curated_id") ?? ""),
         face: String(formData.get("face_value") ?? "")
       })
-    );
+    ));
   };
   if (await isHouseholdFrozen(household.household_id)) failEdit(FROZEN_MESSAGE);
   const faceValue = String(formData.get("face_value") ?? "").trim().slice(0, 60);

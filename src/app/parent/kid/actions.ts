@@ -294,7 +294,7 @@ export async function markReleaseSent(formData: FormData) {
   const used = await markRewardUsed(rewardId, { householdId: household.household_id });
   if (used === "frozen") {
     // P191: nothing was written.
-    redirect(`/parent?error=${encodeURIComponent(REWARD_USED_FROZEN_MESSAGE)}`);
+    fail("/parent", REWARD_USED_FROZEN_MESSAGE);
   }
   revalidatePath("/parent");
   revalidatePath("/parent", "page");

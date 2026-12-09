@@ -11,6 +11,7 @@ import { gutenbergEpubPath } from "@/lib/gutenberg-classics";
 import { catalogKey, lookupGutenbergBook } from "@/lib/gutendex";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
+import { errorQuery } from "@/lib/form-error";
 
 // P191: a frozen household cannot buy books (free books can still be added). Nothing is written.
 const BOOK_BUY_FROZEN_MESSAGE =
@@ -22,7 +23,7 @@ function shopPath(childId: string, by: "parent" | "self") {
 }
 
 function fail(path: string, message: string): never {
-  redirect(`${path}?error=${encodeURIComponent(message)}`);
+  redirect(`${path}?${errorQuery(message)}`);
 }
 
 function isRedirect(err: unknown) {
