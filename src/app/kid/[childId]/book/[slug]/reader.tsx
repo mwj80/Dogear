@@ -245,6 +245,16 @@ export default function Reader({
   const [page, setPage] = useState(startLocation + 1);
   const viewRef = useRef(startLocation + 1);
   const lastCfiRef = useRef<string | null>(null);
+  // P168 (display only): the spot the kid is reading from: the start of the screen they turned to,
+  // or the saved spot this visit opened at. Re-fits (box height change, resize, Focus) re-land on it.
+  // Unlike lastCfiRef it is not moved by a re-fit, so the start of a screen drawn at the old size
+  // cannot pull the book one screen back.
+  const anchorRef = useRef<string | null>(null);
+  // P168 (display only): the end of the anchor's screen and the book size it was drawn at. epub.js
+  // can report a screen's start as the start of a paragraph that began on the screen before, so
+  // display(start) lands one screen early with the start still on screen. At the same size the
+  // screen boundaries are the same, so the saved end tells the two screens apart.
+  const anchorEndRef = useRef<{ cfi: string; end: string; w: number; h: number } | null>(null);
   const shownCfiRef = useRef<string | null>(null);
   const lastLocRef = useRef(-1);
   const primedRef = useRef(false);
@@ -393,7 +403,7 @@ export default function Reader({
     try {
       for (let i = 0; i < 12; i++) {
         if (turningRef.current || turnQueuedRef.current > 0) return;
-        if (!landedBefore(rendition, anchor)) return;
+        if (!landedBefore(rendition, anchor) && !shortOfSavedScreen(rendition, anchor)) return;
         layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
         const before = rendition.currentLocation()?.start?.cfi;
         await rendition.next();
@@ -407,9 +417,42 @@ export default function Reader({
     }
   }
 
+  // P168: at the size the anchor's screen was drawn at, this screen starts at or before the anchor
+  // and ends before that screen ended, so it is a screen before it.
+  function shortOfSavedScreen(rendition: EpubRendition, anchor: string) {
+    const a = anchorEndRef.current;
+    if (!a || a.cfi !== anchor || a.w !== fittedRef.current.w || a.h !== fittedRef.current.h) return false;
+    try {
+      const cl = rendition.currentLocation();
+      const start = cl?.start?.cfi;
+      // Two screens can report the same start (a paragraph that runs over both), so "not after".
+      return !!start && !cfiBefore(anchor, start) && cfiBefore(cl?.end?.cfi, a.end);
+    } catch {
+      return false;
+    }
+  }
+
   // P168: save this book's screens per location only after 8 measured locations, blended with the
   // value already saved, so a short visit cannot swing it (it only feeds the page number display).
+  // On a chapter's last screen the end epub.js reports in the relocated event can name the screen
+  // before (same start). When leaving, store the live end of the screen for the reopen check.
+  function storeLiveEnd() {
+    try {
+      const rendition = renditionRef.current;
+      const anchor = anchorRef.current;
+      const liveEnd = rendition?.currentLocation()?.end?.cfi;
+      if (!rendition || !anchor || !liveEnd || liveEnd === anchorEndRef.current?.end) return;
+      if (rendition.currentLocation()?.start?.cfi !== anchor) return;
+      const { w, h } = fittedRef.current;
+      anchorEndRef.current = { cfi: anchor, end: liveEnd, w, h };
+      const key = `ll-pos:${childId || "parent"}:${bookId}`;
+      const prev = JSON.parse(localStorage.getItem(key) || "null");
+      if (prev?.cfi === anchor) localStorage.setItem(key, JSON.stringify({ ...prev, end: liveEnd, w, h }));
+    } catch { /* private mode */ }
+  }
+
   function storeSpl() {
+    storeLiveEnd();
     const n = locsFwdRef.current;
     if (n < 8 || n === splSavedAtRef.current) return;
     splSavedAtRef.current = n;
@@ -466,7 +509,7 @@ export default function Reader({
       layoutUntilRef.current = Date.now() + 1500;
       restoreTimer = window.setTimeout(() => {
         const rendition = renditionRef.current;
-        const anchor = lastCfiRef.current;
+        const anchor = anchorRef.current ?? lastCfiRef.current;
         if (cancelled || !rendition || !anchor) return;
         try { void rendition.display(anchor).then(() => fixLanding(anchor)); } catch { /* invalid cfi */ }
       }, 1100);
@@ -476,7 +519,7 @@ export default function Reader({
       const host = hostRef.current;
       const rendition = renditionRef.current;
       if (!host || !rendition) return;
-      const cfi = lastCfiRef.current ?? rendition.currentLocation()?.start?.cfi;
+      const cfi = anchorRef.current ?? lastCfiRef.current ?? rendition.currentLocation()?.start?.cfi;
       const stage = host.parentElement;
       const h = focus
         ? (stage?.clientHeight || Math.max(420, Math.floor(window.innerHeight * 0.6)))
@@ -540,17 +583,23 @@ export default function Reader({
     let observer: ResizeObserver | undefined;
     let refitTimer: number | undefined;
     if (!focus && typeof ResizeObserver !== "undefined" && hostRef.current) {
-      observer = new ResizeObserver(() => {
-        if (refitTimer) clearTimeout(refitTimer);
-        refitTimer = window.setTimeout(() => {
+      const refit = () => {
           if (cancelled) return;
           const host = hostRef.current;
           const rendition = renditionRef.current;
           if (!host || !rendition || !fittedRef.current.w) return;
+          // Let a page turn (or the opening Next) finish first, so the re-fit lands on its screen.
+          if (turningRef.current || turnQueuedRef.current > 0) {
+            refitTimer = window.setTimeout(refit, 120);
+            return;
+          }
           const w = host.clientWidth;
           const h = boxHeight(host);
-          if (Math.abs(w - fittedRef.current.w) < 2 && Math.abs(h - fittedRef.current.h) < 2) return;
-          const cfi = lastCfiRef.current ?? rendition.currentLocation()?.start?.cfi;
+          // Any height change re-fits: one pixel is enough to move a line to another screen, which
+          // made a reopen show the screen before the one the kid left (the kid's first line at the
+          // bottom). Width keeps a 2 px tolerance.
+          if (Math.abs(w - fittedRef.current.w) < 2 && h === fittedRef.current.h) return;
+          const cfi = anchorRef.current ?? lastCfiRef.current ?? rendition.currentLocation()?.start?.cfi;
           layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
           rendition.resize(w, h);
           fittedRef.current = { w, h };
@@ -558,7 +607,10 @@ export default function Reader({
           if (cfi) {
             try { void rendition.display(cfi).then(() => fixLanding(cfi)); } catch { /* invalid cfi */ }
           }
-        }, 120);
+      };
+      observer = new ResizeObserver(() => {
+        if (refitTimer) clearTimeout(refitTimer);
+        refitTimer = window.setTimeout(refit, 120);
       });
       observer.observe(hostRef.current);
     }
@@ -894,7 +946,7 @@ export default function Reader({
         // P157: the spot this visit opened at, before the kid could turn a page.
         visitOpenCfiRef.current = rendition.currentLocation()?.start?.cfi ?? startCfiAtOpen ?? null;
 
-        rendition.on("relocated", (loc: { start?: { cfi?: string }; atEnd?: boolean; atStart?: boolean }) => {
+        rendition.on("relocated", (loc: { start?: { cfi?: string }; end?: { cfi?: string }; atEnd?: boolean; atStart?: boolean }) => {
           const cfi = loc?.start?.cfi;
           // A turn is finished once its location has been reported, even when the page did not
           // change (Previous on the first page), so the next queued turn can start at once.
@@ -991,10 +1043,14 @@ export default function Reader({
           const firstSeenPage = firstPageAtLocRef.current.get(at);
           if (firstSeenPage === undefined || pageNow < firstSeenPage) firstPageAtLocRef.current.set(at, pageNow);
           lastCfiRef.current = cfi;
+          anchorRef.current = cfi;
+          const endCfi = loc?.end?.cfi;
+          const { w: fw, h: fh } = fittedRef.current;
+          anchorEndRef.current = endCfi ? { cfi, end: endCfi, w: fw, h: fh } : null;
           lastLocRef.current = at;
           setAtLoc(at);
           try {
-            localStorage.setItem(`ll-pos:${childId || "parent"}:${bookId}`, JSON.stringify({ cfi, loc: at, page: pageRef.current, total: totalRef.current }));
+            localStorage.setItem(`ll-pos:${childId || "parent"}:${bookId}`, JSON.stringify({ cfi, loc: at, page: pageRef.current, total: totalRef.current, end: endCfi, w: fw, h: fh }));
           } catch { /* private mode */ }
           turningRef.current = false;
           dirRef.current = 1;
@@ -1063,7 +1119,15 @@ export default function Reader({
               restoreTarget = startCfiAtOpen ?? null;
             }
           }
-          const landedEarly = !!restoreTarget && landedBefore(rendition, restoreTarget);
+          anchorEndRef.current = null;
+          try {
+            const sp = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
+            if (restoreTarget && sp?.cfi === restoreTarget && typeof sp.end === "string" && Number.isFinite(sp.w) && Number.isFinite(sp.h)) {
+              anchorEndRef.current = { cfi: restoreTarget, end: sp.end, w: sp.w, h: sp.h };
+            }
+          } catch { /* private mode */ }
+          const landedEarly = !!restoreTarget
+            && (landedBefore(rendition, restoreTarget) || shortOfSavedScreen(rendition, restoreTarget));
           const shown = rendition.currentLocation()?.start?.cfi
             ?? startCfiAtOpen
             ?? null;
@@ -1092,6 +1156,9 @@ export default function Reader({
           newPagesRef.current = 0;
           aheadVisitRef.current = false;
           lastCfiRef.current = shown;
+          // P168: re-fits after opening (the box shrinks once "Loading pages…" becomes the page line)
+          // must land on the spot the kid left, not on the start of the screen drawn at the old size.
+          anchorRef.current = restoreTarget ?? shown;
           lastLocRef.current = resumeIdx;
           setAtLoc(resumeIdx);
           let seed = Math.max(1, Math.round(resumeIdx * displaySplRef.current));
@@ -1275,7 +1342,7 @@ export default function Reader({
     visibleFromRef.current = document.visibilityState === "visible" && (document.hasFocus() || document.activeElement?.tagName === "IFRAME") ? Date.now() : 0;
 
     function onVisibility() {
-      if (document.visibilityState === "hidden") flush();
+      if (document.visibilityState === "hidden") { storeLiveEnd(); flush(); }
       else visibleFromRef.current = Date.now();
     }
     function persistSpl() {
