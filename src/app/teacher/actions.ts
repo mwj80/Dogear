@@ -196,7 +196,7 @@ export async function createAssignment(formData: FormData) {
   if (gutenbergId) bookId = await importGutenbergChoice(gutenbergId, assignBack);
   const type = goal === "pages" ? "total_pages" : "finish_book";
   const criteria = goal === "pages" ? JSON.stringify({ pages }) : "{}";
-  await db`
+  const createdRows = await db`
     INSERT INTO assignments (class_id, title, book_id, criteria_type, criteria_json, due_date)
     VALUES (
       ${classId}::uuid,
@@ -206,7 +206,9 @@ export async function createAssignment(formData: FormData) {
       ${criteria}::jsonb,
       ${due}::date
     )
+    RETURNING id::text AS id
   `;
+  const createdId = (createdRows[0] as { id?: string } | undefined)?.id ?? "";
 
   await grantFreeBookToClass(classId, bookId);
 
@@ -215,7 +217,8 @@ export async function createAssignment(formData: FormData) {
   if (gutenbergId) revalidatePath(`/teacher/class/${classId}/assign`);
   // P163: land on that class's card on the teacher dashboard (the place that lists the class's
   // assignments), with the "Assignment X added." confirmation.
-  redirect(`/teacher?added=${encodeURIComponent(title)}#class-${classId}`);
+  // P200: the dashboard looks the title up from this id (this teacher's assignment); no title text in the URL.
+  redirect(`/teacher?added=${createdId}#class-${classId}`);
 }
 
 export async function updateAssignment(formData: FormData) {

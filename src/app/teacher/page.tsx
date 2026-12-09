@@ -5,6 +5,7 @@ import { etDay } from "@/lib/today";
 import { requireTeacher } from "@/lib/teacher-access";
 import { goalProgressLabel } from "@/lib/progress-pct";
 import { shownError } from "@/lib/form-error";
+import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "Teacher" };
 
@@ -37,10 +38,25 @@ export default async function TeacherPage({
 }) {
   const params = await searchParams;
   const formError = shownError(params.error, params.es);
-  // P158: confirmation after createAssignment (shown as text only).
-  const addedTitle = String(params.added ?? "").trim().slice(0, 60);
   const teacher = await requireTeacher();
   const db = sql();
+  // P158/P200: confirmation after createAssignment. ?added=<assignment id>; the title is looked up for this
+  // teacher's own assignment, never taken from the URL. A failed lookup gives the generic message.
+  let added: { title: string | null } | null = null;
+  if (isUuid(String(params.added ?? ""))) {
+    added = { title: null };
+    try {
+      const rows = (await db`
+        SELECT a.title FROM assignments a JOIN classes cl ON cl.id = a.class_id
+        WHERE a.id = ${String(params.added)}::uuid AND cl.teacher_user_id = ${teacher.user_id}::uuid
+        LIMIT 1
+      `) as { title: string }[];
+      const title = String(rows[0]?.title ?? "").trim().slice(0, 60);
+      if (title) added = { title };
+    } catch {
+      // lookup failed: generic message
+    }
+  }
   const householdId = teacher.household_id;
 
   const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
@@ -143,8 +159,8 @@ export default async function TeacherPage({
       <TeacherHeader dual={teacher.dual} />
       <h1>Teacher</h1>
       {formError && <div className="warning">{formError}</div>}
-      {addedTitle && (
-        <div className="banner unlocked">Assignment {addedTitle} added.</div>
+      {added && (
+        <div className="banner unlocked">{added.title ? <>Assignment {added.title} added.</> : <>Assignment added.</>}</div>
       )}
       <p>Create a class and share the join code. Parents add their kids.</p>
 
