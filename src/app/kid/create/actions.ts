@@ -17,6 +17,9 @@ const KID_CREATE_PER_IP_PER_DAY = 30;
 
 // P132/P136: username rules are shared with parent-added kids (src/lib/username.ts).
 
+/** P218: the oldest age the sign-up form will take (the form itself stops at 18; this only guards the column). */
+const MAX_SIGN_UP_AGE = 120;
+
 export async function createKidAccount(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim().slice(0, 40);
   const pin = String(formData.get("pin") ?? "").trim();
@@ -24,7 +27,8 @@ export async function createKidAccount(formData: FormData) {
   const ageRaw = String(formData.get("age") ?? "").trim();
   const age = Number(ageRaw);
   const usernameRaw = String(formData.get("username") ?? "");
-  if (!name || !pin || !Number.isFinite(age)) {
+  // P218: a whole number of years (the form takes a whole number; "13.5" or "1e12" ended in a database error page).
+  if (!name || !pin || !Number.isInteger(age) || age > MAX_SIGN_UP_AGE) {
     redirect("/kid/create?error=missing");
   }
   // P151: type the PIN twice, same as Add a kid, so a typo doesn't make an account the teen can't open.

@@ -146,6 +146,9 @@ async function paidGoalCheck(input: {
   return { error: null, locAtCreate };
 }
 
+// P218: longest streak a reward can ask for (the form takes up to 3650 days).
+const MAX_STREAK_DAYS = 3650;
+
 // P211: rewards a kid can have waiting (not yet unlocked) at once, free and paid together. Free reading
 // notes had no limit, so one family could pile up thousands of rows (each one is drawn on the dashboard
 // and checked on every reading save).
@@ -202,6 +205,10 @@ export async function createFinishReward(formData: FormData) {
   }
   if (goal === "streak" && (!days || days < 1)) {
     failForm("Enter at least 1 day for a streak");
+  }
+  // P218: a whole number of days up to the form's own limit (3650).
+  if (goal === "streak" && (!Number.isInteger(days) || days > MAX_STREAK_DAYS)) {
+    failForm(`Enter a whole number of days from 1 to ${MAX_STREAK_DAYS}`);
   }
 
   const { email, verified } = await clerkIdentity();
@@ -434,6 +441,9 @@ export async function updateReward(formData: FormData) {
   }
   if (goal === "streak" && (!days || days < 1)) {
     failEdit("Enter at least 1 day for a streak");
+  }
+  if (goal === "streak" && (!Number.isInteger(days) || days > MAX_STREAK_DAYS)) {
+    failEdit(`Enter a whole number of days from 1 to ${MAX_STREAK_DAYS}`);
   }
 
   const ratesRows = await db`SELECT * FROM admin_rates LIMIT 1`;

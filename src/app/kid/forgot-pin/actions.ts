@@ -30,6 +30,8 @@ export async function resetPinWithCode(formData: FormData) {
     { key: `pinresetuser:${uname}`, max: 10, windowSeconds: 3600 }
   ]);
   if (limit.over) redirect("/kid/forgot-pin?error=locked");
+  // P218: reset codes are 10 characters; longer text can't match and isn't hashed (it still counted as a try above).
+  if (code.length > 16) redirect("/kid/forgot-pin?error=bad");
 
   const kids = await db`SELECT id::text AS id FROM children WHERE lower(username) = ${uname} LIMIT 1`;
   const childId = (kids[0] as { id: string } | undefined)?.id;
