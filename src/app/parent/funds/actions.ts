@@ -9,6 +9,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { isHouseholdFrozen } from "@/lib/fraud";
 import { sql } from "@/lib/db";
 import { PAYOUT_RULES } from "@/lib/payout-rules";
+import { checkoutReturnOrigin } from "@/lib/checkout-origin";
 
 const CHECKOUT_EXPIRES_SECONDS = 32 * 60;
 
@@ -102,17 +103,12 @@ export async function createCheckoutSession(formData: FormData) {
   }
 
   const h = await headers();
-  const host = (h.get("x-forwarded-host") || h.get("host") || "").split(",")[0].trim();
-  const proto = h.get("x-forwarded-proto") || "https";
-  const allowed =
-    host === "app.litloot.us" ||
-    host === "dogear-iota.vercel.app" ||
-    host.endsWith(".vercel.app") ||
-    host.startsWith("localhost");
-  const httpsOk = proto === "https" || host.startsWith("localhost");
-  const origin = allowed && httpsOk
-    ? `${proto}://${host}`
-    : process.env.NEXT_PUBLIC_APP_URL || "https://app.litloot.us";
+  // P181: only the exact LitLoot hosts (and exact localhost / 127.0.0.1 for local development).
+  const origin = checkoutReturnOrigin(
+    h.get("x-forwarded-host") || h.get("host"),
+    h.get("x-forwarded-proto"),
+    process.env.NEXT_PUBLIC_APP_URL || "https://app.litloot.us"
+  );
 
   const session = await stripe().checkout.sessions.create({
     mode: "payment",
