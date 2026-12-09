@@ -52,7 +52,7 @@ type Props = {
 
 declare global {
   interface Window {
-    ePub?: (source: string | ArrayBuffer) => EpubBook;
+    ePub?: ((source: string | ArrayBuffer) => EpubBook) & { CFI?: new () => { compare: (a: string, b: string) => number } };
   }
 }
 
@@ -75,7 +75,7 @@ type EpubRendition = {
   next: () => Promise<unknown>;
   prev: () => Promise<unknown>;
   on: (event: string, fn: (loc: { start?: { cfi?: string } }) => void) => void;
-  currentLocation: () => { start?: { cfi?: string } };
+  currentLocation: () => { start?: { cfi?: string }; end?: { cfi?: string } };
   themes: {
     default: (obj: Record<string, Record<string, string>>) => void;
     override: (name: string, value: string, priority?: boolean) => void;
@@ -143,6 +143,29 @@ function applyTheme(rendition: EpubRendition | null, size: number, night: boolea
   rendition.themes.override("color", theme.body.color, true);
   rendition.themes.override("background", theme.body.background, true);
   rendition.themes.override("font-size", theme.body["font-size"], true);
+}
+
+// P168: true when CFI a is before CFI b in the book (epub.js's own comparer). False if unknown.
+function cfiBefore(a: string | null | undefined, b: string | null | undefined) {
+  if (!a || !b) return false;
+  try {
+    const C = window.ePub?.CFI;
+    return C ? new C().compare(a, b) < 0 : false;
+  } catch {
+    return false;
+  }
+}
+
+// P168: epub.js shows the screen before the one asked for when that screen starts mid-paragraph
+// (display(start cfi) lands where the paragraph's line wraps). True when the screen now shown ends
+// before `target`, so `target` is not on screen. Display only.
+function landedBefore(rendition: EpubRendition, target: string | null | undefined) {
+  if (!target) return false;
+  try {
+    return cfiBefore(rendition.currentLocation()?.end?.cfi, target);
+  } catch {
+    return false;
+  }
 }
 
 function isRead(reward: RewardInfo) {
@@ -240,6 +263,11 @@ export default function Reader({
   const pageRef = useRef(1);
   const turnsFwdRef = useRef(0);
   const locsFwdRef = useRef(0);
+  // P168: back turns and locations moved back this visit (display only, for the Page re-estimate).
+  const turnsBackRef = useRef(0);
+  const locsBackRef = useRef(0);
+  // P168: unrounded page number while paging back (display only), so a slow glide still moves.
+  const backPageRef = useRef<number | null>(null);
   const splRef = useRef(3.2);
   const displaySplRef = useRef(3.2);
   const totalRef = useRef(1);
@@ -276,6 +304,12 @@ export default function Reader({
   // P166: true once this visit has been far ahead, so the go-back count stays on screen while the
   // kid pages back. Display only; credit never reads it. Cleared when the book opens.
   const aheadVisitRef = useRef(false);
+  // P168: the size the book was last laid out at, so a box height change can re-fit it.
+  const fittedRef = useRef({ w: 0, h: 0 });
+  // P168: one restore correction at a time (see fixLanding).
+  const fixingRef = useRef(false);
+  // P168: locsFwd value already saved to ll-spl this visit, so one measurement is blended once.
+  const splSavedAtRef = useRef(0);
   const [total, setTotal] = useState(0);
   // The page total is only shown once it rests on a measurement (see the relocated handler),
   // so the unmeasured first guess is never put on screen.
@@ -285,7 +319,14 @@ export default function Reader({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [items, setItems] = useState(rewards);
+  const itemsRef = useRef(rewards);
+  itemsRef.current = items;
   const [justUnlocked, setJustUnlocked] = useState<string[]>([]);
+  // P168: a page goal finished during this visit. Its full count stays on screen until the next
+  // page turn a few seconds later, then the Counted line says it moved on. Display only.
+  const [goalDone, setGoalDone] = useState<{ target: number; at: number } | null>(null);
+  const goalDoneRef = useRef<{ target: number; at: number } | null>(null);
+  const [goalDoneThisVisit, setGoalDoneThisVisit] = useState(false);
   const [highest, setHighest] = useState(startLocation);
   // Current location, for the visible percent bar only. Does not affect credit or saves.
   const [atLoc, setAtLoc] = useState(startLocation);
@@ -299,6 +340,16 @@ export default function Reader({
 
   function applyUnlocks(unlocked: { id: string; face_value: string }[]) {
     if (!unlocked?.length) return;
+    // P168: display only. Remember the finished page goal so the Counted line does not jump.
+    const doneGoal = itemsRef.current.find(
+      (item) => item.criteria_type === "total_pages" && item.status === "active" && Number(item.pages) > 0 && unlocked.some((u) => u.id === item.id)
+    );
+    if (doneGoal) {
+      const d = { target: Number(doneGoal.pages), at: Date.now() };
+      goalDoneRef.current = d;
+      setGoalDone(d);
+      setGoalDoneThisVisit(true);
+    }
     setItems((prev) =>
       prev.map((item) =>
         unlocked.some((u) => u.id === item.id)
@@ -329,6 +380,45 @@ export default function Reader({
     if (document.fullscreenElement) {
       try { void document.exitFullscreen?.(); } catch { /* already exited */ }
     }
+  }
+
+  // P168: after a re-display that is not a page turn (Focus, resize, box re-fit), step forward until
+  // `anchor` is on screen again: epub.js can land one screen early (mid-paragraph start) or further
+  // back (a chapter's last screen). Each step happens inside the re-flow window, so the relocated
+  // handler skips it: no page number change and no credit input changes. Display only.
+  async function fixLanding(anchor: string | null | undefined) {
+    const rendition = renditionRef.current;
+    if (!rendition || !anchor || fixingRef.current) return;
+    fixingRef.current = true;
+    try {
+      for (let i = 0; i < 12; i++) {
+        if (turningRef.current || turnQueuedRef.current > 0) return;
+        if (!landedBefore(rendition, anchor)) return;
+        layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
+        const before = rendition.currentLocation()?.start?.cfi;
+        await rendition.next();
+        const after = rendition.currentLocation()?.start?.cfi;
+        if (!after || after === before || cfiBefore(anchor, after)) return;
+      }
+    } catch {
+      /* keep the current screen */
+    } finally {
+      fixingRef.current = false;
+    }
+  }
+
+  // P168: save this book's screens per location only after 8 measured locations, blended with the
+  // value already saved, so a short visit cannot swing it (it only feeds the page number display).
+  function storeSpl() {
+    const n = locsFwdRef.current;
+    if (n < 8 || n === splSavedAtRef.current) return;
+    splSavedAtRef.current = n;
+    const key = `ll-spl:${childId || "parent"}:${bookId}`;
+    try {
+      const old = Number(localStorage.getItem(key));
+      const v = Number.isFinite(old) && old > 0.5 && old < 20 ? (old + splRef.current) / 2 : splRef.current;
+      localStorage.setItem(key, String(v));
+    } catch { /* private mode */ }
   }
 
   useEffect(() => {
@@ -378,7 +468,7 @@ export default function Reader({
         const rendition = renditionRef.current;
         const anchor = lastCfiRef.current;
         if (cancelled || !rendition || !anchor) return;
-        try { void rendition.display(anchor); } catch { /* invalid cfi */ }
+        try { void rendition.display(anchor).then(() => fixLanding(anchor)); } catch { /* invalid cfi */ }
       }, 1100);
     }
     focusToggledRef.current = true;
@@ -396,9 +486,10 @@ export default function Reader({
       // reports are not reading, so skip them from now, not only from the moment of the switch.
       layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
       rendition.resize(host.clientWidth, h);
+      fittedRef.current = { w: host.clientWidth, h };
       if (!focus) lastWidth = host.clientWidth;
       if (cfi) {
-        try { void rendition.display(cfi); } catch { /* invalid cfi */ }
+        try { void rendition.display(cfi).then(() => fixLanding(cfi)); } catch { /* invalid cfi */ }
       }
     }
     const frame = requestAnimationFrame(() => {
@@ -431,6 +522,7 @@ export default function Reader({
             const h = boxHeight(host);
             layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
             rendition.resize(w, h);
+            fittedRef.current = { w, h };
             lastWidth = w;
           }
         });
@@ -440,6 +532,35 @@ export default function Reader({
     }
     function onFullscreen() {
       if (!document.fullscreenElement) remeasure();
+    }
+    // P168: outside Focus the book box changes height when the rows above it change ("Loading
+    // pages…" becoming the page line, the reward line, the progress panel). Re-fit the book to the
+    // box so no blank band is left and no lines are cut off. The re-flow window keeps these reports
+    // from moving the page number or any credit input.
+    let observer: ResizeObserver | undefined;
+    let refitTimer: number | undefined;
+    if (!focus && typeof ResizeObserver !== "undefined" && hostRef.current) {
+      observer = new ResizeObserver(() => {
+        if (refitTimer) clearTimeout(refitTimer);
+        refitTimer = window.setTimeout(() => {
+          if (cancelled) return;
+          const host = hostRef.current;
+          const rendition = renditionRef.current;
+          if (!host || !rendition || !fittedRef.current.w) return;
+          const w = host.clientWidth;
+          const h = boxHeight(host);
+          if (Math.abs(w - fittedRef.current.w) < 2 && Math.abs(h - fittedRef.current.h) < 2) return;
+          const cfi = lastCfiRef.current ?? rendition.currentLocation()?.start?.cfi;
+          layoutUntilRef.current = Math.max(layoutUntilRef.current, Date.now() + 1500);
+          rendition.resize(w, h);
+          fittedRef.current = { w, h };
+          lastWidth = w;
+          if (cfi) {
+            try { void rendition.display(cfi).then(() => fixLanding(cfi)); } catch { /* invalid cfi */ }
+          }
+        }, 120);
+      });
+      observer.observe(hostRef.current);
     }
     if (!focus) {
       document.addEventListener("fullscreenchange", onFullscreen);
@@ -451,6 +572,8 @@ export default function Reader({
       cancelAnimationFrame(frame);
       settleFrames.forEach((id) => cancelAnimationFrame(id));
       if (restoreTimer) clearTimeout(restoreTimer);
+      observer?.disconnect();
+      if (refitTimer) clearTimeout(refitTimer);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", onResize);
       if (settleTimer) clearTimeout(settleTimer);
@@ -668,6 +791,7 @@ export default function Reader({
           allowScriptedContent: false
         });
         renditionRef.current = rendition;
+        fittedRef.current = { w, h };
         applyTheme(rendition, prefs.current.size, prefs.current.night);
 
         // Strip Project Gutenberg license header and footer from display
@@ -770,7 +894,7 @@ export default function Reader({
         // P157: the spot this visit opened at, before the kid could turn a page.
         visitOpenCfiRef.current = rendition.currentLocation()?.start?.cfi ?? startCfiAtOpen ?? null;
 
-        rendition.on("relocated", (loc: { start?: { cfi?: string }; atEnd?: boolean }) => {
+        rendition.on("relocated", (loc: { start?: { cfi?: string }; atEnd?: boolean; atStart?: boolean }) => {
           const cfi = loc?.start?.cfi;
           // A turn is finished once its location has been reported, even when the page did not
           // change (Previous on the first page), so the next queued turn can start at once.
@@ -799,8 +923,30 @@ export default function Reader({
               turnsFwdRef.current += 1;
               locsFwdRef.current += Math.max(0, at - lastLocRef.current);
               if (locsFwdRef.current >= 2) splRef.current = turnsFwdRef.current / locsFwdRef.current;
+            } else {
+              turnsBackRef.current += 1;
+              locsBackRef.current += Math.max(0, lastLocRef.current - at);
             }
             pageNow = pageRef.current + dirRef.current;
+            // P168: display only. Paging back from a page number that was estimated too low (opened
+            // on a new device, no saved page) used to stick at "Page 1" for many screens. Paging back
+            // now never raises the number: when the screens still before this one (estimated from the
+            // location) outnumber the pages left to count down, the number glides down in smaller
+            // steps so it reaches 1 at the book's real first screen instead of too early.
+            if (dirRef.current === -1 && !loc?.atStart) {
+              const spl = locsBackRef.current >= 2 ? turnsBackRef.current / locsBackRef.current
+                : locsFwdRef.current >= 2 || splLearnedRef.current ? splRef.current : displaySplRef.current;
+              const left = Math.max(1, Math.round(at * spl));
+              const cur = backPageRef.current ?? pageRef.current;
+              const f = Math.max(cur - 1, 1 + ((cur - 1) * left) / (left + 1));
+              backPageRef.current = f;
+              pageNow = Math.min(pageRef.current, Math.max(2, Math.ceil(f - 1e-9)));
+            }
+            // P168: a finished goal's count stays until a turn at least 3 s later.
+            if (goalDoneRef.current && Date.now() - goalDoneRef.current.at >= 3000) {
+              goalDoneRef.current = null;
+              setGoalDone(null);
+            }
           } else {
             // Not a page turn (a re-flow or resize). Keep the number the reader saw and move it
             // only by how far the text moved, the same rule boot uses when it restores a position.
@@ -834,6 +980,9 @@ export default function Reader({
           // Show the total once 3 locations have been measured, when a turn lands on the real last
           // screen, or (set in boot) when this book already has a learned screens-per-location.
           if (locsFwdRef.current >= 3 || (turningRef.current && dirRef.current === 1 && loc?.atEnd)) setTotalKnown(true);
+          // P168: display only. The book's first screen is always Page 1.
+          if (loc?.atStart) pageNow = 1;
+          if (!(turningRef.current && dirRef.current === -1) || loc?.atStart) backPageRef.current = null;
           pageNow = Math.max(1, Math.min(visualTotal, pageNow));
           pageRef.current = pageNow;
           viewRef.current = pageNow;
@@ -901,6 +1050,20 @@ export default function Reader({
               }
             } catch { /* private mode */ }
           }
+          // P168: the spot this visit meant to open at. When epub.js lands one screen early (a screen that
+          // starts mid-paragraph), the kid saw an already-read screen and had to tap Next once. That tap
+          // is now made for them right after loading (see below), through the normal turn path, so
+          // credit, saves and the far-ahead window are exactly what the kid's own tap produced.
+          let restoreTarget: string | null = null;
+          if (!earlyTurns) {
+            try {
+              const savedPos = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
+              restoreTarget = typeof savedPos?.cfi === "string" && savedPos.cfi ? savedPos.cfi : startCfiAtOpen ?? null;
+            } catch {
+              restoreTarget = startCfiAtOpen ?? null;
+            }
+          }
+          const landedEarly = !!restoreTarget && landedBefore(rendition, restoreTarget);
           const shown = rendition.currentLocation()?.start?.cfi
             ?? startCfiAtOpen
             ?? null;
@@ -939,8 +1102,11 @@ export default function Reader({
               const storedLoc = Number.isFinite(saved.loc)
                 ? saved.loc
                 : (saved.cfi ? book.locations.locationFromCfi(saved.cfi) : NaN);
+              // P168: same spot as last time: show the page number the kid left on, never rescaled.
+              let sameSpot = false;
               if (Number.isFinite(storedLoc) && Math.abs(resumeIdx - storedLoc) <= 1) {
                 seed = Math.max(1, saved.page);
+                sameSpot = true;
               } else if (Number.isFinite(storedLoc)) {
                 seed = Math.max(1, Math.round(saved.page + (resumeIdx - storedLoc) * displaySplRef.current));
               } else {
@@ -948,7 +1114,7 @@ export default function Reader({
               }
               const est = Math.max(1, Math.round(length * displaySplRef.current));
               const learned = localStorage.getItem(`ll-spl:${childId || "parent"}:${bookId}`) !== null;
-              if (learned && saved.total > 0 && (saved.total > est * 1.25 || saved.total < est * 0.8)) {
+              if (!sameSpot && learned && saved.total > 0 && (saved.total > est * 1.25 || saved.total < est * 0.8)) {
                 // The saved numbers came from an estimate that was clearly off. Rescale them once.
                 seed = Math.max(1, Math.round(seed * est / saved.total));
                 totalRef.current = Math.max(est, seed);
@@ -963,11 +1129,15 @@ export default function Reader({
             totalRef.current = Math.max(1, Math.round(length * displaySplRef.current));
             setTotal(totalRef.current);
           }
+          // P168: landed one screen early: number this screen one lower; the automatic Next below
+          // brings the kid to the screen (and page number) they left on.
+          if (landedEarly && seed > 1) seed -= 1;
           pageRef.current = seed;
           viewRef.current = seed;
           setPage(seed);
           primedRef.current = true;
           setPagesReady(true);
+          if (landedEarly) turnRef.current("next");
           let unlocked: { id: string; face_value: string }[] = [];
           if (childId) {
             unlocked = await saveProgress({
@@ -1109,9 +1279,7 @@ export default function Reader({
       else visibleFromRef.current = Date.now();
     }
     function persistSpl() {
-      if (locsFwdRef.current >= 2) {
-        try { localStorage.setItem(`ll-spl:${childId || "parent"}:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
-      }
+      storeSpl();
     }
     function onPageHide() {
       persistSpl();
@@ -1127,6 +1295,8 @@ export default function Reader({
     const onResize = () => {
       turnsFwdRef.current = 0;
       locsFwdRef.current = 0;
+      turnsBackRef.current = 0;
+      locsBackRef.current = 0;
     };
     window.addEventListener("resize", onResize);
 
@@ -1139,9 +1309,7 @@ export default function Reader({
       document.removeEventListener("keydown", markActivity);
       document.removeEventListener("scroll", markActivity, true);
       // Unmount: credit and save immediately, not on the debounce timer.
-      if (locsFwdRef.current >= 2) {
-        try { localStorage.setItem(`ll-spl:${childId || "parent"}:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
-      }
+      storeSpl();
       credit();
       if (saveTimer.current) clearTimeout(saveTimer.current);
       if (childId) void saveProgress(payload());
@@ -1151,9 +1319,7 @@ export default function Reader({
   useEffect(() => {
     async function leave(href: string) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      if (locsFwdRef.current >= 2) {
-        try { localStorage.setItem(`ll-spl:${childId || "parent"}:${bookId}`, String(splRef.current)); } catch { /* private mode */ }
-      }
+      storeSpl();
       try {
         if (childId) {
           await saveProgress({
@@ -1265,6 +1431,8 @@ export default function Reader({
     if (next === undefined) return;
     turnsFwdRef.current = 0;
     locsFwdRef.current = 0;
+    turnsBackRef.current = 0;
+    locsBackRef.current = 0;
     setSize(next);
   }
 
@@ -1355,7 +1523,7 @@ export default function Reader({
                 Page {page}
               </p>
               <p className="muted" style={{ margin: "0.1rem 0", overflowWrap: "anywhere" }}>
-                {countedText(countedGoal, todayPages + readDelta)}
+                {countedText(countedGoal, todayPages + readDelta, { done: goalDone, afterGoal: goalDoneThisVisit })}
               </p>
               {pctBase > 0 && (
                 <div

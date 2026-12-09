@@ -105,9 +105,20 @@ export function pickHint(kind: HintKind, slow: boolean, pagesBack: number | null
   return slow ? HINT_SLOW : "";
 }
 
-/** "Counted: 7 of 20" for the nearest active page goal, else the pages counted today. */
-export function countedText(goal: { current: number; target: number } | null, todayPages: number) {
-  if (goal) return `Counted: ${goal.current} of ${goal.target}`;
+/**
+ * "Counted: 7 of 20" for the nearest active page goal, else the pages counted today.
+ * P168 (display only): `done` is a page goal finished during this visit; its full count is shown
+ * ("Counted: 25 of 25 ✓") until the reader clears it. `afterGoal` labels what comes next, so the
+ * line does not seem to drop: "Next goal: 6 of 30", or "Goal reached ✓ · Counted today: 7 pages".
+ */
+export function countedText(
+  goal: { current: number; target: number } | null,
+  todayPages: number,
+  opts: { done?: { target: number } | null; afterGoal?: boolean } = {}
+) {
+  if (opts.done && opts.done.target > 0) return `Counted: ${opts.done.target} of ${opts.done.target} \u2713`;
+  if (goal) return opts.afterGoal ? `Next goal: ${goal.current} of ${goal.target}` : `Counted: ${goal.current} of ${goal.target}`;
   const n = Math.max(0, Math.floor(todayPages));
-  return `Counted today: ${n === 1 ? "1 page" : `${n} pages`}`;
+  const today = `Counted today: ${n === 1 ? "1 page" : `${n} pages`}`;
+  return opts.afterGoal ? `Goal reached \u2713 \u00b7 ${today}` : today;
 }
