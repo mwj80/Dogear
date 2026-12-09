@@ -21,7 +21,16 @@ function requireUuid(value: string, back: string, label: string) {
 }
 
 function validDate(value: string | null) {
-  return !value || /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (!value) return true;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  // P178: a real calendar day (2026-02-31 or 2026-13-45 passed the pattern and then crashed the
+  // ::date cast with an error page). Year 1 or later, as Postgres has no year 0.
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (y < 1 || mo < 1 || mo > 12 || d < 1) return false;
+  const t = new Date(Date.UTC(2000, mo - 1, d));
+  t.setUTCFullYear(y);
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
 }
 
 async function teacherOfUser() {
@@ -175,7 +184,7 @@ export async function createAssignment(formData: FormData) {
   requireUuid(classId, "/teacher", "Class");
   if (!gutenbergId) requireUuid(bookId, assignBack, "Book");
   if (title.length > 60) fail(assignBack, "Title must be 60 characters or fewer");
-  if (!validDate(due)) fail(assignBack, "Due date must be YYYY-MM-DD");
+  if (!validDate(due)) fail(assignBack, "Due date must be a real date (YYYY-MM-DD)");
   if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(assignBack, "Enter a page count");
   const db = sql();
   const owned = await db`
@@ -224,7 +233,7 @@ export async function updateAssignment(formData: FormData) {
   requireUuid(assignmentId, "/teacher", "Assignment");
   if (!gutenbergId) requireUuid(bookId, editBack, "Book");
   if (title.length > 60) fail(editBack, "Title must be 60 characters or fewer");
-  if (!validDate(due)) fail(editBack, "Due date must be YYYY-MM-DD");
+  if (!validDate(due)) fail(editBack, "Due date must be a real date (YYYY-MM-DD)");
   if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(editBack, "Enter a page count");
   const db = sql();
   const before = await db`
