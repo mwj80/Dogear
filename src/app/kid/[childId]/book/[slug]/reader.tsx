@@ -1121,18 +1121,29 @@ export default function Reader({
           const openShownIdx = locOf(openShown);
           const openIdx = Number.isFinite(openShownIdx) ? openShownIdx : startLocationAtOpen;
           const earlyTurns = earlyTurnCfisRef.current.length > 0;
+          // P177 (display only): this device's saved spot wins only when it is at or ahead of the
+          // spot saved on the server. A spot left here before the kid read further on another
+          // device is older, so the book opens at the server's spot instead.
+          const localSpot = (): string | null => {
+            try {
+              const savedPos = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
+              const c = typeof savedPos?.cfi === "string" && savedPos.cfi ? savedPos.cfi : null;
+              if (c && startCfiAtOpen && cfiBefore(c, startCfiAtOpen)) return null;
+              return c;
+            } catch {
+              return null;
+            }
+          };
           // P157: if the kid turned pages while locations loaded, keep the spot they reached instead
           // of jumping back to the saved position from an earlier visit.
           if (!earlyTurns) {
             if (startCfiAtOpen) {
               try { await rendition.display(startCfiAtOpen); } catch { /* keep current spot */ }
             }
-            try {
-              const savedPos = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
-              if (typeof savedPos?.cfi === "string" && savedPos.cfi) {
-                try { await rendition.display(savedPos.cfi); } catch { /* fall back to current spot */ }
-              }
-            } catch { /* private mode */ }
+            const local = localSpot();
+            if (local) {
+              try { await rendition.display(local); } catch { /* fall back to current spot */ }
+            }
           }
           // P168: the spot this visit meant to open at. When epub.js lands one screen early (a screen that
           // starts mid-paragraph), the kid saw an already-read screen and had to tap Next once. That tap
@@ -1140,12 +1151,7 @@ export default function Reader({
           // credit, saves and the far-ahead window are exactly what the kid's own tap produced.
           let restoreTarget: string | null = null;
           if (!earlyTurns) {
-            try {
-              const savedPos = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
-              restoreTarget = typeof savedPos?.cfi === "string" && savedPos.cfi ? savedPos.cfi : startCfiAtOpen ?? null;
-            } catch {
-              restoreTarget = startCfiAtOpen ?? null;
-            }
+            restoreTarget = localSpot() ?? startCfiAtOpen ?? null;
           }
           anchorEndRef.current = null;
           try {
