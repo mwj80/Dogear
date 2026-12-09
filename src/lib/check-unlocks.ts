@@ -539,6 +539,8 @@ async function tryOrderReleaseOnce(releaseId: string, opts: OrderOpts = {}): Pro
     return verify.reason;
   }
   let link: string | null = null;
+  // P229: true when Tremendous may have the order but we could not confirm it (timeout, network or server error).
+  let outcomeUnknown = false;
   try {
     link = await createTremendousLink({
       amount: orderAmount,
@@ -548,12 +550,21 @@ async function tryOrderReleaseOnce(releaseId: string, opts: OrderOpts = {}): Pro
       externalId: `reward-${row.reward_id}`
     });
   } catch (e) {
+    if (e instanceof Error && e.name === "TremendousUnknownOutcome") outcomeUnknown = true;
     console.error("Tremendous threw", row.reward_id, e);
   }
   if (!link) link = await getTremendousOrderLink(`reward-${row.reward_id}`);
   if (link) {
     await db`UPDATE reward_releases SET status = 'pending', code = ${link} WHERE id = ${row.id}::uuid`;
     return "ordered" as const;
+  }
+  if (outcomeUnknown) {
+    // P229: the card may exist at Tremendous. No refund and no second order here: the card is left 'failed'
+    // (retry-able). A parent retry and the dashboard check look the order up by external_id first, and a repeat
+    // order with the same external_id returns the original order, so a stalled call can never make two cards.
+    console.error("Tremendous order outcome unknown for reward", row.reward_id);
+    await db`UPDATE reward_releases SET status = 'failed' WHERE id = ${row.id}::uuid`;
+    return "failed" as const;
   }
   console.error("Tremendous order failed for reward", row.reward_id, productId, amount);
   const short = Number(opts.shortfallCents ?? 0);
