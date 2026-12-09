@@ -482,6 +482,10 @@ export default async function ParentPage({
                                   ? Number(release.amount_cents ?? 0) > 0 && Number(release.amount_cents) < PAYOUT_RULES.reviewAtOrAboveCents
                                     ? `Visa gift cards get a quick check by LitLoot before they're sent during a family's first ${PAYOUT_RULES.visaReviewUntilFamilyDays} days.`
                                     : `Gift cards of ${`$${(PAYOUT_RULES.reviewAtOrAboveCents / 100).toFixed(0)}`} or more get a quick check by LitLoot before they're sent.`
+                                  : release.identifier === "weekly_cap"
+                                    ? `Weekly gift card limit reached; it sends${release.held_until ? ` after ${new Date(release.held_until).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : " later"}.`
+                                  : release.identifier === "load_review"
+                                    ? "Your latest balance load is larger than usual and gets a quick check by LitLoot first; the card sends once it's approved."
                                   : release.identifier === "new_family_cap"
                                     ? "LitLoot limits gift cards for new families each day; it sends tomorrow."
                                   : release.identifier === "site_cap"

@@ -238,7 +238,7 @@ async function queueRelease(reward: RewardRow, childId: string) {
   if (releaseId && status === "held") await tryOrderRelease(releaseId);
 }
 
-type HoldReason = "frozen" | "first_review" | "review" | "clearing" | "daily_cap" | "new_family_cap" | "site_cap";
+type HoldReason = "frozen" | "first_review" | "review" | "clearing" | "load_review" | "daily_cap" | "weekly_cap" | "new_family_cap" | "site_cap";
 
 function payoutAdminEmails() {
   return (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
@@ -277,11 +277,12 @@ async function holdReason(release: {
   // P188: a family's age is the age of its first load (no load yet = new).
   const ageRows = await db`
     SELECT COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.newFamilyDays}), false) AS older,
-           COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.visaReviewUntilFamilyDays}), false) AS visa_ok
+           COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.visaReviewUntilFamilyDays}), false) AS visa_ok,
+           COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.weeklyCapRaiseAtFamilyDays}), false) AS weekly_older
     FROM ledger
     WHERE household_id = ${release.household_id}::uuid AND kind = 'load'
   `;
-  const age = (ageRows[0] as { older?: boolean; visa_ok?: boolean } | undefined) ?? {};
+  const age = (ageRows[0] as { older?: boolean; visa_ok?: boolean; weekly_older?: boolean } | undefined) ?? {};
   if (!release.reviewed_at && Number(release.amount_cents) >= PAYOUT_RULES.reviewAtOrAboveCents) {
     if (age.older) return { reason: "review", until: null };
   }
@@ -297,10 +298,29 @@ async function holdReason(release: {
   // its loads count as cleared (reversals and cards already sent still count).
   // P172: a $25-and-up review approval ('approved_review') does not skip it.
   const approved = release.review_result === "approved";
+  // P189: a load waiting for admin review ('pending') never counts as cleared, not even for an approved
+  // first card, until an admin approves the load. A refund or dispute of a load still under review is
+  // left out of 'reversed' too (the load itself is not counted), so it is not taken twice.
   const funds = await db`
     SELECT
-      COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'load' AND (l.available_at IS NULL OR l.available_at <= now() OR ${approved}::boolean)), 0)::int AS cleared,
-      COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'adjust' AND l.stripe_ref_id IS NOT NULL), 0)::int AS reversed,
+      COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'load' AND l.load_review IS DISTINCT FROM 'pending' AND (l.available_at IS NULL OR l.available_at <= now() OR ${approved}::boolean)), 0)::int AS cleared,
+      (
+        SELECT COALESCE(SUM(GREATEST(0, p.amount_cents - COALESCE((
+          SELECT SUM(a.amount_cents) FROM ledger a
+          WHERE a.household_id = p.household_id AND a.kind = 'adjust' AND a.stripe_ref_id IS NOT NULL
+            AND a.note LIKE '%' || p.stripe_session_id || '%'
+        ), 0))), 0)::int
+        FROM ledger p
+        WHERE p.household_id = ${release.household_id}::uuid AND p.kind = 'load' AND p.load_review = 'pending'
+      ) AS in_review,
+      COALESCE(SUM(l.amount_cents) FILTER (
+        WHERE l.kind = 'adjust' AND l.stripe_ref_id IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM ledger p
+            WHERE p.household_id = l.household_id AND p.kind = 'load' AND p.load_review = 'pending'
+              AND l.note LIKE '%' || p.stripe_session_id || '%'
+          )
+      ), 0)::int AS reversed,
       COALESCE(SUM(l.amount_cents) FILTER (
         WHERE l.kind = 'spend' AND l.reward_id IN (
           SELECT rr.reward_id FROM reward_releases rr
@@ -308,12 +328,18 @@ async function holdReason(release: {
         )
       ), 0)::int AS paid_out,
       COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'spend' AND l.reward_id = ${release.reward_id}::uuid), 0)::int AS need,
-      MIN(l.available_at) FILTER (WHERE l.kind = 'load' AND l.available_at > now())::text AS next_clear
+      MIN(l.available_at) FILTER (WHERE l.kind = 'load' AND l.load_review IS DISTINCT FROM 'pending' AND l.available_at > now())::text AS next_clear,
+      COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'load' AND l.load_review IS DISTINCT FROM 'pending' AND l.available_at > now() AND NOT ${approved}::boolean), 0)::int AS clearing_later
     FROM ledger l
     WHERE l.household_id = ${release.household_id}::uuid
   `;
-  const f = funds[0] as { cleared: number; reversed: number; paid_out: number; need: number; next_clear: string | null };
-  if (Number(f.cleared) - Number(f.reversed) - Number(f.paid_out) < Number(f.need)) {
+  const f = funds[0] as { cleared: number; in_review: number; reversed: number; paid_out: number; need: number; next_clear: string | null; clearing_later: number };
+  const spendable = Number(f.cleared) - Number(f.reversed) - Number(f.paid_out);
+  if (spendable < Number(f.need)) {
+    // P189: if only a load under review would cover it, say so (it waits for the admin, not a date).
+    if (Number(f.in_review) > 0 && spendable + Number(f.clearing_later) < Number(f.need)) {
+      return { reason: "load_review", until: null };
+    }
     return { reason: "clearing", until: f.next_clear };
   }
 
@@ -329,6 +355,33 @@ async function holdReason(release: {
   const orderedToday = Number((today[0] as { cents: number }).cents);
   if (orderedToday > 0 && orderedToday + Number(release.amount_cents) > PAYOUT_RULES.dailyPayoutCapCents) {
     return { reason: "daily_cap", until: null };
+  }
+
+  // P189: rolling 7-day ceiling per family ($200 until the family's first load is 60 days old, then
+  // $250). A card that would go over waits until enough of the week's earlier cards are 7 days old.
+  {
+    const ceiling = age.weekly_older ? PAYOUT_RULES.weeklyPayoutCapOlderCents : PAYOUT_RULES.weeklyPayoutCapCents;
+    const week = (await db`
+      SELECT COALESCE(rr.amount_cents, 0)::int AS cents, (rr.ordered_at + interval '7 days')::text AS frees_at
+      FROM reward_releases rr
+      JOIN rewards r ON r.id = rr.reward_id
+      WHERE r.household_id = ${release.household_id}::uuid
+        AND rr.id <> ${release.id}::uuid
+        AND rr.status <> 'canceled'
+        AND rr.ordered_at > now() - interval '7 days'
+      ORDER BY rr.ordered_at, rr.id
+    `) as { cents: number; frees_at: string }[];
+    const weekTotal = week.reduce((n, w) => n + Number(w.cents), 0);
+    const over = weekTotal + Number(release.amount_cents) - ceiling;
+    if (over > 0) {
+      let freed = 0;
+      let until: string | null = null;
+      for (const w of week) {
+        freed += Number(w.cents);
+        if (freed >= over) { until = w.frees_at; break; }
+      }
+      return { reason: "weekly_cap", until };
+    }
   }
 
   // P188: a separate daily limit across all new families (first load under newFamilyDays old, or no
