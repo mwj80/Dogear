@@ -243,7 +243,6 @@ export default async function ParentShopPage({
                         <input type="hidden" name="gutenberg_id" value={hit.gutenbergId} />
                         <input type="hidden" name="title" value={hit.title} />
                         <input type="hidden" name="author" value={hit.author} />
-                        <input type="hidden" name="genre" value={hit.subjects[0] ?? ""} />
                         <input type="hidden" name="by" value="parent" />
                         <button type="submit" className="btn secondary">
                           Add for {kid.display_name}

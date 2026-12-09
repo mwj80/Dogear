@@ -257,7 +257,6 @@ export default async function KidShopPage({
                   <input type="hidden" name="gutenberg_id" value={hit.gutenbergId} />
                   <input type="hidden" name="title" value={hit.title} />
                   <input type="hidden" name="author" value={hit.author} />
-                  <input type="hidden" name="genre" value={hit.subjects[0] ?? ""} />
                   <input type="hidden" name="by" value="self" />
                   <button type="submit" className="btn">Add</button>
                 </form>
