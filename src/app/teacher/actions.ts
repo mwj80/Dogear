@@ -53,6 +53,8 @@ function dueDate(formData: FormData) {
 
 /** P148 */
 const MAX_CLASSES_PER_TEACHER = 50;
+/** P209: assignments one class can hold (every kid in the class loads the whole list). */
+const MAX_ASSIGNMENTS_PER_CLASS = 100;
 
 export async function createClass(formData: FormData) {
   const teacher = await teacherOfUser();
@@ -193,21 +195,21 @@ export async function createAssignment(formData: FormData) {
     LIMIT 1
   `;
   if (!owned[0]) fail(assignBack, "Class not found");
+  // P209: a class holds a limited number of assignments (checked here before any book is imported, and again
+  // inside the insert so two quick saves cannot pass it together).
+  const tooMany = `A class can have up to ${MAX_ASSIGNMENTS_PER_CLASS} assignments. Remove one you no longer need first.`;
+  const have = await db`SELECT count(*)::int AS n FROM assignments WHERE class_id = ${classId}::uuid`;
+  if (Number((have[0] as { n: number } | undefined)?.n ?? 0) >= MAX_ASSIGNMENTS_PER_CLASS) fail(assignBack, tooMany);
   if (gutenbergId) bookId = await importGutenbergChoice(gutenbergId, assignBack);
   const type = goal === "pages" ? "total_pages" : "finish_book";
   const criteria = goal === "pages" ? JSON.stringify({ pages }) : "{}";
   const createdRows = await db`
     INSERT INTO assignments (class_id, title, book_id, criteria_type, criteria_json, due_date)
-    VALUES (
-      ${classId}::uuid,
-      ${title},
-      ${bookId}::uuid,
-      ${type},
-      ${criteria}::jsonb,
-      ${due}::date
-    )
+    SELECT ${classId}::uuid, ${title}::text, ${bookId}::uuid, ${type}::text, ${criteria}::jsonb, ${due}::date
+    WHERE (SELECT count(*) FROM assignments WHERE class_id = ${classId}::uuid) < ${MAX_ASSIGNMENTS_PER_CLASS}
     RETURNING id::text AS id
   `;
+  if (!createdRows[0]) fail(assignBack, tooMany);
   const createdId = (createdRows[0] as { id?: string } | undefined)?.id ?? "";
 
   await grantFreeBookToClass(classId, bookId);
