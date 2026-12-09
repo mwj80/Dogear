@@ -4,7 +4,8 @@ import { ensurePageLog } from "./page-log";
 import { bookIsFinishedWithTolerance, ensureBookLocationCount } from "./book-locations";
 import { createTremendousLink, getTremendousOrderLink } from "./tremendous";
 import { sendEmail } from "./email";
-import { etDayOf, shiftDay } from "./today";
+import { dayIn, dayOfIn, shiftDay } from "./today";
+import { childTimeZone } from "./family-time-zone";
 import { isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
 import { PAYOUT_RULES, REWARD_LIMITS, PAID_REWARD_TYPES } from "./payout-rules";
 
@@ -542,8 +543,9 @@ export async function checkUnlocks(
   const serverTotal = await ensureBookLocationCount(bookId);
   const finished = bookIsFinishedWithTolerance(maxLoc, serverTotal, storedTotal);
 
-  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
-  const today = String((todayRow[0] as { today: string }).today);
+  // P186: streak days follow the family's time zone, the same zone page_log days are written in.
+  const timeZone = await childTimeZone(childId);
+  const today = dayIn(timeZone);
 
   const readRows = await db`
     SELECT book_id::text AS book_id, COALESCE(SUM(pages), 0)::int AS pages
@@ -599,7 +601,7 @@ export async function checkUnlocks(
       continue;
     }
     const baseline = Number((json as { pages_at_create?: number }).pages_at_create ?? 0) || 0;
-    const created = etDayOf((reward as { created_at?: string }).created_at);
+    const created = dayOfIn(timeZone, (reward as { created_at?: string }).created_at);
     let met = false;
     if (reward.criteria_type === "daily_streak") {
       const source = new Map<string, number>();

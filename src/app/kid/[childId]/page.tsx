@@ -10,7 +10,8 @@ import { isUuid } from "@/lib/ids";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
-import { etDay, etDayOf, weekdayOf } from "@/lib/today";
+import { dayIn, dayOfIn, etDayOf, weekdayOf } from "@/lib/today";
+import { childTimeZone } from "@/lib/family-time-zone";
 import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { KID_HELD_MESSAGE } from "@/lib/payout-rules";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
@@ -126,8 +127,9 @@ export default async function KidHomePage({
     : []) as { new_username: string; changed_by: string; reason: string | null }[];
   const unameNotice = unameChange[0] ? usernameChangeNotice(unameChange[0]) : null;
 
-  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
-  const today = String((todayRow[0] as { today: string }).today);
+  // P186: reading days (today, streaks, the 14-day chart) follow the family's time zone.
+  const timeZone = await childTimeZone(childId);
+  const today = dayIn(timeZone);
 
   const books = await db`
     SELECT b.slug, b.title, b.author,
@@ -275,7 +277,7 @@ export default async function KidHomePage({
   const streak = streakEndingToday(byDay, today, goal);
   const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
   const last14 = Array.from({ length: 14 }, (_, i) => {
-    const day = etDay(i - 13);
+    const day = dayIn(timeZone, i - 13);
     return {
       day,
       label: WEEKDAY[weekdayOf(day)],
@@ -741,7 +743,7 @@ export default async function KidHomePage({
               current = Math.max(0, current - Number(reward.pages_at_create ?? 0));
             }
             if (reward.criteria_type === "daily_streak" && reward.created_at) {
-              const since = etDayOf(reward.created_at);
+              const since = dayOfIn(timeZone, reward.created_at);
               const source = new Map<string, number>();
               for (const entry of log) {
                 if (entry.day < since) continue;

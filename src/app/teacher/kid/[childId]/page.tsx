@@ -5,7 +5,8 @@ import { TeacherHeader } from "../../header";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
-import { etDay } from "@/lib/today";
+import { dayIn } from "@/lib/today";
+import { childTimeZone } from "@/lib/family-time-zone";
 import { enrolledKid, teacherUser } from "@/lib/teacher-access";
 import { ensurePageLog } from "@/lib/page-log";
 import { goalProgressLabel } from "@/lib/progress-pct";
@@ -28,8 +29,8 @@ function dueLabel(due: string | null, today: string, done: boolean) {
   return `due ${due} · ${days} days left`;
 }
 
-function lastSevenDays() {
-  return Array.from({ length: 7 }, (_, i) => etDay(i - 6));
+function lastSevenDays(timeZone: string) {
+  return Array.from({ length: 7 }, (_, i) => dayIn(timeZone, i - 6));
 }
 
 export async function generateMetadata({
@@ -64,9 +65,10 @@ export default async function TeacherKidPage({
   if (!kid) notFound();
   const goal = dailyGoalPages(kid.daily_goal_pages);
 
-  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
-  const today = String((todayRow[0] as { today: string }).today);
-  const days = lastSevenDays();
+  // P186: the kid's reading days follow their family's time zone.
+  const timeZone = await childTimeZone(childId);
+  const today = dayIn(timeZone);
+  const days = lastSevenDays(timeZone);
 
   const assignments = (await db`
     SELECT cl.name AS class_name, a.title, a.criteria_type,
@@ -99,7 +101,7 @@ export default async function TeacherKidPage({
     SELECT day::text AS day, SUM(pages)::int AS pages
     FROM page_log
     WHERE child_id = ${kid.id}::uuid
-      AND day >= (now() AT TIME ZONE 'America/New_York')::date - 6
+      AND day >= ${days[0]}::date
     GROUP BY day
   `) as { day: string; pages: number }[];
   const byDay = new Map(log.map((entry) => [entry.day, Number(entry.pages)]));

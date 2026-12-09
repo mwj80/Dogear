@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
-import { etDay, etDayOf, weekdayOf } from "@/lib/today";
+import { dayIn, dayOfIn, etDayOf, weekdayOf } from "@/lib/today";
+import { childTimeZone } from "@/lib/family-time-zone";
 import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { isLegacyDual } from "@/lib/teacher-access";
@@ -109,8 +110,9 @@ export default async function KidProgressPage({
   };
   const goal = dailyGoalPages(kid.daily_goal_pages);
 
-  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
-  const today = String((todayRow[0] as { today: string }).today);
+  // P186: reading days follow the family's time zone.
+  const timeZone = await childTimeZone(kid.id);
+  const today = dayIn(timeZone);
   const monthStart = `${today.slice(0, 7)}-01`;
 
   const log = (await db`
@@ -195,7 +197,7 @@ export default async function KidProgressPage({
            (r.criteria_json->>'days')::int AS days,
            r.criteria_json->>'mode' AS mode,
            (r.criteria_json->>'pages_at_create')::int AS pages_at_create,
-           (r.created_at AT TIME ZONE 'America/New_York')::date::text AS created_day,
+           r.created_at::text AS created_at,
            r.unlocked_at::text AS unlocked_at,
            r.kid_hidden_at::text AS kid_hidden_at,
            r.used_at::text AS used_at,
@@ -217,6 +219,7 @@ export default async function KidProgressPage({
     days: number | null;
     mode: string | null;
     pages_at_create: number | null;
+    created_at: string | null;
     created_day: string | null;
     unlocked_at: string | null;
     kid_hidden_at: string | null;
@@ -224,6 +227,8 @@ export default async function KidProgressPage({
     title: string | null;
     code: string | null;
   }[];
+  // P186: the day a streak reward started counts in the family's time zone.
+  for (const reward of rewards) reward.created_day = dayOfIn(timeZone, reward.created_at) || null;
 
   const start = new Date(`${monthStart}T00:00:00Z`);
   const monthDays = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
@@ -235,7 +240,7 @@ export default async function KidProgressPage({
   }
   const monthLabel = start.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
   const last14 = Array.from({ length: 14 }, (_, i) => {
-    const day = etDay(i - 13);
+    const day = dayIn(timeZone, i - 13);
     return {
       day,
       label: WEEKDAY[weekdayOf(day)],
