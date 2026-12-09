@@ -872,3 +872,135 @@ export async function releaseAwaitingFunds(householdId: string) {
   }
   await processHeldReleases(householdId);
 }
+
+// ---------------------------------------------------------------------------------------------
+// P205/P206: DISPLAY ONLY. Nothing above this line uses anything below it, and nothing below writes.
+// Which of a kid's active paid rewards would the unlock check above unlock right now if it were not
+// for the daily paid-unlock limit? Used only to decide whether to show "this reward is waiting for the
+// next New York day". It repeats the same tests as checkUnlocks (the goal itself, the P170 baseline
+// test, the P92 "must read past where the kid was" test) so the message never shows for a reward the
+// check would still refuse for another reason.
+// ---------------------------------------------------------------------------------------------
+
+export type UnlockCheckData = {
+  /** Does this kid have a progress row for the book (the check only runs for a book with progress)? */
+  progressBooks: Set<string>;
+  maxLocByBook: Map<string, number>;
+  storedTotalByBook: Map<string, number>;
+  /** books.location_count where counted (the check uses the same cached count; null = not counted). */
+  serverTotalByBook: Map<string, number | null>;
+  readByBook: Map<string, number>;
+  readAcross: number;
+  thisByDay: Map<string, Map<string, number>>;
+  anyByDay: Map<string, number>;
+  timeZone: string;
+};
+
+export function rewardPassesUnlockCheckIgnoringDailyLimit(
+  reward: RewardRow & { created_at?: string },
+  d: UnlockCheckData
+): boolean {
+  let json: Record<string, unknown> = {};
+  try {
+    json = (typeof reward.criteria_json === "string" ? JSON.parse(reward.criteria_json || "{}") : reward.criteria_json) ?? {};
+  } catch {
+    return false;
+  }
+  if (paidRewardProblem(reward, json)) return false;
+  const { pages, days, mode } = criteriaOf({ ...reward, criteria_json: json as RewardRow["criteria_json"] });
+  const bookId = reward.book_id ?? "";
+  // checkUnlocks only runs for a (kid, book) that has a progress row, and a book reward is only looked at
+  // for its own book; an any-book reward is looked at when any book has progress.
+  if (reward.scope === "any") {
+    if (d.progressBooks.size === 0) return false;
+  } else if (!d.progressBooks.has(bookId)) {
+    return false;
+  }
+  const maxLoc = d.maxLocByBook.get(bookId) ?? 0;
+  const baseline = Number((json as { pages_at_create?: number }).pages_at_create ?? 0) || 0;
+  const created = dayOfIn(d.timeZone, reward.created_at);
+  const today = dayIn(d.timeZone);
+  let met = false;
+  if (reward.criteria_type === "daily_streak") {
+    const source = new Map<string, number>();
+    const raw = reward.scope === "any" ? d.anyByDay : d.thisByDay.get(bookId) ?? new Map<string, number>();
+    for (const [day, n] of raw) {
+      if (!created || day >= created) source.set(day, n);
+    }
+    met = pages > 0 && days > 0 && streakEndingToday(source, today, pages) >= days;
+  } else if (reward.scope === "any") {
+    met = pages > 0 && Math.max(0, d.readAcross - baseline) >= pages;
+  } else if (reward.criteria_type === "finish_book") {
+    met = bookIsFinishedWithTolerance(maxLoc, d.serverTotalByBook.get(bookId) ?? null, d.storedTotalByBook.get(bookId) ?? 0);
+  } else if (mode === "read") {
+    met = pages > 0 && Math.max(0, (d.readByBook.get(bookId) ?? 0) - baseline) >= pages;
+  } else {
+    met = pages > 0 && maxLoc >= pages;
+  }
+  if (!met) return false;
+  const locAtCreate = (json as { loc_at_create?: number }).loc_at_create;
+  if (
+    Number(reward.cost_cents) > 0 &&
+    locAtCreate != null &&
+    reward.scope !== "any" &&
+    (reward.criteria_type === "finish_book" || (reward.criteria_type === "total_pages" && mode === "reach")) &&
+    maxLoc <= Number(locAtCreate)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/** Ids of this kid's active paid rewards the unlock check would unlock now but for the daily limit. Read only;
+ *  any failure gives an empty set (no message). */
+export async function activePaidRewardsPassingCheck(childId: string): Promise<Set<string>> {
+  const passing = new Set<string>();
+  try {
+    // a frozen household earns no unlocks at all (checkUnlocks returns first), so nothing is "waiting for the next day"
+    if (await isChildHouseholdFrozen(childId)) return passing;
+    const db = sql();
+    const paidTypes = [...PAID_REWARD_TYPES] as string[];
+    const rewards = (await db`
+      SELECT id::text AS id, household_id::text AS household_id, child_id::text AS child_id, cost_cents, face_value, reward_type,
+             criteria_type, scope, book_id::text AS book_id, criteria_json, created_at::text AS created_at
+      FROM rewards
+      WHERE child_id = ${childId}::uuid AND status = 'active'
+        AND criteria_type IN ('finish_book', 'total_pages', 'daily_streak')
+        AND (cost_cents > 0 OR reward_type = ANY(${paidTypes}::text[]))
+    `) as (RewardRow & { created_at?: string })[];
+    if (rewards.length === 0) return passing;
+    const prog = (await db`
+      SELECT p.book_id::text AS book_id, p.max_location, p.total_locations, b.location_count
+      FROM progress p LEFT JOIN books b ON b.id = p.book_id
+      WHERE p.child_id = ${childId}::uuid
+    `) as { book_id: string; max_location: number; total_locations: number; location_count: number | null }[];
+    const dayRows = (await db`
+      SELECT day::text AS day, book_id::text AS book_id, SUM(pages)::int AS pages
+      FROM page_log WHERE child_id = ${childId}::uuid GROUP BY day, book_id
+    `) as { day: string; book_id: string; pages: number }[];
+    const d: UnlockCheckData = {
+      progressBooks: new Set(), maxLocByBook: new Map(), storedTotalByBook: new Map(), serverTotalByBook: new Map(),
+      readByBook: new Map(), readAcross: 0, thisByDay: new Map(), anyByDay: new Map(), timeZone: await childTimeZone(childId)
+    };
+    for (const p of prog) {
+      d.progressBooks.add(p.book_id);
+      d.maxLocByBook.set(p.book_id, Number(p.max_location));
+      d.storedTotalByBook.set(p.book_id, Number(p.total_locations));
+      const c = Number(p.location_count);
+      d.serverTotalByBook.set(p.book_id, Number.isFinite(c) && c > 0 ? Math.floor(c) : null);
+    }
+    for (const e of dayRows) {
+      const n = Number(e.pages);
+      d.readAcross += n;
+      d.readByBook.set(e.book_id, (d.readByBook.get(e.book_id) ?? 0) + n);
+      d.anyByDay.set(e.day, (d.anyByDay.get(e.day) ?? 0) + n);
+      const m = d.thisByDay.get(e.book_id) ?? new Map<string, number>();
+      m.set(e.day, n);
+      d.thisByDay.set(e.book_id, m);
+    }
+    for (const r of rewards) if (rewardPassesUnlockCheckIgnoringDailyLimit(r, d)) passing.add(r.id);
+  } catch {
+    return new Set();
+  }
+  return passing;
+}

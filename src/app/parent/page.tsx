@@ -9,7 +9,7 @@ import { ensurePageLog } from "@/lib/page-log";
 import { updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { reconcileHouseholdReleases } from "@/lib/reconcile-releases";
-import { processHeldReleases } from "@/lib/check-unlocks";
+import { activePaidRewardsPassingCheck, processHeldReleases } from "@/lib/check-unlocks";
 import { isHouseholdFrozen } from "@/lib/fraud";
 import { PAYOUT_RULES } from "@/lib/payout-rules";
 import CopyCode from "@/app/copy-code";
@@ -22,6 +22,7 @@ import { FrozenNotice } from "./frozen-notice";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 import { dayIn, etDay, etDayOf } from "@/lib/today";
+import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
 import { householdTimeZones, timeZoneChangeDateLabel, timeZoneLockedUntil } from "@/lib/family-time-zone";
 import { TimeZoneNotice } from "./time-zone-notice";
 import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
@@ -144,7 +145,10 @@ export default async function ParentPage({
     pages: number | null;
     days: number | null;
     mode: string | null;
+    unlocked_at: string | null;
   }[] = [];
+  // P205: rewards the unlock check would unlock but for the daily paid-unlock limit (display only)
+  let waitingOnLimit = new Set<string>();
   let progress: {
     child_id: string;
     book_id: string;
@@ -229,7 +233,7 @@ export default async function ParentPage({
              r.shortfall_cents, r.child_id, r.criteria_type, r.scope,
              (r.criteria_json->>'pages')::int AS pages,
              (r.criteria_json->>'days')::int AS days,
-             r.criteria_json->>'mode' AS mode,
+             r.criteria_json->>'mode' AS mode, r.unlocked_at::text AS unlocked_at,
              c.display_name, b.title
       FROM rewards r
       JOIN children c ON c.id = r.child_id
@@ -237,6 +241,19 @@ export default async function ParentPage({
       WHERE r.household_id = ${household.household_id}::uuid
       ORDER BY r.created_at DESC
     `) as typeof rewards;
+    // P205: a kid who already unlocked the daily maximum of paid rewards today (New York day) has any other
+    // paid reward that is otherwise ready waiting for the next day. Only kids at the limit are looked at.
+    try {
+      for (const kid of kids) {
+        const mine = rewards.filter((r) => r.child_id === kid.id);
+        if (paidUnlocksToday(mine) > 0 && mine.some((r) => r.status === "active")) {
+          const ok = await activePaidRewardsPassingCheck(kid.id);
+          for (const r of mine) if (ok.has(r.id) && waitingOnDailyLimit(r, true, paidUnlocksToday(mine))) waitingOnLimit.add(r.id);
+        }
+      }
+    } catch {
+      waitingOnLimit = new Set<string>();
+    }
     progress = (await db`
       SELECT p.child_id, p.book_id::text AS book_id, b.title,
              p.max_location,
@@ -848,6 +865,9 @@ export default async function ParentPage({
                                   ? ` (short ${money(Number(reward.shortfall_cents))})`
                                   : ""}
                               </div>
+                              {waitingOnLimit.has(reward.id) && (
+                                <div className="muted" style={{ fontSize: "0.85rem" }}>{parentDailyLimitMessage(kid.display_name)}</div>
+                              )}
                             </li>
                           ))}
                         </ul>
