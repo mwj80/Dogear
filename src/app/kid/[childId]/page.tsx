@@ -92,7 +92,7 @@ export default async function KidHomePage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string; avatar?: string; uname?: string; pin?: string }>;
+  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string; avatar?: string; uname?: string; pin?: string; used?: string }>;
 }) {
   const { childId } = await params;
   await assertKidAccess(childId);
@@ -407,6 +407,11 @@ export default async function KidHomePage({
         <p className="muted" style={{ marginTop: "0.25rem" }}>Your username: <strong>{kid.username}</strong> (sign in with it and your PIN)</p>
       )}
 
+      {query.used === "paused" && (
+        <div className="card" style={{ borderColor: "#c62828" }}>
+          <p className="overdue">Rewards can&apos;t be marked used right now. Ask your parent.</p>
+        </div>
+      )}
       {isOwnSession && query.pin === "changed" && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           <p className="unlocked">PIN saved. From now on sign in with your username and your new PIN.</p>

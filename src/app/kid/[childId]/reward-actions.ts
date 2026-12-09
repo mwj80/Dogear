@@ -13,7 +13,9 @@ async function check(childId: string, rewardId: string) {
 
 export async function hideReward(childId: string, rewardId: string) {
   if (!(await check(childId, rewardId))) return;
-  await markRewardUsed(rewardId, { childId });
+  const used = await markRewardUsed(rewardId, { childId });
+  // P191: refused while the family account is paused; nothing was written.
+  if (used === "frozen") redirect(`/kid/${childId}?used=paused`);
   revalidatePath("/parent");
   revalidatePath(`/parent/kid/${childId}`);
   revalidatePath(`/kid/${childId}`);

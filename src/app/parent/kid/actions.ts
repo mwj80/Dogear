@@ -8,7 +8,7 @@ import { sql } from "@/lib/db";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
-import { markRewardUsed, restoreReward } from "@/lib/reward-used";
+import { markRewardUsed, restoreReward, REWARD_USED_FROZEN_MESSAGE } from "@/lib/reward-used";
 import { isUuid } from "@/lib/ids";
 import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES } from "@/lib/goal-pages";
 
@@ -291,7 +291,11 @@ export async function markReleaseSent(formData: FormData) {
     LIMIT 1
   `;
   const childId = String((kids[0] as { child_id?: string } | undefined)?.child_id ?? "");
-  await markRewardUsed(rewardId, { householdId: household.household_id });
+  const used = await markRewardUsed(rewardId, { householdId: household.household_id });
+  if (used === "frozen") {
+    // P191: nothing was written.
+    redirect(`/parent?error=${encodeURIComponent(REWARD_USED_FROZEN_MESSAGE)}`);
+  }
   revalidatePath("/parent");
   revalidatePath("/parent", "page");
   if (childId) {
