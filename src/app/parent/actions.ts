@@ -20,7 +20,7 @@ import { isHouseholdFrozen } from "@/lib/fraud";
 import { rewardEditErrorUrl, rewardFormErrorUrl } from "@/lib/reward-form-state";
 import { hashPin } from "@/lib/kid-auth";
 import { PIN_MESSAGES, pinProblem } from "@/lib/pin";
-import { householdTimeZone } from "@/lib/family-time-zone";
+import { TIME_ZONE_CHANGE_DAYS, householdTimeZone, timeZoneChangeDateLabel } from "@/lib/family-time-zone";
 import { DEFAULT_TIME_ZONE, safeTimeZone } from "@/lib/today";
 import { USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, claimUsernameProbe, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 
@@ -539,8 +539,6 @@ export async function updateParentName(formData: FormData) {
  * (households.time_zone_saved_at). Saving the zone every kid already has is not a change and is not
  * recorded. A refused save changes nothing and says when the next change is allowed.
  */
-const TIME_ZONE_CHANGE_DAYS = 30;
-
 export async function saveFamilyTimeZone(formData: FormData) {
   const household = await householdOfUser();
   const raw = String(formData.get("time_zone") ?? "").trim();
@@ -578,7 +576,7 @@ export async function saveFamilyTimeZone(formData: FormData) {
     `;
     const w = why[0] as { would_change?: number; next_at?: string | null } | undefined;
     if (Number(w?.would_change ?? 0) > 0 && w?.next_at) {
-      const when = new Date(w.next_at).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric", year: "numeric" });
+      const when = timeZoneChangeDateLabel(w.next_at);
       fail("/parent", `The family time zone was changed recently, so it can't be changed again yet. You can change it again on ${when}.`);
     }
     return; // same zone as every kid already has: nothing to change

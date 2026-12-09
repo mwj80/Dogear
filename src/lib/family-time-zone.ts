@@ -41,3 +41,28 @@ export async function householdTimeZones(householdId: string): Promise<string[]>
 export async function householdTimeZone(householdId: string): Promise<string> {
   return (await householdTimeZones(householdId))[0] ?? DEFAULT_TIME_ZONE;
 }
+
+/** P196/P204: how many days must pass between family time zone changes (the first save is free). */
+export const TIME_ZONE_CHANGE_DAYS = 30;
+
+/** "January 8, 2027" for a timestamp (America/New_York), used when telling a parent when a change is allowed. */
+export function timeZoneChangeDateLabel(ts: string) {
+  return new Date(ts).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric", year: "numeric" });
+}
+
+/**
+ * P204: when the family time zone can next be changed, or null if it can be changed now (never saved,
+ * or the last change is 30+ days old). Read only. Same rule as saveFamilyTimeZone, which enforces it.
+ */
+export async function timeZoneLockedUntil(householdId: string): Promise<string | null> {
+  try {
+    const rows = (await sql()`
+      SELECT (time_zone_saved_at + make_interval(days => ${TIME_ZONE_CHANGE_DAYS}))::text AS until
+      FROM households
+      WHERE id = ${householdId}::uuid AND time_zone_saved_at > now() - make_interval(days => ${TIME_ZONE_CHANGE_DAYS})
+    `) as { until?: string }[];
+    return rows[0]?.until ? String(rows[0].until) : null;
+  } catch {
+    return null;
+  }
+}

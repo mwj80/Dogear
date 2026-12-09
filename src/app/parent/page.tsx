@@ -22,7 +22,7 @@ import { FrozenNotice } from "./frozen-notice";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
 import { dayIn, etDay, etDayOf } from "@/lib/today";
-import { householdTimeZones } from "@/lib/family-time-zone";
+import { householdTimeZones, timeZoneChangeDateLabel, timeZoneLockedUntil } from "@/lib/family-time-zone";
 import { TimeZoneNotice } from "./time-zone-notice";
 import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
@@ -170,6 +170,7 @@ export default async function ParentPage({
   // P186: reading days on this page follow the family's time zone (America/New_York until saved).
   let familyZones: string[] = [];
   let familyZone = "America/New_York";
+  let zoneChangeDate: string | null = null; // P204: set while a family time zone change is locked (30 days)
   let dbError: string | null = null;
   let parentName: string | null = null;
   let recentUnlocks: { id: string; face_value: string; display_name: string; unlocked_at: string; cost_cents: number; has_release: boolean }[] = [];
@@ -213,6 +214,8 @@ export default async function ParentPage({
       parentName = (nameRow[0] as { display_name: string | null } | undefined)?.display_name ?? null;
     } catch {}
     familyZones = await householdTimeZones(household.household_id);
+    const lockedUntil = await timeZoneLockedUntil(household.household_id);
+    zoneChangeDate = lockedUntil ? timeZoneChangeDateLabel(lockedUntil) : null;
     familyZone = familyZones[0] ?? familyZone;
     dueToday = dayIn(familyZone);
     kids = (await db`
@@ -416,7 +419,7 @@ export default async function ParentPage({
         </div>
       )}
       <FundsBanner cents={fundsAdded} held={frozen} />
-      <TimeZoneNotice zones={familyZones} />
+      <TimeZoneNotice zones={familyZones} changeAllowedOn={zoneChangeDate} />
       {formError && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">{formError}</p>
