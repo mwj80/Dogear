@@ -4,7 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fail } from "@/lib/form-error";
-import { MAX_KIDS_PER_HOUSEHOLD } from "@/lib/payout-rules";
+import { MAX_KIDS_PER_HOUSEHOLD, PAID_REWARD_TYPES, REWARD_LIMITS } from "@/lib/payout-rules";
 import { isUuid } from "@/lib/ids";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
@@ -264,6 +264,21 @@ export async function createFinishReward(formData: FormData) {
   }
   const criteriaJson = JSON.stringify(base);
 
+  // P185: at most REWARD_LIMITS.maxActivePaidPerKid active paid rewards per kid (checked again inside
+  // the insert, under the kid's row lock, so two saves at once cannot both add the last one).
+  const paidTypes = [...PAID_REWARD_TYPES] as string[];
+  const isPaid = cost > 0 || paidTypes.includes(rewardType);
+  const paidCapMessage = `This kid already has ${REWARD_LIMITS.maxActivePaidPerKid} paid rewards waiting. Remove one, or wait until one unlocks, before adding another paid reward.`;
+  const activePaid = async () => {
+    const r = await db`
+      SELECT count(*)::int AS n FROM rewards
+      WHERE child_id = ${childId}::uuid AND status = 'active'
+        AND (cost_cents > 0 OR reward_type = ANY(${paidTypes}::text[]))
+    `;
+    return Number((r[0] as { n: number } | undefined)?.n ?? 0);
+  };
+  if (isPaid && (await activePaid()) >= REWARD_LIMITS.maxActivePaidPerKid) failForm(paidCapMessage);
+
   const bookRef = scope === "any" ? null : bookId;
   const mode = base.mode == null ? null : String(base.mode);
   const pagesText = base.pages == null ? null : String(base.pages);
@@ -304,9 +319,18 @@ export async function createFinishReward(formData: FormData) {
         AND r.criteria_json->>'tremendous_product_id' IS NOT DISTINCT FROM ${productId}
         AND r.criteria_json->>'tremendous_amount' IS NOT DISTINCT FROM ${amountText}
     )
+    AND (
+      NOT ${isPaid}::boolean
+      OR (
+        SELECT count(*) FROM rewards p
+        WHERE p.child_id = ${childId}::uuid AND p.status = 'active'
+          AND (p.cost_cents > 0 OR p.reward_type = ANY(${paidTypes}::text[]))
+      ) < ${REWARD_LIMITS.maxActivePaidPerKid}
+    )
     RETURNING id
   `
   ]);
+  if (!inserted[0] && isPaid && (await activePaid()) >= REWARD_LIMITS.maxActivePaidPerKid) failForm(paidCapMessage);
   if (inserted[0]) {
     await recheckHousehold(household.household_id);
   }
@@ -444,7 +468,12 @@ export async function updateReward(formData: FormData) {
     goal === "finish" ? "finish_book" : goal === "streak" ? "daily_streak" : "total_pages";
   const criteriaJson = JSON.stringify(patch);
 
-  await db`
+  // P185: an edit cannot make this kid's active paid rewards more than REWARD_LIMITS.maxActivePaidPerKid.
+  // A reward that is already paid stays allowed; a free one turning paid is counted under the kid's row lock.
+  const paidTypes = [...PAID_REWARD_TYPES] as string[];
+  const [, updated] = await db.transaction([
+    db`SELECT id FROM children WHERE id = ${current.child_id}::uuid FOR UPDATE`,
+    db`
     UPDATE rewards
     SET face_value = ${faceValue},
         cost_cents = CASE WHEN ${costSet} THEN ${cost} ELSE cost_cents END,
@@ -453,7 +482,25 @@ export async function updateReward(formData: FormData) {
     WHERE id = ${rewardId}::uuid
       AND household_id = ${household.household_id}::uuid
       AND status = 'active'
-  `;
+      AND (
+        rewards.cost_cents > 0
+        OR rewards.reward_type = ANY(${paidTypes}::text[])
+        OR NOT (${finalCost} > 0)
+        OR (
+          SELECT count(*) FROM rewards p
+          WHERE p.child_id = rewards.child_id AND p.status = 'active' AND p.id <> rewards.id
+            AND (p.cost_cents > 0 OR p.reward_type = ANY(${paidTypes}::text[]))
+        ) < ${REWARD_LIMITS.maxActivePaidPerKid}
+      )
+    RETURNING id
+  `
+  ]);
+  const stillActive = updated[0]
+    ? true
+    : !!(await db`SELECT 1 FROM rewards WHERE id = ${rewardId}::uuid AND household_id = ${household.household_id}::uuid AND status = 'active' LIMIT 1`)[0];
+  if (!updated[0] && stillActive) {
+    failEdit(`This kid already has ${REWARD_LIMITS.maxActivePaidPerKid} paid rewards waiting. Remove one, or wait until one unlocks, before making this one paid.`);
+  }
   await recheckHousehold(household.household_id);
   revalidatePath("/parent");
   revalidatePath("/parent/reward/new");

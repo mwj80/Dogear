@@ -6,7 +6,7 @@ import { createTremendousLink, getTremendousOrderLink } from "./tremendous";
 import { sendEmail } from "./email";
 import { etDayOf, shiftDay } from "./today";
 import { isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
-import { PAYOUT_RULES } from "./payout-rules";
+import { PAYOUT_RULES, REWARD_LIMITS, PAID_REWARD_TYPES } from "./payout-rules";
 
 type RewardRow = {
   id: string;
@@ -84,13 +84,31 @@ async function spendAndUnlock(loaded: RewardRow, note: string): Promise<RewardRo
   // the row the claim actually changed, not from the copy read earlier in the loop. A parent edit
   // that landed in between would otherwise leave the debit, the recorded amount and the caps on the
   // old value.
-  const claimed = await db`
+  // P185: at most REWARD_LIMITS.maxPaidUnlocksPerKidPerDay paid unlocks per kid per America/New_York
+  // day. One more stays active (no unlock, no debit, no card) and can unlock on a later day. The kid's
+  // row is locked first, so two saves at the same instant are counted one after the other.
+  const paidTypes = [...PAID_REWARD_TYPES] as string[];
+  const [, claimed] = await db.transaction([
+    db`SELECT id FROM children WHERE id = ${loaded.child_id}::uuid FOR UPDATE`,
+    db`
     UPDATE rewards
     SET status = 'unlocked',
         unlocked_at = now()
     WHERE id = ${loaded.id}::uuid AND status = 'active'
+      AND (
+        NOT (rewards.cost_cents > 0 OR rewards.reward_type = ANY(${paidTypes}::text[]))
+        OR (
+          SELECT count(*) FROM rewards o
+          WHERE o.child_id = rewards.child_id
+            AND o.id <> rewards.id
+            AND o.unlocked_at IS NOT NULL
+            AND o.unlocked_at >= ((now() AT TIME ZONE 'America/New_York')::date)::timestamp AT TIME ZONE 'America/New_York'
+            AND (o.cost_cents > 0 OR o.reward_type = ANY(${paidTypes}::text[]))
+        ) < ${REWARD_LIMITS.maxPaidUnlocksPerKidPerDay}
+      )
     RETURNING cost_cents, face_value, reward_type, criteria_json
-  `;
+  `
+  ]);
   const fresh = claimed[0] as Pick<RewardRow, "cost_cents" | "face_value" | "reward_type" | "criteria_json"> | undefined;
   if (!fresh) return false;
   const reward: RewardRow = { ...loaded, ...fresh };

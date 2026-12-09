@@ -26,6 +26,18 @@ export const PAYOUT_RULES = {
   siteDailyPayoutCapCents: 50000
 } as const;
 
+/**
+ * P185 (Matt, Dec 9): reused-reading limits. A paid reward costs the family balance or orders a gift
+ * card (cost above 0, or a gift card / Robux / Clash Royale type); a free custom note is not paid.
+ */
+export const REWARD_LIMITS = {
+  /** Active (not yet unlocked) paid rewards one kid can have at a time. */
+  maxActivePaidPerKid: 3,
+  /** Paid rewards one kid can unlock per America/New_York day. One more waits, still active, for the next day. */
+  maxPaidUnlocksPerKidPerDay: 2
+} as const;
+export const PAID_REWARD_TYPES = ["gift_card", "robux", "clash_royale"] as const;
+
 /** P109: most kids one household can have. */
 export const MAX_KIDS_PER_HOUSEHOLD = 10;
 
