@@ -385,6 +385,11 @@ async function apply(db: ReturnType<typeof sql>) {
     ALTER TABLE ledger
     ADD COLUMN IF NOT EXISTS available_at timestamptz
   `;
+  // P189: a large load waiting for admin review ('pending'), or approved after review ('approved').
+  await db`
+    ALTER TABLE ledger
+    ADD COLUMN IF NOT EXISTS load_review text
+  `;
   await db`
     ALTER TABLE reward_releases
     ADD COLUMN IF NOT EXISTS ordered_at timestamptz,

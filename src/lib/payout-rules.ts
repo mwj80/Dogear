@@ -28,7 +28,21 @@ export const PAYOUT_RULES = {
   /** Gift cards ordered per America/New_York day across all families whose first load is under newFamilyDays old. A card that would go over waits in the queue. */
   newFamiliesDailyPayoutCapCents: 15000,
   /** Every Visa gift card waits for an admin until the family's first load is this many days old (any amount). */
-  visaReviewUntilFamilyDays: 30
+  visaReviewUntilFamilyDays: 30,
+  // P189 (Matt, Dec 9): older-family limits.
+  /** Gift cards ordered for one family in any rolling 7 days, until its first load is weeklyCapRaiseAtFamilyDays old. A card that would go over waits in the queue. */
+  weeklyPayoutCapCents: 20000,
+  /** The same rolling 7-day ceiling once the family's first load is weeklyCapRaiseAtFamilyDays old. */
+  weeklyPayoutCapOlderCents: 25000,
+  weeklyCapRaiseAtFamilyDays: 60,
+  /**
+   * A load from a family past newFamilyDays goes to admin review when it is more than
+   * loadReviewMultiple times the family's usual load and at least loadReviewMinCents. Usual load =
+   * the median of the family's earlier loads (not counting loads still under review). A family's
+   * first load has no history and is not reviewed. Until approved the load cannot pay for gift cards.
+   */
+  loadReviewMultiple: 2,
+  loadReviewMinCents: 10000
 } as const;
 
 /**
