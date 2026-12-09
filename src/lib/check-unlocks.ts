@@ -39,12 +39,10 @@ function criteriaOf(reward: RewardRow) {
   };
 }
 
-/** P92 deploy time: paid rewards made since then always store their baseline (loc_at_create /
- *  pages_at_create). Older paid rewards may lack one and keep their old behaviour. */
-const PAID_BASELINE_SINCE = "2026-12-06T19:54:43Z";
-
-/** P170: why a paid reward must not unlock, or null when it is fine. Free rewards are never blocked. */
-export function paidRewardProblem(reward: RewardRow, json: Record<string, unknown>, beforeBaselines: boolean): string | null {
+/** P170: why a paid reward must not unlock, or null when it is fine. Free rewards are never blocked.
+ *  P175: no exception for older rewards; a paid reward without a baseline for its mode never unlocks,
+ *  whenever it was made. */
+export function paidRewardProblem(reward: RewardRow, json: Record<string, unknown>): string | null {
   if (!(Number(reward.cost_cents) > 0)) return null;
   const has = (k: string) => json[k] != null && Number.isFinite(Number(json[k]));
   if (reward.criteria_type === "daily_streak") {
@@ -56,7 +54,6 @@ export function paidRewardProblem(reward: RewardRow, json: Record<string, unknow
   } else if (reward.criteria_type !== "finish_book") {
     return "unknown goal type";
   }
-  if (beforeBaselines) return null;
   const needsPages = reward.scope === "any" || json.mode === "read";
   if (reward.criteria_type === "finish_book" && reward.scope !== "any") {
     return has("loc_at_create") ? null : "no starting place";
@@ -560,8 +557,7 @@ export async function checkUnlocks(
   }
 
   const rewards = await db`
-    SELECT id, household_id, child_id, cost_cents, face_value, reward_type, criteria_type, scope, book_id, criteria_json, created_at::text AS created_at,
-      (created_at < ${PAID_BASELINE_SINCE}::timestamptz) AS before_baselines
+    SELECT id, household_id, child_id, cost_cents, face_value, reward_type, criteria_type, scope, book_id, criteria_json, created_at::text AS created_at
     FROM rewards
     WHERE child_id = ${childId}::uuid
       AND status = 'active'
@@ -579,7 +575,7 @@ export async function checkUnlocks(
       : reward.criteria_json || {};
     // P170: a paid reward with a goal mode we do not know, or with no baseline for its mode,
     // never unlocks (a forged goal had no baseline and unlocked on the spot).
-    const paidProblem = paidRewardProblem(reward, json, Boolean((reward as { before_baselines?: boolean }).before_baselines));
+    const paidProblem = paidRewardProblem(reward, json);
     if (paidProblem) {
       console.warn("paid reward skipped", reward.id, paidProblem);
       continue;
