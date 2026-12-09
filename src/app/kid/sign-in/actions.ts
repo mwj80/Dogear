@@ -6,6 +6,7 @@ import { sql } from "@/lib/db";
 import { pinsMatch, setKidSession, clearKidSession } from "@/lib/kid-auth";
 import { pruneOldAttempts, claimAttempts } from "@/lib/rate-limit";
 import { readFamilyDevice } from "@/lib/family-device";
+import { isUuid } from "@/lib/ids";
 import { safeKidPath } from "@/lib/kid-path";
 import { ipGate, fail, checkCap, clearLockAlways, reserveAttempt, wrongPin, clearLockOnSuccess, type PinLockBack } from "@/lib/pin-lock";
 
@@ -14,6 +15,12 @@ async function clientIp() {
   const forwarded = h.get("x-forwarded-for") ?? h.get("x-real-ip") ?? "unknown";
   return forwarded.split(",")[0].trim();
 }
+
+// P210: longest text each sign-in field can hold (the form's maxLength is 40, 6 and 4; the PIN limit leaves
+// room for older PINs).
+const SIGN_IN_NAME_MAX = 40;
+const SIGN_IN_FAMILY_CODE_MAX = 6;
+const SIGN_IN_PIN_MAX = 12;
 
 const plainBack: PinLockBack = (code) => `/kid/sign-in?error=${code}`;
 /** P149: wrong PINs on a remembered family device are counted on the device, not against the
@@ -51,6 +58,14 @@ export async function signInKid(formData: FormData) {
   const ipKey = `ip:${await clientIp()}`;
   await pruneOldAttempts();
   await ipGate(db, ipKey, back);
+
+  // P210: the sign-in form allows a name of 40 characters, a family code of 6 and a PIN of 4. The name and
+  // family code are written into the attempts table as part of the lock keys, so longer text was stored
+  // (twice per try, for a day) for anyone who posted it. Longer text can never match an account: it counts
+  // as a wrong try for this address and gets the same answer as any other wrong name.
+  if (name.length > SIGN_IN_NAME_MAX || familyCode.length > SIGN_IN_FAMILY_CODE_MAX || pin.length > SIGN_IN_PIN_MAX) {
+    return fail(db, ipKey, back);
+  }
 
   // P136: every kid with a username signs in with username + PIN (family code blank). The family code +
   // name path below only works for kids who don't have a username yet (until their parent picks one).
@@ -146,7 +161,7 @@ export async function signInDeviceKid(formData: FormData) {
   const pin = String(formData.get("pin") ?? "").trim();
   const device = await readFamilyDevice();
   if (!device) redirect("/kid/sign-in?error=device");
-  if (!/^[0-9a-f-]{36}$/i.test(childId)) redirect("/kid/sign-in");
+  if (!isUuid(childId)) redirect("/kid/sign-in");
   const back: PinLockBack = (code) => `/kid/sign-in?kid=${childId}&error=${code}`;
   if (!pin) redirect(back("missing"));
 
