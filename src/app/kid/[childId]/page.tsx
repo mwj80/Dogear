@@ -9,6 +9,7 @@ import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
+import { refreshKidShelf } from "@/lib/family-books";
 import { activePaidRewardsPassingCheck, streakEndingToday } from "@/lib/check-unlocks";
 import { dayIn, dayOfIn, etDayOf, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
@@ -107,6 +108,13 @@ export default async function KidHomePage({
   const db = sql();
   await ensurePageLog();
   await ensureSchema();
+  // P236: family books on this kid's shelf, current class books given, ended class books removed (self-repair;
+  // never blocks the page).
+  try {
+    await refreshKidShelf(childId);
+  } catch (e) {
+    console.error("refresh kid shelf failed", e);
+  }
 
   const kids = await db`
     SELECT id, display_name, daily_goal_pages,

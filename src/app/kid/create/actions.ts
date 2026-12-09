@@ -137,6 +137,13 @@ export async function claimKid(formData: FormData) {
     redirect("/parent/classes?claim=full");
   }
   await limit.release(); // a successful link doesn't count against the parent
+  // P236: a linked teen gets the family's books (and the family gets the starter books if it had none). This runs
+  // only after the 10-kid check above has passed, so an undone link never shares anything.
+  try {
+    await giveStarterBooks(childId, "parent");
+  } catch (e) {
+    console.error("family books for linked teen failed", e);
+  }
 
   try {
     await sendEmail({
