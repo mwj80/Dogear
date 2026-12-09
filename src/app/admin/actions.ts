@@ -90,6 +90,31 @@ export async function approveRelease(formData: FormData) {
   redirect(`/admin?done=${householdId ? "approved" : "noop"}&r=${releaseId}`);
 }
 
+// P189: approve a large load that went to review. It then counts like any other load (its normal
+// funds hold still applies), and the family's held gift cards are re-checked.
+export async function approveLoad(formData: FormData) {
+  await requireAdmin();
+  const ledgerId = String(formData.get("ledger_id") ?? "");
+  if (!isUuid(ledgerId)) return;
+  const db = sql();
+  const rows = await db`
+    UPDATE ledger SET load_review = 'approved'
+    WHERE id = ${ledgerId}::uuid AND kind = 'load' AND load_review = 'pending'
+    RETURNING household_id::text AS household_id
+  `;
+  const householdId = (rows[0] as { household_id?: string } | undefined)?.household_id;
+  if (householdId) {
+    try {
+      await processHeldReleases(householdId);
+    } catch (e) {
+      console.error("held releases after load approval failed", e instanceof Error ? e.message : e);
+    }
+  }
+  revalidatePath("/admin");
+  revalidatePath("/parent");
+  redirect(`/admin?done=${householdId ? "load_approved" : "noop"}&r=${ledgerId}`);
+}
+
 export async function rejectRelease(formData: FormData) {
   await requireAdmin();
   const releaseId = String(formData.get("release_id") ?? "");

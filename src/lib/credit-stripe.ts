@@ -69,7 +69,7 @@ export async function creditStripeSession(session: Session) {
   const history = await db`
     SELECT
       COALESCE(MIN(created_at) < now() - make_interval(days => ${PAYOUT_RULES.newFamilyDays}), false) AS old_enough,
-      COALESCE(bool_or(available_at IS NULL OR available_at <= now()), false) AS any_cleared
+      COALESCE(bool_or(load_review IS DISTINCT FROM 'pending' AND (available_at IS NULL OR available_at <= now())), false) AS any_cleared
     FROM ledger
     WHERE household_id = ${householdId}::uuid AND kind = 'load'
       AND stripe_session_id IS DISTINCT FROM ${session.id}
@@ -123,16 +123,41 @@ export async function creditStripeSession(session: Session) {
     }
   }
 
+  // P189: a family past its first week whose load is more than loadReviewMultiple x its usual load
+  // (the median of its earlier loads, not counting loads still under review) and at least
+  // loadReviewMinCents goes to admin review. The money is in the balance as usual, but it cannot pay
+  // for gift cards until an admin approves it (then the normal hold above still applies).
+  let usualCents: number | null = null;
+  let loadReview: string | null = null;
+  if (h?.old_enough) {
+    const usual = await db`
+      SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY amount_cents) AS median, count(*)::int AS n
+      FROM ledger
+      WHERE household_id = ${householdId}::uuid AND kind = 'load'
+        AND stripe_session_id IS DISTINCT FROM ${session.id}
+        AND load_review IS DISTINCT FROM 'pending'
+    `;
+    const u = usual[0] as { median: number | string | null; n: number } | undefined;
+    if (u && Number(u.n) > 0 && u.median != null) {
+      usualCents = Number(u.median);
+      if (cents >= PAYOUT_RULES.loadReviewMinCents && cents > PAYOUT_RULES.loadReviewMultiple * usualCents) {
+        loadReview = "pending";
+        note = `${note} (large load, admin review)`;
+      }
+    }
+  }
+
   const inserted = await db`
     WITH ins AS (
-      INSERT INTO ledger (household_id, kind, amount_cents, note, stripe_session_id, available_at)
+      INSERT INTO ledger (household_id, kind, amount_cents, note, stripe_session_id, available_at, load_review)
       VALUES (
         ${householdId}::uuid,
         'load',
         ${cents},
         ${note},
         ${session.id},
-        now() + make_interval(hours => ${holdHours})
+        now() + make_interval(hours => ${holdHours}),
+        ${loadReview}
       )
       ON CONFLICT (stripe_session_id) WHERE stripe_session_id IS NOT NULL DO NOTHING
       RETURNING amount_cents
@@ -152,6 +177,21 @@ export async function creditStripeSession(session: Session) {
   await applyEarlyDisputesSafe(session.id);
   if (fingerprint) {
     await db`UPDATE ledger SET card_fingerprint = ${fingerprint} WHERE stripe_session_id = ${session.id} AND card_fingerprint IS NULL`;
+  }
+
+  if (loadReview === "pending") {
+    const admins = (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
+    for (const to of admins) {
+      try {
+        await sendEmail({
+          to,
+          subject: "LitLoot: large load waiting for review",
+          text: `A $${(cents / 100).toFixed(2)} load is more than ${PAYOUT_RULES.loadReviewMultiple}x this family's usual load ($${((usualCents ?? 0) / 100).toFixed(2)}, the median of its earlier loads).\nHousehold ${householdId}\nStripe session ${session.id}\nIt was added to the balance but cannot pay for gift cards until you approve it at /admin. Refund it in Stripe if it looks wrong.`
+        });
+      } catch (e) {
+        console.error("load review email failed", e);
+      }
+    }
   }
 
   if (overCap) {

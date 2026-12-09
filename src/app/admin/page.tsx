@@ -3,7 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { isAdmin } from "@/lib/admin";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { updateRates, approveRelease, rejectRelease, unfreezeHousehold } from "./actions";
+import { updateRates, approveRelease, approveLoad, rejectRelease, unfreezeHousehold } from "./actions";
 import { PAYOUT_RULES, holdText } from "@/lib/payout-rules";
 import { addCatalogBook } from "../parent/catalog-actions";
 import { isUuid } from "@/lib/ids";
@@ -67,6 +67,27 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
     amount_cents: number | null; product_id: string | null;
     kid: string; parent_email: string; household_id: string; household_created: string; loaded: number; reversals: number; cards_sent: number;
   }[];
+  // P189: large loads waiting for review (they cannot pay for gift cards until approved).
+  const reviewLoads = (await db`
+    SELECT l.id::text AS id, l.amount_cents::int AS amount_cents, l.created_at::text AS created_at,
+           l.available_at::text AS available_at, u.email, h.id::text AS household_id,
+           (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY o.amount_cents) FROM ledger o
+             WHERE o.household_id = l.household_id AND o.kind = 'load' AND o.id <> l.id
+               AND o.created_at < l.created_at AND o.load_review IS DISTINCT FROM 'pending') AS usual_cents,
+           (SELECT count(*)::int FROM ledger o WHERE o.household_id = l.household_id AND o.kind = 'adjust' AND o.stripe_ref_id IS NOT NULL) AS reversals,
+           r.refunded_cents
+    FROM ledger l
+    JOIN households h ON h.id = l.household_id
+    JOIN users u ON u.id = h.parent_user_id
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(SUM(a.amount_cents), 0)::int AS refunded_cents FROM ledger a
+      WHERE a.household_id = l.household_id AND a.kind = 'adjust' AND a.stripe_ref_id IS NOT NULL
+        AND a.note LIKE '%' || l.stripe_session_id || '%'
+    ) r
+    WHERE l.kind = 'load' AND l.load_review = 'pending' AND r.refunded_cents < l.amount_cents
+    ORDER BY l.created_at
+    LIMIT 50
+  `) as { id: string; amount_cents: number; created_at: string; available_at: string | null; email: string; household_id: string; usual_cents: number | string | null; reversals: number; refunded_cents: number }[];
   const frozen = (await db`
     SELECT h.id::text AS id, u.email, h.frozen_at::text AS frozen_at, h.frozen_reason, h.pot_available_cents
     FROM households h JOIN users u ON u.id = h.parent_user_id
@@ -103,6 +124,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
   } else if (sp.done === "noop") {
     flash = flashMessage("noop", null);
   }
+  if (sp.done === "load_approved") flash = "Approved: the load can pay for gift cards once its normal funds hold ends.";
   const usd = (c: number) => `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toFixed(2)}`;
   const day = (v: string | null) => (v ? new Date(v).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET" : "");
 
@@ -142,6 +164,30 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
         </form>
       </div>
     
+      <h2 style={{ marginTop: "2rem" }}>Large loads waiting for review</h2>
+      <p className="muted">
+        A load from a family past its first {PAYOUT_RULES.newFamilyDays} days goes here when it is more than {PAYOUT_RULES.loadReviewMultiple}x the family&apos;s usual load (the median of its earlier loads) and at least {usd(PAYOUT_RULES.loadReviewMinCents)}. It is in the family&apos;s balance, but it cannot pay for gift cards until you approve it (its normal funds hold still applies after that). If it looks wrong, refund it in Stripe.
+      </p>
+      {reviewLoads.length === 0 ? (
+        <p className="muted">No loads waiting.</p>
+      ) : (
+        reviewLoads.map((l) => (
+          <div key={l.id} className="card">
+            <strong>{usd(l.amount_cents)} load</strong> · {l.email} · {day(l.created_at)}
+            <br />
+            <span className="muted">
+              Usual load {l.usual_cents != null ? usd(Math.round(Number(l.usual_cents))) : "unknown"} · refunds/disputes {l.reversals}
+              {Number(l.refunded_cents) > 0 ? ` · ${usd(Number(l.refunded_cents))} of this load already refunded` : ""}
+              {l.available_at ? ` · funds hold until ${day(l.available_at)}` : ""}
+            </span>
+            <form action={approveLoad} style={{ marginTop: "0.3rem" }}>
+              <input type="hidden" name="ledger_id" value={l.id} />
+              <button type="submit" className="btn btn-sm">Approve load</button>
+            </form>
+          </div>
+        ))
+      )}
+
       <h2 style={{ marginTop: "2rem" }}>Gift cards on hold</h2>
       <p className="muted">
         A family's first gift card waits here for approval, and Approve sends it right away (no funds wait) unless the family is frozen. Later cards wait for funds to clear ({holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families, {PAYOUT_RULES.holdHoursEstablished > 0 ? holdText(PAYOUT_RULES.holdHoursEstablished) : "no wait"} once established) or for the {usd(PAYOUT_RULES.dailyPayoutCapCents)} daily limit. Families past their first {PAYOUT_RULES.newFamilyDays} days also send cards of ${PAYOUT_RULES.reviewAtOrAboveCents / 100} or more here for review (Approve still waits for the family's funds to clear), and money from a card the family never used before waits {holdText(PAYOUT_RULES.newCardHoldHours)}. Once all families' gift cards today pass {usd(PAYOUT_RULES.siteDailyPayoutCapCents)}, new cards queue here until midnight ET; Approve sends one now. Reject cancels the card and returns its cost to the family balance.
@@ -169,6 +215,10 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
                       ? r.amount_cents != null && r.amount_cents < PAYOUT_RULES.reviewAtOrAboveCents
                         ? `Visa, family under ${PAYOUT_RULES.visaReviewUntilFamilyDays} days: needs review`
                         : `$${PAYOUT_RULES.reviewAtOrAboveCents / 100} or more: needs review`
+                      : r.identifier === "weekly_cap"
+                        ? `Family 7-day limit: queued${r.held_until ? ` until ${day(r.held_until)}` : ""}`
+                      : r.identifier === "load_review"
+                        ? "Waiting for a large load to be approved (see above)"
                       : r.identifier === "new_family_cap"
                         ? `New-family daily limit (${usd(PAYOUT_RULES.newFamiliesDailyPayoutCapCents)}): queued${r.held_until ? ` until ${day(r.held_until)}` : ""}`
                       : r.identifier === "site_cap"
