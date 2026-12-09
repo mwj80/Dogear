@@ -19,22 +19,21 @@ import { rememberDevice, forgetDevice } from "../../device-actions";
 import { pruneRevokedDevices, readFamilyDevice } from "@/lib/family-device";
 import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES, dailyGoalPages } from "@/lib/goal-pages";
 import { shownError } from "@/lib/form-error";
+import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "Kids" };
 
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string }>;
+  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
   const formError = shownError(params.error, params.es);
   const permission = params.permission;
-  const changedName = params.name ? decodeURIComponent(params.name) : "";
   const accountNotice = params.account;
-  const accountGame = params.game ? decodeURIComponent(params.game) : "";
   const catalog = params.catalog;
   const codes = params.codes;
 
@@ -42,6 +41,27 @@ export default async function FamilyAdminPage({
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   await ensureSchema();
+
+  // P201: success notices name the kid and game from ids (?kid=<kid id>, ?acct=<game account id>), looked up
+  // only inside this family. No name or game text is taken from the URL; a failed lookup says "kid" / "account".
+  let changedName = "";
+  let accountGame = "";
+  try {
+    if (isUuid(String(params.acct ?? ""))) {
+      const rows = (await db`
+        SELECT a.provider, c.display_name FROM kid_game_accounts a JOIN children c ON c.id = a.child_id
+        WHERE a.id = ${String(params.acct)}::uuid AND c.household_id = ${household.household_id}::uuid LIMIT 1
+      `) as { provider: string; display_name: string }[];
+      if (rows[0]) { changedName = String(rows[0].display_name ?? ""); accountGame = String(rows[0].provider ?? ""); }
+    } else if (isUuid(String(params.kid ?? ""))) {
+      const rows = (await db`
+        SELECT display_name FROM children WHERE id = ${String(params.kid)}::uuid AND household_id = ${household.household_id}::uuid LIMIT 1
+      `) as { display_name: string }[];
+      if (rows[0]) changedName = String(rows[0].display_name ?? "");
+    }
+  } catch {
+    // generic wording below
+  }
 
   const kids = (await db`
     SELECT id, display_name, COALESCE(daily_goal_pages, 5) AS daily_goal_pages,

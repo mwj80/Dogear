@@ -308,7 +308,7 @@ export async function toggleFullCatalog(formData: FormData) {
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
   revalidatePath(`/kid/${childId}/shop`);
-  redirect(`/parent/kid/new?catalog=${can ? "on" : "off"}&name=${encodeURIComponent(kidName)}`);
+  redirect(`/parent/kid/new?catalog=${can ? "on" : "off"}&kid=${childId}`);
 }
 
 export async function toggleSelfPurchase(formData: FormData) {
@@ -339,5 +339,5 @@ export async function toggleSelfPurchase(formData: FormData) {
 
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
-  redirect(`/parent/kid/new?permission=${can ? "allowed" : "removed"}&name=${encodeURIComponent(kidName)}`);
+  redirect(`/parent/kid/new?permission=${can ? "allowed" : "removed"}&kid=${childId}`);
 }

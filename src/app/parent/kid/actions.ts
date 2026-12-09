@@ -141,16 +141,18 @@ export async function addGameAccount(formData: FormData) {
     throw new Error(`A kid can have up to ${GAME_ACCOUNTS_MAX} game accounts. Remove one first.`);
   }
 
-  await db`
+  const saved = await db`
     INSERT INTO kid_game_accounts (child_id, provider, identifier)
     VALUES (${childId}::uuid, ${provider}, ${identifier})
     ON CONFLICT (child_id, provider)
     DO UPDATE SET identifier = EXCLUDED.identifier
+    RETURNING id::text AS id
   `;
 
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
-  redirect(`/parent/kid/new?account=saved&name=${encodeURIComponent(name)}&game=${encodeURIComponent(provider)}`);
+  // P201: the page looks the kid and game up from this account id; no name text in the URL.
+  redirect(`/parent/kid/new?account=saved&acct=${(saved[0] as { id?: string } | undefined)?.id ?? ""}`);
 }
 
 export async function removeGameAccount(formData: FormData) {
@@ -232,11 +234,12 @@ export async function approveGameRequest(formData: FormData) {
     | undefined;
   if (!request) throw new Error("Request not found");
 
-  await db`
+  const approved = await db`
     INSERT INTO kid_game_accounts (child_id, provider, identifier)
     VALUES (${request.child_id}::uuid, ${request.provider}, ${request.identifier})
     ON CONFLICT (child_id, provider)
     DO UPDATE SET identifier = EXCLUDED.identifier
+    RETURNING id::text AS id
   `;
   await db`
     UPDATE kid_game_requests
@@ -247,7 +250,7 @@ export async function approveGameRequest(formData: FormData) {
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
   revalidatePath(`/kid/${request.child_id}`);
-  redirect(`/parent/kid/new?account=approved&name=${encodeURIComponent(request.display_name)}&game=${encodeURIComponent(request.provider)}`);
+  redirect(`/parent/kid/new?account=approved&acct=${(approved[0] as { id?: string } | undefined)?.id ?? ""}`);
 }
 
 export async function rejectGameRequest(formData: FormData) {
@@ -349,5 +352,5 @@ export async function toggleShowRewardCodes(formData: FormData) {
   revalidatePath("/parent/reward/new");
   revalidatePath(`/kid/${childId}`);
   revalidatePath("/kid", "layout");
-  redirect(`/parent/kid/new?codes=${on ? "on" : "off"}&name=${encodeURIComponent(name)}`);
+  redirect(`/parent/kid/new?codes=${on ? "on" : "off"}&kid=${childId}`);
 }

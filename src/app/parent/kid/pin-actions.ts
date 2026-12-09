@@ -43,7 +43,7 @@ export async function setKidPin(formData: FormData) {
   `;
 
   revalidatePath("/parent/kid/new");
-  redirect(`/parent/kid/new?pin=set&name=${encodeURIComponent(name)}`);
+  redirect(`/parent/kid/new?pin=set&kid=${childId}`);
 }
 
 /** P136: a parent picks a username for a kid who doesn't have one yet (kids added before usernames).
@@ -94,7 +94,7 @@ export async function setKidUsername(formData: FormData) {
 
   revalidatePath("/parent/kid/new");
   revalidatePath("/parent");
-  redirect(`/parent/kid/new?uname=set&name=${encodeURIComponent(kid.display_name)}`);
+  redirect(`/parent/kid/new?uname=set&kid=${childId}`);
 }
 
 /** P140: a parent changes a kid's username (same rules as picking one). Delegates to applyUsernameChange
@@ -140,7 +140,7 @@ export async function changeKidUsername(formData: FormData) {
 
   revalidatePath("/parent/kid/new");
   revalidatePath(`/kid/${childId}`);
-  redirect(`/parent/kid/new?uname=changed&name=${encodeURIComponent(kid.display_name)}`);
+  redirect(`/parent/kid/new?uname=changed&kid=${childId}`);
 }
 
 /** P141: a parent sets one of their own kids' avatar from the built-in set. */
@@ -162,5 +162,5 @@ export async function setKidAvatarByParent(formData: FormData) {
   const kid = rows[0] as { display_name: string } | undefined;
   if (!kid) fail("/parent/kid/new", "Kid not found");
   revalidatePath("/parent/kid/new");
-  redirect(`/parent/kid/new?avatar=set&name=${encodeURIComponent(kid.display_name)}`);
+  redirect(`/parent/kid/new?avatar=set&kid=${childId}`);
 }
