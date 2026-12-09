@@ -15,6 +15,7 @@ import { newClassCode } from "@/lib/class-code";
 import { isUuid } from "@/lib/ids";
 import { grantFreeAssignmentBooks, grantFreeBookToClass } from "@/lib/assignment-books";
 import { gutenbergChoiceId, importGutenbergBook } from "@/lib/gutenberg-import";
+import { userImportKey } from "@/lib/import-cap";
 
 function requireUuid(value: string, back: string, label: string) {
   if (!isUuid(value)) fail(back, `${label} is not valid`);
@@ -39,9 +40,9 @@ async function teacherOfUser() {
 
 /** A teacher picked a Project Gutenberg hit ("gb:<id>"): put the book in LitLoot (or find the row already
  *  there) and return its id. Called only after the teacher has been shown to own the class or assignment. */
-async function importGutenbergChoice(gutenbergId: number, back: string) {
+async function importGutenbergChoice(gutenbergId: number, back: string, teacherUserId: string) {
   await ensureSchema();
-  const result = await importGutenbergBook(gutenbergId);
+  const result = await importGutenbergBook(gutenbergId, userImportKey(teacherUserId));
   if (!result.ok) fail(back, result.message);
   return result.bookId;
 }
@@ -211,7 +212,7 @@ export async function createAssignment(formData: FormData) {
   const tooMany = `A class can have up to ${MAX_ASSIGNMENTS_PER_CLASS} assignments. Remove one you no longer need first.`;
   const have = await db`SELECT count(*)::int AS n FROM assignments WHERE class_id = ${classId}::uuid`;
   if (Number((have[0] as { n: number } | undefined)?.n ?? 0) >= MAX_ASSIGNMENTS_PER_CLASS) fail(assignBack, tooMany);
-  if (gutenbergId) bookId = await importGutenbergChoice(gutenbergId, assignBack);
+  if (gutenbergId) bookId = await importGutenbergChoice(gutenbergId, assignBack, teacher.user_id);
   const type = goal === "pages" ? "total_pages" : "finish_book";
   const criteria = goal === "pages" ? JSON.stringify({ pages }) : "{}";
   const createdRows = await db`
@@ -263,7 +264,7 @@ export async function updateAssignment(formData: FormData) {
   const prior = before[0] as { book_id: string; class_id: string } | undefined;
   if (gutenbergId) {
     if (!prior) fail(editBack, "Assignment not found");
-    bookId = await importGutenbergChoice(gutenbergId, editBack);
+    bookId = await importGutenbergChoice(gutenbergId, editBack, teacher.user_id);
   }
   const type = goal === "pages" ? "total_pages" : "finish_book";
   const criteria = goal === "pages" ? JSON.stringify({ pages }) : "{}";

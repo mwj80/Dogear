@@ -10,6 +10,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { gutenbergEpubPath } from "@/lib/gutenberg-classics";
 import { catalogKey, lookupGutenbergBook } from "@/lib/gutendex";
 import { lookupGutenbergGenre } from "@/lib/gutenberg-genre";
+import { IMPORT_CAP_MESSAGE, MAX_NEW_IMPORTS_PER_DAY, claimImportSlot, householdImportKey, importsToday } from "@/lib/import-cap";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
 import { errorQuery } from "@/lib/form-error";
@@ -228,6 +229,10 @@ export async function addCatalogBook(formData: FormData) {
     let bookId = (existing[0] as { id: string } | undefined)?.id;
     let title = String((existing[0] as { title?: string } | undefined)?.title ?? "");
     if (!bookId) {
+      // P226: a new book counts against the family's daily limit (checked here before any call to Gutenberg, and again
+      // atomically at the insert below). A book LitLoot already has never gets here.
+      const importKey = householdImportKey(buyer.householdId);
+      if ((await importsToday(importKey)) >= MAX_NEW_IMPORTS_PER_DAY) fail(back, IMPORT_CAP_MESSAGE);
       const found = await lookupGutenbergBook(gutenbergId);
       if (found === "not_found") fail(back, "That book is not available in LitLoot.");
       if (!found) fail(back, "Could not check that book with Project Gutenberg right now. Try again in a few minutes.");
@@ -244,14 +249,23 @@ export async function addCatalogBook(formData: FormData) {
         // Project Gutenberg's own subjects for this book, mapped to LitLoot's fixed genre list; no answer
         // within a short wait leaves it blank and the book is still added.
         const shownGenre = await lookupGutenbergGenre(gutenbergId);
-        const inserted = await db`
-          INSERT INTO books (title, author, slug, price_cents, epub_path, genre)
-          VALUES (${found.title}, ${found.author}, ${slug}, 0, ${path}, ${shownGenre})
-          ON CONFLICT (slug) DO NOTHING
-          RETURNING id, title
-        `;
+        const slot = await claimImportSlot(importKey);
+        if (slot.over) fail(back, IMPORT_CAP_MESSAGE);
+        let inserted;
+        try {
+          inserted = await db`
+            INSERT INTO books (title, author, slug, price_cents, epub_path, genre)
+            VALUES (${found.title}, ${found.author}, ${slug}, 0, ${path}, ${shownGenre})
+            ON CONFLICT (slug) DO NOTHING
+            RETURNING id, title
+          `;
+        } catch (e) {
+          await slot.release();
+          throw e;
+        }
         bookId = (inserted[0] as { id: string } | undefined)?.id;
         if (!bookId) {
+          await slot.release(); // not a new book after all
           // Another request added it a moment ago; use that row and its title.
           const again = await db`SELECT id, title FROM books WHERE slug = ${slug} LIMIT 1`;
           bookId = (again[0] as { id: string } | undefined)?.id;
