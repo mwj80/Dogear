@@ -1232,10 +1232,16 @@ export default function Reader({
           }
           // P168: landed one screen early: number this screen one lower; the automatic Next below
           // brings the kid to the screen (and page number) they left on.
-          if (landedEarly && seed > 1) seed -= 1;
+          const earlyFix = landedEarly && seed > 1;
+          if (earlyFix) seed -= 1;
           pageRef.current = seed;
           viewRef.current = seed;
-          setPage(seed);
+          // P182: display only. The automatic Next below lands on the page the kid left on (seed + 1),
+          // so show that number straight away instead of flashing the one-lower number first. The
+          // counters (pageRef, viewRef) keep the lower value, so that Next moves them exactly as before.
+          // If that Next brings no new screen, the shown number goes back to the counter shortly after.
+          setPage(earlyFix ? seed + 1 : seed);
+          if (earlyFix) window.setTimeout(() => setPage(pageRef.current), 3000);
           primedRef.current = true;
           setPagesReady(true);
           if (landedEarly) turnRef.current("next");
