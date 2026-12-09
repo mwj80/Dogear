@@ -9,7 +9,7 @@ import RewardForm from "../../reward-form";
 import RewardEditor from "../../reward-editor";
 import { pagesText } from "@/lib/goal-pages";
 import { ensurePageLog } from "@/lib/page-log";
-import { parseRewardFormDefaults } from "@/lib/reward-form-state";
+import { parseRewardEditDefaults, parseRewardFormDefaults } from "@/lib/reward-form-state";
 
 export const metadata = { title: "Rewards" };
 
@@ -75,7 +75,9 @@ export default async function RewardAdminPage({
   // P99: a failed "Set a reward" save (src=new) shows its message in the form, beside Save, with the
   // parent's choices put back. Errors from other forms (editing a reward) keep the banner at the top.
   const fromCreate = params.src === "new";
-  const formError = fromCreate ? "" : rawError;
+  // P179: a failed "Save changes" (src=edit) reopens that reward's editor with the message and the
+  // parent's values. If that reward is no longer active, the message falls back to the top banner.
+  const editState = parseRewardEditDefaults(params);
   const createError = fromCreate ? rawError : "";
   const formDefaults = fromCreate ? parseRewardFormDefaults(params) : {};
   const statusFilter = params.status === "unlocked" ? "unlocked" : params.status === "all" ? "all" : "active";
@@ -162,6 +164,11 @@ export default async function RewardAdminPage({
     current_page: number;
   }[];
 
+  const editTarget = editState && rawError
+    ? rewards.find((r) => r.id === editState.rewardId && r.status === "active")
+    : undefined;
+  const formError = fromCreate || editTarget ? "" : rawError;
+
   const availableCents = Number((household as { pot_available_cents?: number }).pot_available_cents ?? 0);
   const allocatedCents = rewards
     .filter((r) => r.status === "active")
@@ -218,7 +225,7 @@ export default async function RewardAdminPage({
             <div key={name} style={{ marginBottom: "1.25rem" }}>
               <h3 style={{ fontWeight: 700, margin: "0.75rem 0 0.4rem", color: "var(--ink)" }}>{name}</h3>
               {list.map((reward) => (
-                <div key={reward.id} className="reward-item" style={{ marginBottom: "0.6rem" }}>
+                <div key={reward.id} id={`reward-${reward.id}`} className="reward-item" style={{ marginBottom: "0.6rem" }}>
                   <div>
                     <span>{reward.face_value}</span>
                     {" for "}
@@ -250,7 +257,17 @@ export default async function RewardAdminPage({
                       ? ` · short ${money(Number(reward.shortfall_cents))}`
                       : ""}
                   </div>
-                  <RewardEditor reward={reward} markup={markup} />
+                  {editTarget?.id === reward.id ? (
+                    <RewardEditor
+                      key={`err-${String(params.n ?? "")}`}
+                      reward={reward}
+                      markup={markup}
+                      error={rawError}
+                      defaults={editState?.values}
+                    />
+                  ) : (
+                    <RewardEditor key={reward.id} reward={reward} markup={markup} />
+                  )}
                 </div>
               ))}
             </div>

@@ -73,3 +73,44 @@ export function parseRewardFormDefaults(p: Params): Partial<RewardFormValues> {
   if (face && out.gift === "custom") out.face = face;
   return out;
 }
+
+/** P179: the edit form's values, sent back with a failed "Save changes" so the parent stays on that
+ *  reward's editor. Same rules as the create form: only form choices travel, all validated on read. */
+export type RewardEditValues = { goal: RewardFormValues["goal"]; pages: string; days: string; gift: string; face: string };
+
+export function rewardEditErrorUrl(message: string, rewardId: string, v: Partial<Record<keyof RewardEditValues, unknown>>, nonce = Date.now()) {
+  const q = new URLSearchParams();
+  q.set("error", message);
+  q.set("src", "edit");
+  q.set("edit", rewardId);
+  const put = (k: string, val: unknown) => {
+    const s = String(val ?? "").trim();
+    if (s) q.set(k, s.slice(0, 60));
+  };
+  put("goal", v.goal);
+  put("pages", v.pages);
+  put("days", v.days);
+  put("gift", v.gift);
+  put("face", v.face);
+  q.set("n", String(nonce));
+  return `/parent/reward/new?${q.toString()}#reward-${rewardId}`;
+}
+
+/** Validated edit defaults from the redirect's query string, or null when it is not an edit error. */
+export function parseRewardEditDefaults(p: Params): { rewardId: string; values: Partial<RewardEditValues> } | null {
+  if (one(p, "src") !== "edit") return null;
+  const rewardId = String(one(p, "edit") ?? "");
+  if (!isUuid(rewardId)) return null;
+  const values: Partial<RewardEditValues> = {};
+  const goal = String(one(p, "goal") ?? "");
+  if ((GOALS as readonly string[]).includes(goal)) values.goal = goal as RewardEditValues["goal"];
+  const pages = digits(one(p, "pages"), MAX_GOAL_PAGES);
+  if (pages) values.pages = pages;
+  const days = digits(one(p, "days"), 3650);
+  if (days) values.days = days;
+  const gift = String(one(p, "gift") ?? "");
+  if (CURATED_REWARDS.some((r) => r.id === gift)) values.gift = gift;
+  const face = String(one(p, "face") ?? "").replace(/[\u0000-\u001f]/g, "").slice(0, 60);
+  if (face) values.face = face;
+  return { rewardId, values };
+}

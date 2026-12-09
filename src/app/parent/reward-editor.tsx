@@ -5,6 +5,7 @@ import { removeReward, updateReward } from "./actions";
 import { SubmitButton } from "../submit-button";
 import { CURATED_REWARDS, GIFT_OPTIONS } from "@/lib/curated-rewards";
 import { GOAL_PAGES_NOTE, MAX_GOAL_PAGES } from "@/lib/goal-pages";
+import type { RewardEditValues } from "@/lib/reward-form-state";
 
 type Reward = {
   id: string;
@@ -20,8 +21,21 @@ type Reward = {
   product_amount?: number | null;
 };
 
-export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward; markup?: number }) {
-  const [open, setOpen] = useState(false);
+export default function RewardEditor({
+  reward,
+  markup = 1.2,
+  error = "",
+  defaults = {}
+}: {
+  reward: Reward;
+  markup?: number;
+  /** P179: a failed save comes back open, with its message and the values the parent entered. */
+  error?: string;
+  defaults?: Partial<RewardEditValues>;
+}) {
+  const [open, setOpen] = useState(Boolean(error));
+  // Cleared when the parent saves again; a new failure comes back as a fresh editor with its message.
+  const [shownError, setShownError] = useState(error);
   const initialGoal =
     reward.criteria_type === "daily_streak"
       ? "streak"
@@ -30,9 +44,11 @@ export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward;
         : reward.mode === "read" || reward.scope === "any"
           ? "read"
           : "reach";
-  const [goal, setGoal] = useState(initialGoal);
+  const offered = reward.scope === "any" ? ["read", "streak"] : ["reach", "read", "finish", "streak"];
+  const [goal, setGoal] = useState<string>(defaults.goal && offered.includes(defaults.goal) ? defaults.goal : initialGoal);
   const currentCard = CURATED_REWARDS.find((item) => item.productId === reward.product_id && item.amount === reward.product_amount)?.id || "";
-  const [cardId, setCardId] = useState(currentCard);
+  const enteredCard = defaults.gift && GIFT_OPTIONS.some((item) => item.id === defaults.gift) ? defaults.gift : "";
+  const [cardId, setCardId] = useState(enteredCard || currentCard);
   const cardLabel = CURATED_REWARDS.find((item) => item.id === cardId)?.label || reward.face_value;
 
   const goals = useMemo(
@@ -62,7 +78,7 @@ export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward;
       </div>
       {open && (
         <>
-        <form action={updateReward} className="stack">
+        <form action={updateReward} className="stack" onSubmit={() => setShownError("")}>
           <input type="hidden" name="reward_id" value={reward.id} />
           <label>
             To earn it
@@ -77,14 +93,14 @@ export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward;
           {goal !== "finish" && (
             <label>
               {goal === "reach" ? "Get to this page" : goal === "streak" ? "Pages each day" : "How many pages"}
-              <input name="pages" type="number" min="1" max={MAX_GOAL_PAGES} step="1" defaultValue={reward.pages ?? 10} required />
+              <input name="pages" type="number" min="1" max={MAX_GOAL_PAGES} step="1" defaultValue={defaults.pages ?? reward.pages ?? 10} required />
               <span className="muted" style={{ display: "block", marginTop: "0.25rem" }}>{GOAL_PAGES_NOTE}</span>
             </label>
           )}
           {goal === "streak" && (
             <label>
               Days in a row
-              <input name="days" type="number" min="1" step="1" defaultValue={reward.days ?? 3} required />
+              <input name="days" type="number" min="1" step="1" defaultValue={defaults.days ?? reward.days ?? 3} required />
             </label>
           )}
           {reward.reward_type === "gift_card" ? (
@@ -100,12 +116,13 @@ export default function RewardEditor({ reward, markup = 1.2 }: { reward: Reward;
           ) : (
             <label>
               Value the kid sees
-              <input name="face_value" maxLength={60} defaultValue={reward.face_value} required />
+              <input name="face_value" maxLength={60} defaultValue={defaults.face ?? reward.face_value} required />
             </label>
           )}
           {reward.reward_type === "gift_card" && (
             <input type="hidden" name="face_value" value={cardLabel} />
           )}
+          {shownError && <p className="warning" role="alert">{shownError}</p>}
           <SubmitButton>Save changes</SubmitButton>
           <p className="muted">Book and scope stay as they are. Cost stays the same unless you change the gift card.</p>
         </form>

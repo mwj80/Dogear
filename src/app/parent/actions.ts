@@ -17,7 +17,7 @@ import { giveStarterBooks } from "@/lib/starter-books";
 import { MAX_GOAL_PAGES, PAID_MIN_GOAL_PAGES, isRewardGoal } from "@/lib/goal-pages";
 import { ensureBookLocationCount } from "@/lib/book-locations";
 import { isHouseholdFrozen } from "@/lib/fraud";
-import { rewardFormErrorUrl } from "@/lib/reward-form-state";
+import { rewardEditErrorUrl, rewardFormErrorUrl } from "@/lib/reward-form-state";
 import { hashPin } from "@/lib/kid-auth";
 import { PIN_MESSAGES, pinProblem } from "@/lib/pin";
 import { USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, claimUsernameProbe, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
@@ -334,12 +334,26 @@ export async function removeReward(formData: FormData) {
 
 export async function updateReward(formData: FormData) {
   const household = await householdOfUser();
-  if (await isHouseholdFrozen(household.household_id)) fail("/parent/reward/new", FROZEN_MESSAGE);
   const rewardId = String(formData.get("reward_id") ?? "");
+  // P179: an error keeps the parent on this reward's editor, with the message and what they entered
+  // (it used to land on the new-reward form, and the edit was lost). Without a valid id: the banner.
+  const failEdit = (message: string): never => {
+    if (!isUuid(rewardId)) fail("/parent/reward/new", message);
+    redirect(
+      rewardEditErrorUrl(message, rewardId, {
+        goal: String(formData.get("goal") ?? ""),
+        pages: String(formData.get("pages") ?? ""),
+        days: String(formData.get("days") ?? ""),
+        gift: String(formData.get("curated_id") ?? ""),
+        face: String(formData.get("face_value") ?? "")
+      })
+    );
+  };
+  if (await isHouseholdFrozen(household.household_id)) failEdit(FROZEN_MESSAGE);
   const faceValue = String(formData.get("face_value") ?? "").trim().slice(0, 60);
   const pages = Number(formData.get("pages") ?? 0);
   const days = Number(formData.get("days") ?? 0);
-  if (!rewardId || !faceValue) fail("/parent/reward/new", "Reward and value are required");
+  if (!rewardId || !faceValue) failEdit("Reward and value are required");
   if (!isUuid(rewardId)) fail("/parent/reward/new", "Reward is not valid");
 
   const db = sql();
@@ -367,15 +381,15 @@ export async function updateReward(formData: FormData) {
   let goal = String(formData.get("goal") ?? "reach");
   if (current.scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";
   // P170: only the goals the editor offers.
-  if (!isRewardGoal(goal)) fail("/parent/reward/new", "Pick what the kid needs to do to earn it");
+  if (!isRewardGoal(goal)) failEdit("Pick what the kid needs to do to earn it");
   if (goal !== "finish" && (!pages || pages < 1)) {
-    fail("/parent/reward/new", "Enter a page count of at least 1");
+    failEdit("Enter a page count of at least 1");
   }
   if (goal !== "finish" && (!Number.isInteger(pages) || pages > MAX_GOAL_PAGES)) {
-    fail("/parent/reward/new", `Enter a whole page count from 1 to ${MAX_GOAL_PAGES}`);
+    failEdit(`Enter a whole page count from 1 to ${MAX_GOAL_PAGES}`);
   }
   if (goal === "streak" && (!days || days < 1)) {
-    fail("/parent/reward/new", "Enter at least 1 day for a streak");
+    failEdit("Enter at least 1 day for a streak");
   }
 
   const ratesRows = await db`SELECT * FROM admin_rates LIMIT 1`;
@@ -405,14 +419,14 @@ export async function updateReward(formData: FormData) {
     const existing = await db`SELECT criteria_json FROM rewards WHERE id = ${rewardId}::uuid LIMIT 1`;
     const json = (existing[0] as { criteria_json?: unknown } | undefined)?.criteria_json;
     const parsed = typeof json === "string" ? JSON.parse(json || "{}") : (json || {});
-    if (!parsed.tremendous_product_id) fail("/parent/reward/new", "Choose a gift card");
+    if (!parsed.tremendous_product_id) failEdit("Choose a gift card");
   }
 
   // P92: an edit cannot turn a paid reward into an instant or tiny one.
   const finalCost = costSet ? cost : Number(current.cost_cents || 0);
   if (finalCost > 0) {
     const check = await paidGoalCheck({ goal, scope: current.scope, pages, days, childId: current.child_id, bookId: current.book_id });
-    if (check.error) fail("/parent/reward/new", check.error);
+    if (check.error) failEdit(check.error);
     const prior = typeof current.criteria_json === "string"
       ? JSON.parse(current.criteria_json || "{}")
       : ((current.criteria_json as Record<string, unknown>) || {});
