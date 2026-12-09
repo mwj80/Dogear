@@ -313,11 +313,36 @@ async function loadEpubBytes(epubPath: string): Promise<Buffer | null> {
 }
 
 /** After a failed download or count, the time (ms) before the same book is tried again. */
-const COUNT_RETRY_MS = 10 * 60 * 1000;
+// P230: one hour (was 10 minutes, and only in this server instance's memory).
+const COUNT_RETRY_MS = 60 * 60 * 1000;
 /** bookId -> time after which a count may be tried again (this server instance only). */
 const countRetryAt = new Map<string, number>();
 
 /** Return the cached server location count, or count and store it once. */
+/** P230: a failed download or count is also remembered for an hour in the database (the existing
+ *  kid_sign_in_attempts table, key "locfail:<book id>"), so other server instances do not each download the
+ *  book again on every progress save. If this check itself fails, the code goes on exactly as before. */
+async function failedRecently(bookId: string): Promise<boolean> {
+  try {
+    const rows = await sql()`
+      SELECT 1 FROM kid_sign_in_attempts
+      WHERE key = ${`locfail:${bookId}`} AND created_at > now() - interval '1 hour'
+      LIMIT 1
+    `;
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function markFailed(bookId: string): Promise<void> {
+  try {
+    await sql()`INSERT INTO kid_sign_in_attempts (key) VALUES (${`locfail:${bookId}`})`;
+  } catch {
+    // the in-memory note above still applies
+  }
+}
+
 export async function ensureBookLocationCount(bookId: string): Promise<number | null> {
   const db = sql();
   try {
@@ -333,14 +358,20 @@ export async function ensureBookLocationCount(bookId: string): Promise<number | 
     // This runs inside the kid's progress save. When the download or count failed recently,
     // do not try again on every page turn (up to 10 s per host each time); wait 10 minutes.
     if (Date.now() < (countRetryAt.get(bookId) ?? 0)) return null;
+    if (await failedRecently(bookId)) {
+      countRetryAt.set(bookId, Date.now() + COUNT_RETRY_MS);
+      return null;
+    }
     const buffer = await loadEpubBytes(String(row.epub_path ?? ""));
     if (!buffer) {
       countRetryAt.set(bookId, Date.now() + COUNT_RETRY_MS);
+      await markFailed(bookId);
       return null;
     }
     const n = await countLocationsFromEpub(buffer);
     if (n == null || !Number.isFinite(n) || n < 1) {
       countRetryAt.set(bookId, Date.now() + COUNT_RETRY_MS);
+      await markFailed(bookId);
       return null;
     }
     countRetryAt.delete(bookId);
