@@ -9,6 +9,7 @@ import { ensureClassics } from "@/lib/ensure-classics";
 import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
 import { searchGutendex, freshCatalogHits, relevantCatalogHits, localSearchTerms } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "@/app/parent/purchase-actions";
+import { shownError } from "@/lib/form-error";
 
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -19,7 +20,7 @@ export default async function KidShopPage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ q?: string; genre?: string; error?: string; added?: string; title?: string }>;
+  searchParams: Promise<{ q?: string; genre?: string; error?: string; es?: string; added?: string; title?: string }>;
 }) {
   const { childId } = await params;
   await assertKidAccess(childId);
@@ -31,7 +32,7 @@ export default async function KidShopPage({
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const terms = localSearchTerms(q).join(" ");
   const genre = String(filters.genre ?? "").trim();
-  const error = String(filters.error ?? "").trim();
+  const error = shownError(filters.error, filters.es);
   const addedTitle = filters.added === "1" ? String(filters.title ?? "").trim() : "";
   const db = sql();
   await ensureSchema();

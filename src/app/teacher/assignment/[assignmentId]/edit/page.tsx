@@ -7,16 +7,17 @@ import { requireTeacher } from "@/lib/teacher-access";
 import { EditForm } from "./form";
 import { TeacherGutenbergSearch } from "../../../gutenberg-search";
 import { searchNewGutenbergBooks } from "@/lib/gutenberg-import";
+import { shownError } from "@/lib/form-error";
 
 export default async function EditAssignmentPage({
   params,
   searchParams
 }: {
   params: Promise<{ assignmentId: string }>;
-  searchParams: Promise<{ error?: string; saved?: string; q?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; saved?: string; q?: string }>;
 }) {
   const query = await searchParams;
-  const formError = String(query.error ?? "").trim();
+  const formError = shownError(query.error, query.es);
   const saved = query.saved === "1";
   const q = String(query.q ?? "").trim().slice(0, 100);
   const { assignmentId } = await params;

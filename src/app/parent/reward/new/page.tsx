@@ -10,6 +10,7 @@ import RewardEditor from "../../reward-editor";
 import { pagesText } from "@/lib/goal-pages";
 import { ensurePageLog } from "@/lib/page-log";
 import { parseRewardEditDefaults, parseRewardFormDefaults } from "@/lib/reward-form-state";
+import { shownError } from "@/lib/form-error";
 
 export const metadata = { title: "Rewards" };
 
@@ -71,7 +72,8 @@ export default async function RewardAdminPage({
 }) {
   const params = await searchParams;
   const added = params.added === "1";
-  const rawError = String(params.error ?? "").trim();
+  // P194: only a message LitLoot signed is shown; made-up ?error= text is ignored.
+  const rawError = shownError(params.error, params.es);
   // P99: a failed "Set a reward" save (src=new) shows its message in the form, beside Save, with the
   // parent's choices put back. Errors from other forms (editing a reward) keep the banner at the top.
   const fromCreate = params.src === "new";
