@@ -9,7 +9,7 @@ import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
-import { streakEndingToday } from "@/lib/check-unlocks";
+import { activePaidRewardsPassingCheck, streakEndingToday } from "@/lib/check-unlocks";
 import { dayIn, dayOfIn, etDayOf, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
 import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
@@ -210,6 +210,8 @@ export default async function KidHomePage({
     release_status: string | null;
   }[];
   const paidToday = paidUnlocksToday(rewards);
+  // P206: the message only shows for a reward the unlock check would unlock but for the daily limit (same tests as the check).
+  const passingCheck = paidToday > 0 && rewards.some((r) => r.status === "active") ? await activePaidRewardsPassingCheck(childId) : new Set<string>();
   const visible = rewards.filter((r) => !(r.status === "unlocked" && r.kid_hidden_at));
   const hidden = rewards.filter((r) => r.status === "unlocked" && r.kid_hidden_at);
 
@@ -804,7 +806,7 @@ export default async function KidHomePage({
                     <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                   </>
                 )}
-                {waitingOnDailyLimit(reward, reward.criteria_type === "finish_book" ? fill >= 100 : target > 0 && current >= target, paidToday) && (
+                {waitingOnDailyLimit(reward, passingCheck.has(reward.id), paidToday) && (
                   <p className="muted" style={{ margin: "0.45rem 0 0" }}>{KID_DAILY_LIMIT_MESSAGE}</p>
                 )}
                 {unlocked && reward.code && kid.show_reward_codes && (

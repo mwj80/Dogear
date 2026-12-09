@@ -10,7 +10,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { isLegacyDual } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensurePageLog } from "@/lib/page-log";
-import { streakEndingToday } from "@/lib/check-unlocks";
+import { activePaidRewardsPassingCheck, streakEndingToday } from "@/lib/check-unlocks";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import CopyCode from "@/app/copy-code";
 import { PriorityAlerts, missingBookAlerts, bookAlert } from "../../priority-alerts";
@@ -233,6 +233,8 @@ export default async function KidProgressPage({
     code: string | null;
   }[];
   const paidToday = paidUnlocksToday(rewards);
+  // P206: the message only shows for a reward the unlock check would unlock but for the daily limit (same tests as the check).
+  const passingCheck = paidToday > 0 && rewards.some((r) => r.status === "active") ? await activePaidRewardsPassingCheck(kid.id) : new Set<string>();
   // P186: the day a streak reward started counts in the family's time zone.
   for (const reward of rewards) reward.created_day = dayOfIn(timeZone, reward.created_at) || null;
 
@@ -508,7 +510,7 @@ export default async function KidProgressPage({
                     <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                   </>
                 )}
-                {waitingOnDailyLimit(reward, reward.criteria_type === "finish_book" ? fill >= 100 : target > 0 && current >= target, paidToday) && (
+                {waitingOnDailyLimit(reward, passingCheck.has(reward.id), paidToday) && (
                   <p className="muted" style={{ margin: "0.45rem 0 0" }}>{parentDailyLimitMessage(kid.display_name)}</p>
                 )}
                 {unlocked && reward.code && (
