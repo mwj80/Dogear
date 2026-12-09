@@ -12,6 +12,11 @@ import { catalogKey, lookupGutenbergBook } from "@/lib/gutendex";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
 
+// P191: a frozen household cannot buy books (free books can still be added). Nothing is written.
+const BOOK_BUY_FROZEN_MESSAGE =
+  "Your account is paused while a payment issue is reviewed, so books can't be bought right now.";
+const BOOK_BUY_FROZEN_KID_MESSAGE = "Books can't be bought right now. Ask your parent.";
+
 function shopPath(childId: string, by: "parent" | "self") {
   return by === "self" ? `/kid/${childId}/shop` : "/parent/shop";
 }
@@ -117,7 +122,7 @@ export async function addOrBuyBook(formData: FormData) {
       // second click cannot take money without the book, or take it twice.
       const result = await db`
         WITH lock_house AS (
-          SELECT id, pot_available_cents
+          SELECT id, pot_available_cents, frozen_at
           FROM households
           WHERE id = ${buyer.householdId}::uuid
           FOR UPDATE
@@ -126,7 +131,7 @@ export async function addOrBuyBook(formData: FormData) {
           INSERT INTO kid_books (child_id, book_id, purchased_by)
           SELECT ${childId}::uuid, ${bookId}::uuid, ${by}
           WHERE EXISTS (
-            SELECT 1 FROM lock_house WHERE pot_available_cents >= ${price}
+            SELECT 1 FROM lock_house WHERE pot_available_cents >= ${price} AND frozen_at IS NULL
           )
           ON CONFLICT DO NOTHING
           RETURNING child_id
@@ -150,9 +155,10 @@ export async function addOrBuyBook(formData: FormData) {
             SELECT 1 FROM kid_books
             WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
           ) AS owned,
-          COALESCE((SELECT pot_available_cents >= ${price} FROM lock_house), false) AS can_afford
+          COALESCE((SELECT pot_available_cents >= ${price} FROM lock_house), false) AS can_afford,
+          COALESCE((SELECT frozen_at IS NOT NULL FROM lock_house), false) AS frozen
       `;
-      const row = result[0] as { added: boolean; owned: boolean; can_afford: boolean } | undefined;
+      const row = result[0] as { added: boolean; owned: boolean; can_afford: boolean; frozen: boolean } | undefined;
       if (!row?.added) {
         // A double-tap (or a same-instant race) can land here after the first
         // statement already put the book on the shelf. Re-check now; if it is
@@ -162,6 +168,7 @@ export async function addOrBuyBook(formData: FormData) {
           WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
           LIMIT 1
         `;
+        if (!onShelf[0] && row?.frozen) fail(back, by === "self" ? BOOK_BUY_FROZEN_KID_MESSAGE : BOOK_BUY_FROZEN_MESSAGE);
         if (!onShelf[0]) fail(back, `Not enough balance (need $${(price / 100).toFixed(2)}).`);
       }
     } else {
