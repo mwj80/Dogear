@@ -9,6 +9,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { gutenbergEpubPath } from "@/lib/gutenberg-classics";
 import { catalogKey, lookupGutenbergBook } from "@/lib/gutendex";
+import { lookupGutenbergGenre } from "@/lib/gutenberg-genre";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
 import { errorQuery } from "@/lib/form-error";
@@ -210,7 +211,6 @@ export async function addCatalogBook(formData: FormData) {
   // the form (it can be edited); they come from the stored row or from Project Gutenberg below.
   const rawId = String(formData.get("gutenberg_id") ?? "").trim();
   const gutenbergId = /^[1-9][0-9]{0,6}$/.test(rawId) ? Number(rawId) : 0;
-  const genre = String(formData.get("genre") ?? "").trim().slice(0, 60);
   if (!gutenbergId) fail(back, "Kid and book are required.");
 
   try {
@@ -240,14 +240,10 @@ export async function addCatalogBook(formData: FormData) {
         bookId = same.id;
         title = same.title;
       } else {
-        // P214: the new book's genre is shown to every family (and listed in the shop's genre filter), so it
-        // cannot be free text from this form. Only a genre label that already exists on a book in LitLoot is
-        // kept (stored spelling); anything else leaves the genre blank.
-        let shownGenre: string | null = null;
-        if (genre) {
-          const known = await db`SELECT genre FROM books WHERE lower(genre) = lower(${genre}) LIMIT 1`;
-          shownGenre = (known[0] as { genre?: string } | undefined)?.genre ?? null;
-        }
+        // P214/P215: the genre is never taken from the form (it is shown to every family). It comes from
+        // Project Gutenberg's own subjects for this book, mapped to LitLoot's fixed genre list; no answer
+        // within a short wait leaves it blank and the book is still added.
+        const shownGenre = await lookupGutenbergGenre(gutenbergId);
         const inserted = await db`
           INSERT INTO books (title, author, slug, price_cents, epub_path, genre)
           VALUES (${found.title}, ${found.author}, ${slug}, 0, ${path}, ${shownGenre})

@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { gutenbergEpubPath } from "./gutenberg-classics";
+import { lookupGutenbergGenre } from "./gutenberg-genre";
 import {
   catalogKey,
   freshCatalogHits,
@@ -45,7 +46,7 @@ export type ImportResult =
  *  (never taken from the form), a curated or already stored copy of the same work is reused, and only
  *  then is a new row inserted (ON CONFLICT (slug) DO NOTHING, so two requests share one row).
  *  It does not add the book to any kid's shelf. */
-export async function importGutenbergBook(gutenbergId: number, genre = ""): Promise<ImportResult> {
+export async function importGutenbergBook(gutenbergId: number): Promise<ImportResult> {
   if (!Number.isInteger(gutenbergId) || gutenbergId < 1 || gutenbergId > 9999999) {
     return { ok: false, message: "That book is not available in LitLoot." };
   }
@@ -71,9 +72,11 @@ export async function importGutenbergBook(gutenbergId: number, genre = ""): Prom
       bookId = same.id;
       title = same.title;
     } else {
+      // P215: the genre comes from Project Gutenberg's own subjects (fixed LitLoot list), blank when unknown.
+      const genre = await lookupGutenbergGenre(gutenbergId);
       const inserted = await db`
         INSERT INTO books (title, author, slug, price_cents, epub_path, genre)
-        VALUES (${found.title}, ${found.author}, ${slug}, 0, ${path}, ${genre || null})
+        VALUES (${found.title}, ${found.author}, ${slug}, 0, ${path}, ${genre})
         ON CONFLICT (slug) DO NOTHING
         RETURNING id, title
       `;
