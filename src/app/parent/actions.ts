@@ -509,6 +509,9 @@ export async function updateReward(formData: FormData) {
   revalidatePath("/parent");
   revalidatePath("/parent/reward/new");
   revalidatePath("/kid", "layout");
+  // P199: the editor came back open from a failed save, so the address still carries that old ?error=.
+  // After a good save, go to the plain reward page (same reward anchor) so a reload does not show it again.
+  if (formData.get("clear_error") === "1" && isUuid(rewardId)) redirect(`/parent/reward/new#reward-${rewardId}`);
 }
 
 export async function updateParentName(formData: FormData) {

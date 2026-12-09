@@ -80,6 +80,7 @@ export default function RewardEditor({
         <>
         <form action={updateReward} className="stack" onSubmit={() => setShownError("")}>
           <input type="hidden" name="reward_id" value={reward.id} />
+          {error && <input type="hidden" name="clear_error" value="1" />}
           <label>
             To earn it
             <select name="goal" value={goal} onChange={(e) => setGoal(e.target.value)}>
