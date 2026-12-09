@@ -9,6 +9,7 @@ import { hasStripe } from "@/lib/stripe";
 import { PAYOUT_RULES, holdText } from "@/lib/payout-rules";
 import { isHouseholdFrozen } from "@/lib/fraud";
 import { FrozenNotice } from "@/app/parent/frozen-notice";
+import { shownError } from "@/lib/form-error";
 
 export const metadata = { title: "Add funds" };
 
@@ -23,12 +24,14 @@ function money(cents: number) {
 export default async function AddFundsPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string; left?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; canceled?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
   const error = params.error;
+  // P208: the "you can add up to $X more" message is signed by LitLoot; a made-up amount in the link is ignored.
+  const signedMessage = shownError(params.error, params.es);
   const canceled = params.canceled === "1";
 
   const { email, verified } = await clerkIdentity();
@@ -63,8 +66,12 @@ export default async function AddFundsPage({
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p>
             New families can add up to {`$${(PAYOUT_RULES.newFamilyFundingCapCents / 100).toFixed(0)}`} in their first {PAYOUT_RULES.fundingWindowDays} days.
-            {" "}You can add up to {`$${(Math.max(0, Number(params.left ?? 0)) / 100).toFixed(0)}`} more right now.
           </p>
+        </div>
+      )}
+      {signedMessage && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p>{signedMessage}</p>
         </div>
       )}
       {error === "busy" && (

@@ -11,6 +11,7 @@ import { sql } from "@/lib/db";
 import { PAYOUT_RULES } from "@/lib/payout-rules";
 import { checkoutReturnOrigin } from "@/lib/checkout-origin";
 import { claimAttempts } from "@/lib/rate-limit";
+import { fail } from "@/lib/form-error";
 
 const CHECKOUT_EXPIRES_SECONDS = 32 * 60;
 /** P190: checkouts a family may start (Stripe session created) per hour and per day. A cancel and
@@ -108,7 +109,11 @@ export async function createCheckoutSession(formData: FormData) {
   if (unlanded === null) redirect("/parent/funds?error=checkcheck");
   if (w?.in_window && Number(w.loaded) + unlanded + cents > PAYOUT_RULES.newFamilyFundingCapCents) {
     const left = Math.max(0, PAYOUT_RULES.newFamilyFundingCapCents - Number(w.loaded) - unlanded);
-    redirect(`/parent/funds?error=cap&left=${left}`);
+    // P208: the page shows this exact (signed) message; the amount left is no longer a number in the URL that anyone could change.
+    fail(
+      "/parent/funds",
+      `New families can add up to $${(PAYOUT_RULES.newFamilyFundingCapCents / 100).toFixed(0)} in their first ${PAYOUT_RULES.fundingWindowDays} days. You can add up to $${(left / 100).toFixed(0)} more right now.`
+    );
   }
 
   const h = await headers();
