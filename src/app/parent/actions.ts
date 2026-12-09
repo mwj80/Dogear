@@ -20,6 +20,8 @@ import { isHouseholdFrozen } from "@/lib/fraud";
 import { rewardEditErrorUrl, rewardFormErrorUrl } from "@/lib/reward-form-state";
 import { hashPin } from "@/lib/kid-auth";
 import { PIN_MESSAGES, pinProblem } from "@/lib/pin";
+import { householdTimeZone } from "@/lib/family-time-zone";
+import { DEFAULT_TIME_ZONE, safeTimeZone } from "@/lib/today";
 import { USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, claimUsernameProbe, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 
 const FROZEN_MESSAGE = "Rewards are paused on this account while a payment issue is reviewed. Contact support.";
@@ -66,11 +68,13 @@ export async function createChild(formData: FormData) {
   if (probe.over) fail("/parent/kid/new", USERNAME_TRIES_MESSAGE);
   const taken = await sql()`SELECT 1 FROM children WHERE lower(username) = ${username} LIMIT 1`;
   if (taken[0] || (await usernameHeld(sql(), username))) fail("/parent/kid/new", USERNAME_MESSAGES.utaken);
+  // P186: a new kid's reading days follow the zone the family already uses.
+  const familyZone = await householdTimeZone(household.household_id);
   let created: Record<string, unknown>[];
   try {
     created = await sql()`
-      INSERT INTO children (household_id, display_name, username, pin_hash)
-      VALUES (${household.household_id}::uuid, ${name}, ${username}, ${hashPin(pin)})
+      INSERT INTO children (household_id, display_name, username, pin_hash, timezone)
+      VALUES (${household.household_id}::uuid, ${name}, ${username}, ${hashPin(pin)}, ${familyZone})
       RETURNING id::text AS id
     `;
   } catch (e) {
@@ -522,4 +526,30 @@ export async function updateParentName(formData: FormData) {
   `;
   revalidatePath("/parent");
   revalidatePath("/parent/settings");
+}
+
+/**
+ * P186: save this device's time zone as the family's. Every kid in the household gets it, so reading
+ * days (page_log days, today's pages, streaks) follow it. Earlier reading days stay as recorded, and
+ * payout day limits stay on America/New_York.
+ */
+export async function saveFamilyTimeZone(formData: FormData) {
+  const household = await householdOfUser();
+  const raw = String(formData.get("time_zone") ?? "").trim();
+  const tz = safeTimeZone(raw);
+  if (tz !== raw && raw !== DEFAULT_TIME_ZONE) return;
+  const db = sql();
+  try {
+    // The database must know the zone too, or nothing is saved.
+    await db`SELECT (now() AT TIME ZONE ${tz})::date AS d`;
+  } catch {
+    return;
+  }
+  await db`
+    UPDATE children SET timezone = ${tz}
+    WHERE household_id = ${household.household_id}::uuid AND timezone IS DISTINCT FROM ${tz}
+  `;
+  revalidatePath("/parent");
+  revalidatePath("/parent/kid", "layout");
+  revalidatePath("/kid", "layout");
 }

@@ -21,7 +21,9 @@ import { FundsBanner } from "./funds-banner";
 import { FrozenNotice } from "./frozen-notice";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
-import { etDay, etDayOf } from "@/lib/today";
+import { dayIn, etDay, etDayOf } from "@/lib/today";
+import { householdTimeZones } from "@/lib/family-time-zone";
+import { TimeZoneNotice } from "./time-zone-notice";
 import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
@@ -59,8 +61,8 @@ function decodeEscapes(s: string) {
   return s.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 }
 
-function lastSevenDays() {
-  return Array.from({ length: 7 }, (_, i) => etDay(i - 6));
+function lastSevenDays(timeZone: string) {
+  return Array.from({ length: 7 }, (_, i) => dayIn(timeZone, i - 6));
 }
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -164,6 +166,9 @@ export default async function ParentPage({
     total_locations: number;
   }[] = [];
   let dueToday = etDay();
+  // P186: reading days on this page follow the family's time zone (America/New_York until saved).
+  let familyZones: string[] = [];
+  let familyZone = "America/New_York";
   let dbError: string | null = null;
   let parentName: string | null = null;
   let recentUnlocks: { id: string; face_value: string; display_name: string; unlocked_at: string; cost_cents: number; has_release: boolean }[] = [];
@@ -206,8 +211,9 @@ export default async function ParentPage({
       const nameRow = await db`SELECT display_name FROM users WHERE clerk_user_id = ${userId} LIMIT 1`;
       parentName = (nameRow[0] as { display_name: string | null } | undefined)?.display_name ?? null;
     } catch {}
-    const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
-    dueToday = String((todayRow[0] as { today: string }).today);
+    familyZones = await householdTimeZones(household.household_id);
+    familyZone = familyZones[0] ?? familyZone;
+    dueToday = dayIn(familyZone);
     kids = (await db`
       SELECT id, display_name, daily_goal_pages, COALESCE(can_self_purchase, false) AS can_self_purchase, username
       FROM children
@@ -243,7 +249,7 @@ export default async function ParentPage({
       FROM page_log pl
       JOIN children c ON c.id = pl.child_id
       WHERE c.household_id = ${household.household_id}::uuid
-        AND pl.day >= (now() AT TIME ZONE 'America/New_York')::date - 6
+        AND pl.day >= ${dayIn(familyZone, -6)}::date
       GROUP BY pl.child_id, pl.day
     `) as typeof log;
     classes = (await db`
@@ -383,7 +389,7 @@ export default async function ParentPage({
       });
     }
   }
-  const days = lastSevenDays();
+  const days = lastSevenDays(familyZone);
 
   const admin = await isAdmin();
   const frozen = household ? await isHouseholdFrozen(household.household_id) : false;
@@ -409,6 +415,7 @@ export default async function ParentPage({
         </div>
       )}
       <FundsBanner cents={fundsAdded} held={frozen} />
+      <TimeZoneNotice zones={familyZones} />
       {formError && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">{formError}</p>
