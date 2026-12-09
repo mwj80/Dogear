@@ -146,6 +146,11 @@ async function paidGoalCheck(input: {
   return { error: null, locAtCreate };
 }
 
+// P211: rewards a kid can have waiting (not yet unlocked) at once, free and paid together. Free reading
+// notes had no limit, so one family could pile up thousands of rows (each one is drawn on the dashboard
+// and checked on every reading save).
+const MAX_ACTIVE_REWARDS_PER_KID = 50;
+
 export async function createFinishReward(formData: FormData) {
   const { userId } = await auth();
   if (!userId) throw new Error("Not signed in");
@@ -282,6 +287,12 @@ export async function createFinishReward(formData: FormData) {
     return Number((r[0] as { n: number } | undefined)?.n ?? 0);
   };
   if (isPaid && (await activePaid()) >= REWARD_LIMITS.maxActivePaidPerKid) failForm(paidCapMessage);
+  const tooManyMessage = `This kid already has ${MAX_ACTIVE_REWARDS_PER_KID} rewards waiting. Remove one, or wait until one unlocks, before adding another.`;
+  const activeAll = async () => {
+    const r = await db`SELECT count(*)::int AS n FROM rewards WHERE child_id = ${childId}::uuid AND status = 'active'`;
+    return Number((r[0] as { n: number } | undefined)?.n ?? 0);
+  };
+  if ((await activeAll()) >= MAX_ACTIVE_REWARDS_PER_KID) failForm(tooManyMessage);
 
   const bookRef = scope === "any" ? null : bookId;
   const mode = base.mode == null ? null : String(base.mode);
@@ -324,6 +335,10 @@ export async function createFinishReward(formData: FormData) {
         AND r.criteria_json->>'tremendous_amount' IS NOT DISTINCT FROM ${amountText}
     )
     AND (
+      SELECT count(*) FROM rewards a
+      WHERE a.child_id = ${childId}::uuid AND a.status = 'active'
+    ) < ${MAX_ACTIVE_REWARDS_PER_KID}
+    AND (
       NOT ${isPaid}::boolean
       OR (
         SELECT count(*) FROM rewards p
@@ -335,6 +350,7 @@ export async function createFinishReward(formData: FormData) {
   `
   ]);
   if (!inserted[0] && isPaid && (await activePaid()) >= REWARD_LIMITS.maxActivePaidPerKid) failForm(paidCapMessage);
+  if (!inserted[0] && (await activeAll()) >= MAX_ACTIVE_REWARDS_PER_KID) failForm(tooManyMessage);
   if (inserted[0]) {
     await recheckHousehold(household.household_id);
   }
