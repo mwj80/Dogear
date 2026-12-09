@@ -120,7 +120,7 @@ export default async function ParentPage({
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
   void params.updated;
-  const fundsAdded = Number(params.funds ?? 0);
+  let fundsAdded = 0; // P207: set below from this family's own recorded load; never read from the URL
   const formError = shownError(params.error, params.es);
 
   const { email, verified } = await clerkIdentity();
@@ -217,6 +217,22 @@ export default async function ParentPage({
       const nameRow = await db`SELECT display_name FROM users WHERE clerk_user_id = ${userId} LIMIT 1`;
       parentName = (nameRow[0] as { display_name: string | null } | undefined)?.display_name ?? null;
     } catch {}
+    // P207: ?funds=<Stripe checkout session id>. The amount comes from this family's own ledger row for that
+    // session, so a made-up link cannot say money was added. Anything else (old numeric links, other families'
+    // sessions, unknown ids) shows nothing.
+    const fundsSession = String(params.funds ?? "");
+    if (/^cs_(?:test|live)_[A-Za-z0-9]{10,200}$/.test(fundsSession)) {
+      try {
+        const loaded = (await db`
+          SELECT amount_cents FROM ledger
+          WHERE household_id = ${household.household_id}::uuid AND kind = 'load' AND stripe_session_id = ${fundsSession}
+          LIMIT 1
+        `) as { amount_cents: number }[];
+        fundsAdded = Math.max(0, Number(loaded[0]?.amount_cents ?? 0));
+      } catch {
+        fundsAdded = 0;
+      }
+    }
     familyZones = await householdTimeZones(household.household_id);
     const lockedUntil = await timeZoneLockedUntil(household.household_id);
     zoneChangeDate = lockedUntil ? timeZoneChangeDateLabel(lockedUntil) : null;

@@ -50,5 +50,6 @@ export default async function FundsSuccessPage({
     metadata: { household_id: hid }
   });
 
-  redirect(`/parent?funds=${session.amount_total}`);
+  // P207: the dashboard looks the amount up from this session id (this family's recorded load); no amount in the URL.
+  redirect(`/parent?funds=${encodeURIComponent(session.id)}`);
 }
