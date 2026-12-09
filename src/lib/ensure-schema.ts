@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { ensureFamilyBooksSchema } from "./family-books";
 
 /** Idempotent schema additions for the library / purchase feature. */
 let ready: Promise<void> | null = null;
@@ -529,6 +530,8 @@ async function apply(db: ReturnType<typeof sql>) {
   `;
   // P134: the P131 claim_code_reveals table is no longer created (claim codes are gone); an existing
   // table is left in place.
+  // P234: family book ownership (family_books, the free-book counter, and where each shelf row came from).
+  await ensureFamilyBooksSchema(db);
 }
 
 export function ensureSchema() {
