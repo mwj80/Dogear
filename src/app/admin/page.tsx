@@ -9,6 +9,7 @@ import { addCatalogBook } from "../parent/catalog-actions";
 import { isUuid } from "@/lib/ids";
 import { flashMessage, loadReviewSignals, SIGNAL_CARD_LIMIT } from "@/lib/review-signals";
 import { ReviewSignals } from "./review-signals";
+import { brandOfProduct } from "@/lib/curated-rewards";
 
 export const metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
@@ -47,12 +48,14 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
   const held = (await db`
     SELECT rr.id::text AS id, rr.identifier, rr.face_value, rr.created_at::text AS created_at,
            rr.held_until::text AS held_until, rr.reviewed_at IS NOT NULL AS reviewed,
+           rr.amount_cents::int AS amount_cents, rw.criteria_json->>'tremendous_product_id' AS product_id,
            c.display_name AS kid, u.email AS parent_email, h.id::text AS household_id,
            h.created_at::text AS household_created,
            COALESCE((SELECT SUM(amount_cents) FROM ledger l WHERE l.household_id = h.id AND l.kind = 'load'), 0)::int AS loaded,
            COALESCE((SELECT COUNT(*) FROM ledger l WHERE l.household_id = h.id AND l.kind = 'adjust' AND l.stripe_ref_id IS NOT NULL), 0)::int AS reversals,
            COALESCE((SELECT COUNT(*) FROM reward_releases r2 JOIN children c2 ON c2.id = r2.child_id WHERE c2.household_id = h.id AND r2.ordered_at IS NOT NULL), 0)::int AS cards_sent
     FROM reward_releases rr
+    LEFT JOIN rewards rw ON rw.id = rr.reward_id
     JOIN children c ON c.id = rr.child_id
     JOIN households h ON h.id = c.household_id
     JOIN users u ON u.id = h.parent_user_id
@@ -61,6 +64,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
     LIMIT 100
   `) as {
     id: string; identifier: string; face_value: string; created_at: string; held_until: string | null; reviewed: boolean;
+    amount_cents: number | null; product_id: string | null;
     kid: string; parent_email: string; household_id: string; household_created: string; loaded: number; reversals: number; cards_sent: number;
   }[];
   const frozen = (await db`
@@ -148,7 +152,12 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
         <ul className="reward-list">
           {held.map((r) => (
             <li key={r.id}>
-              <strong>{r.face_value}</strong> for {r.kid} · {r.parent_email}
+              {/* P171: the real card (brand from the product, amount from the release); the parent's label is secondary. */}
+              <strong>
+                {brandOfProduct(r.product_id) ?? (r.product_id ? `Unknown card (${r.product_id})` : "Unknown card")}{" "}
+                {r.amount_cents != null ? usd(r.amount_cents) : "amount unknown"}
+              </strong>{" "}
+              for {r.kid} · {r.parent_email}
               {" · "}
               {r.identifier === "first_review" && !r.reviewed
                 ? "First gift card: needs review"
@@ -161,6 +170,10 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
                       : r.identifier === "site_cap"
                         ? `Site-wide daily limit (${usd(PAYOUT_RULES.siteDailyPayoutCapCents)}): queued${r.held_until ? ` until ${day(r.held_until)}` : ""}`
                         : r.identifier}
+              <br />
+              <span className="muted">
+                Parent&apos;s label: &ldquo;{r.face_value}&rdquo;
+              </span>
               <br />
               <span className="muted">
                 Unlocked {day(r.created_at)} · family since {day(r.household_created)} · loaded {usd(r.loaded)} · refunds/disputes {r.reversals} · cards sent {r.cards_sent}

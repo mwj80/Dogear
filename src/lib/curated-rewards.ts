@@ -32,3 +32,10 @@ export function curatedById(id: string) {
 }
 
 export const GIFT_OPTIONS = CURATED_REWARDS.filter((r) => r.productId);
+
+/** P171: the brand name for a Tremendous product id ("Visa", "Amazon"), or null if unknown. */
+export function brandOfProduct(productId: string | null | undefined): string | null {
+  if (!productId) return null;
+  const hit = CURATED_REWARDS.find((r) => r.productId === productId);
+  return hit ? hit.label.replace(/\s*\$\d+(\.\d+)?$/, "") : null;
+}
