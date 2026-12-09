@@ -16,7 +16,7 @@ import { recheckHousehold } from "@/lib/check-unlocks";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { curatedById } from "@/lib/curated-rewards";
 import { giveStarterBooks } from "@/lib/starter-books";
-import { MAX_GOAL_PAGES, PAID_MIN_GOAL_PAGES } from "@/lib/goal-pages";
+import { MAX_GOAL_PAGES, PAID_MIN_GOAL_PAGES, isRewardGoal } from "@/lib/goal-pages";
 import { ensureBookLocationCount } from "@/lib/book-locations";
 import { isHouseholdFrozen } from "@/lib/fraud";
 import { rewardFormErrorUrl } from "@/lib/reward-form-state";
@@ -176,6 +176,8 @@ export async function createFinishReward(formData: FormData) {
   if (!isUuid(childId)) failForm("Kid is not valid");
   if (bookId && !isUuid(bookId)) failForm("Book is not valid");
   if (scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";
+  // P170: only the goals the form offers. A made-up goal had no baseline and could unlock at once.
+  if (!isRewardGoal(goal)) failForm("Pick what the kid needs to do to earn it");
   if (scope === "book" && !bookId) failForm("Pick a book for a this-book reward");
   if (scope === "book") {
     const onShelf = await sql()`
@@ -366,6 +368,8 @@ export async function updateReward(formData: FormData) {
 
   let goal = String(formData.get("goal") ?? "reach");
   if (current.scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";
+  // P170: only the goals the editor offers.
+  if (!isRewardGoal(goal)) fail("/parent/reward/new", "Pick what the kid needs to do to earn it");
   if (goal !== "finish" && (!pages || pages < 1)) {
     fail("/parent/reward/new", "Enter a page count of at least 1");
   }

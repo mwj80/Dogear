@@ -12,6 +12,13 @@ export const MAX_GOAL_PAGES = 5000;
 // P92: paid rewards (cost > 0) need a real goal. Free/custom rewards are unchanged.
 export const PAID_MIN_GOAL_PAGES = 20;
 
+/** P170: the only goal values the reward form and editor offer. Anything else is refused. */
+export const REWARD_GOALS = ["reach", "read", "finish", "streak"] as const;
+export type RewardGoal = (typeof REWARD_GOALS)[number];
+export function isRewardGoal(goal: string): goal is RewardGoal {
+  return (REWARD_GOALS as readonly string[]).includes(goal);
+}
+
 
 /** P152: a parent's daily reading goal for a kid (pages a day). Separate from MAX_GOAL_PAGES,
  *  which is the cap on a reward's page goal. */
