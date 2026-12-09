@@ -144,5 +144,5 @@ export async function claimKid(formData: FormData) {
     console.error("claim email failed", e);
   }
   revalidatePath("/parent/classes");
-  redirect(`/parent/classes?claim=ok&name=${encodeURIComponent(kid.display_name)}`);
+  redirect(`/parent/classes?claim=ok&kid=${childId}`);
 }

@@ -8,26 +8,51 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { joinClassByCode } from "@/app/teacher/actions";
 import { claimKid } from "@/app/kid/create/actions";
+import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "Classes" };
 
 export default async function ClassesPage({
   searchParams
 }: {
-  searchParams: Promise<{ join?: string; class?: string; claim?: string; name?: string }>;
+  searchParams: Promise<{ join?: string; class?: string; claim?: string; kid?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
   const join = params.join;
   const claim = params.claim;
-  const joinedClass = params.class ? decodeURIComponent(params.class) : "";
-  const claimedName = params.name ? decodeURIComponent(params.name) : "";
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   await ensureSchema();
+
+  // P202: "Enrolled X in Y" / "Linked X" name the kid and class from ids (?kid=, ?class=), looked up only inside
+  // this family (the kid must be enrolled in that class). No name text is taken from the URL.
+  let claimedName = "";
+  let joinedClass = "";
+  try {
+    if (isUuid(String(params.kid ?? ""))) {
+      if (isUuid(String(params.class ?? ""))) {
+        const rows = (await db`
+          SELECT c.display_name, cl.name AS class_name
+          FROM enrollments e JOIN children c ON c.id = e.child_id JOIN classes cl ON cl.id = e.class_id
+          WHERE e.child_id = ${String(params.kid)}::uuid AND e.class_id = ${String(params.class)}::uuid
+            AND c.household_id = ${household.household_id}::uuid
+          LIMIT 1
+        `) as { display_name: string; class_name: string }[];
+        if (rows[0]) { claimedName = String(rows[0].display_name ?? ""); joinedClass = String(rows[0].class_name ?? ""); }
+      } else {
+        const rows = (await db`
+          SELECT display_name FROM children WHERE id = ${String(params.kid)}::uuid AND household_id = ${household.household_id}::uuid LIMIT 1
+        `) as { display_name: string }[];
+        if (rows[0]) claimedName = String(rows[0].display_name ?? "");
+      }
+    }
+  } catch {
+    // generic wording below
+  }
 
   const kids = (await db`
     SELECT id::text AS id, display_name

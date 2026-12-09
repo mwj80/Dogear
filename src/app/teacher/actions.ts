@@ -371,5 +371,6 @@ export async function joinClassByCode(formData: FormData) {
   revalidatePath("/parent");
   revalidatePath("/kid");
   revalidatePath("/parent/classes");
-  redirect(`/parent/classes?join=ok&class=${encodeURIComponent(klass.name)}&name=${encodeURIComponent(kid.display_name)}`);
+  // P202: the classes page looks the class and kid up from these ids (this family's kid, enrolled in that class).
+  redirect(`/parent/classes?join=ok&class=${klass.id}&kid=${kid.id}`);
 }
