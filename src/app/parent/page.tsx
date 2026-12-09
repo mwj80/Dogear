@@ -14,6 +14,8 @@ import { isHouseholdFrozen } from "@/lib/fraud";
 import { PAYOUT_RULES } from "@/lib/payout-rules";
 import CopyCode from "@/app/copy-code";
 import { retryRelease } from "./retry-release";
+import { chooseFailedCard } from "./choose-failed-card";
+import { failedCardChoices } from "@/lib/failed-card-choice";
 import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
 import { FundsBanner } from "./funds-banner";
 import { FrozenNotice } from "./frozen-notice";
@@ -26,6 +28,32 @@ import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./prio
 
 export const metadata = { title: "Parent" };
 
+
+// P180: the cards a parent may pick for a reward that unlocked without one (same price as charged).
+function cardChoicesFor(release: {
+  status: string;
+  identifier: string;
+  reward_type?: string;
+  has_product?: boolean;
+  cost_cents?: number;
+  shortfall_cents?: number;
+  amount_cents?: number;
+  spent_cents?: number | null;
+  adjusted_cents?: number | null;
+  gift_multiplier?: string | number | null;
+}) {
+  if (release.status !== "failed" || release.identifier !== "needs_product" || release.spent_cents == null) return [];
+  return failedCardChoices({
+    rewardType: release.reward_type ?? "",
+    hasProduct: !!release.has_product,
+    costCents: Number(release.cost_cents ?? 0),
+    spentCents: Number(release.spent_cents ?? 0),
+    adjustedCents: Number(release.adjusted_cents ?? 0),
+    shortfallCents: Number(release.shortfall_cents ?? 0),
+    amountCents: Number(release.amount_cents ?? 0),
+    giftMultiplier: Number(release.gift_multiplier ?? 1)
+  });
+}
 
 function decodeEscapes(s: string) {
   return s.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
@@ -149,6 +177,14 @@ export default async function ParentPage({
     status: string;
     code: string | null;
     held_until?: string | null;
+    reward_type?: string;
+    has_product?: boolean;
+    cost_cents?: number;
+    shortfall_cents?: number;
+    amount_cents?: number;
+    spent_cents?: number | null;
+    adjusted_cents?: number | null;
+    gift_multiplier?: string | number | null;
   }[] = [];
 
   try {
@@ -253,9 +289,18 @@ export default async function ParentPage({
     `) as typeof usedRewards;
     releases = (await db`
       SELECT rr.id::text AS id, c.display_name, rr.provider, rr.identifier,
-             rr.face_value, rr.status, rr.code, rr.held_until::text AS held_until
+             rr.face_value, rr.status, rr.code, rr.held_until::text AS held_until,
+             r.reward_type, (r.criteria_json->>'tremendous_product_id') IS NOT NULL AS has_product,
+             r.cost_cents, COALESCE(r.shortfall_cents, 0)::int AS shortfall_cents,
+             COALESCE(rr.amount_cents, 0)::int AS amount_cents,
+             CASE WHEN rr.status = 'failed' AND rr.identifier = 'needs_product' AND r.status = 'unlocked' AND rr.code IS NULL AND rr.ordered_at IS NULL THEN
+               (SELECT COALESCE(SUM(l.amount_cents), 0)::int FROM ledger l WHERE l.reward_id = r.id AND l.kind = 'spend') END AS spent_cents,
+             CASE WHEN rr.status = 'failed' AND rr.identifier = 'needs_product' THEN
+               (SELECT COALESCE(SUM(l.amount_cents), 0)::int FROM ledger l WHERE l.reward_id = r.id AND l.kind = 'adjust') END AS adjusted_cents,
+             CASE WHEN rr.status = 'failed' AND rr.identifier = 'needs_product' THEN (SELECT gift_multiplier FROM admin_rates LIMIT 1) END AS gift_multiplier
       FROM reward_releases rr
       JOIN children c ON c.id = rr.child_id
+      LEFT JOIN rewards r ON r.id = rr.reward_id
       WHERE c.household_id = ${household.household_id}::uuid
         AND rr.status IN ('pending', 'unmatched', 'failed', 'awaiting_funds', 'ordering', 'held')
       ORDER BY rr.created_at DESC
@@ -314,7 +359,11 @@ export default async function ParentPage({
       if (release.status !== "failed") continue;
       const reason =
         release.identifier === "needs_product"
-          ? "needs a gift card choice"
+          ? cardChoicesFor(release).length > 0
+            ? "pick the gift card to send"
+            : "unlocked without a gift card; email admin@litloot.net"
+          : release.identifier === "product_chosen"
+            ? "gift card chosen; press Retry to create it"
           : release.identifier === "needs_email"
             ? "needs a parent email"
             : "couldn't be created";
@@ -444,15 +493,33 @@ export default async function ParentPage({
                         {" · "}
                         <span className="muted">
                           {release.identifier === "needs_product"
-                            ? "This reward needs a gift card choice. Edit it on the Rewards page."
+                            ? cardChoicesFor(release).length > 0
+                              ? "This reward unlocked without a gift card choice. Pick the card to send; it costs what was already charged."
+                              : "This reward unlocked without a gift card choice, and an unlocked reward can't be edited. Email admin@litloot.net and we'll sort it out."
+                            : release.identifier === "product_chosen"
+                              ? "Gift card chosen. Press Retry to create it."
                             : release.identifier === "needs_email"
                               ? "A parent email is needed before the gift card can be created."
                               : "Gift card couldn't be created, retry"}
                         </span>
                         {" "}
-                        <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
-                          <button type="submit" className="btn btn-sm">Retry</button>
-                        </form>
+                        {release.identifier === "needs_product" ? (
+                          cardChoicesFor(release).length > 0 ? (
+                            <form action={chooseFailedCard.bind(null, release.id)} style={{ display: "inline" }}>
+                              <select name="curated_id" aria-label="Gift card" defaultValue={cardChoicesFor(release)[0].id}>
+                                {cardChoicesFor(release).map((o) => (
+                                  <option key={o.id} value={o.id}>{o.label}</option>
+                                ))}
+                              </select>
+                              {" "}
+                              <button type="submit" className="btn btn-sm">Choose card</button>
+                            </form>
+                          ) : null
+                        ) : (
+                          <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
+                            <button type="submit" className="btn btn-sm">Retry</button>
+                          </form>
+                        )}
                       </>
                     ) : release.code ? (
                       <>
