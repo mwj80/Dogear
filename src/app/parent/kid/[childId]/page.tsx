@@ -14,6 +14,7 @@ import { streakEndingToday } from "@/lib/check-unlocks";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import CopyCode from "@/app/copy-code";
 import { PriorityAlerts, missingBookAlerts, bookAlert } from "../../priority-alerts";
+import { shownError } from "@/lib/form-error";
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
@@ -84,9 +85,10 @@ export default async function KidProgressPage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; es?: string }>;
 }) {
-  const formError = String((await searchParams).error ?? "").trim();
+  const errorParams = await searchParams;
+  const formError = shownError(errorParams.error, errorParams.es);
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const { childId } = await params;

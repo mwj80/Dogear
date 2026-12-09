@@ -27,6 +27,7 @@ import { TimeZoneNotice } from "./time-zone-notice";
 import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
+import { shownError } from "@/lib/form-error";
 
 export const metadata = { title: "Parent" };
 
@@ -112,14 +113,14 @@ function criteriaLabel(
 export default async function ParentPage({
   searchParams
 }: {
-  searchParams: Promise<{ funds?: string; error?: string; updated?: string }>;
+  searchParams: Promise<{ funds?: string; error?: string; es?: string; updated?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
   void params.updated;
   const fundsAdded = Number(params.funds ?? 0);
-  const formError = String(params.error ?? "").trim();
+  const formError = shownError(params.error, params.es);
 
   const { email, verified } = await clerkIdentity();
 

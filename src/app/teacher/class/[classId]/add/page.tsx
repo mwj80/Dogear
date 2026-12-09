@@ -7,15 +7,17 @@ import { requireTeacher } from "@/lib/teacher-access";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { enrollKid, removeClass, removeEnrollment, renameClass, createJoinCode } from "../../../actions";
 import { ConfirmButton } from "../../../confirm-button";
+import { shownError } from "@/lib/form-error";
 
 export default async function ClassAdminPage({
   params,
   searchParams
 }: {
   params: Promise<{ classId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; es?: string }>;
 }) {
-  const formError = String((await searchParams).error ?? "").trim();
+  const errorParams = await searchParams;
+  const formError = shownError(errorParams.error, errorParams.es);
   const { classId } = await params;
   if (!isUuid(classId)) notFound();
   const teacher = await requireTeacher();

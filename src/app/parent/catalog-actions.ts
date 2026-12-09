@@ -8,6 +8,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { requireAdmin } from "@/lib/admin";
+import { fail } from "@/lib/form-error";
 
 export async function addCatalogBook(formData: FormData) {
   const { userId } = await auth();
@@ -36,7 +37,7 @@ export async function addCatalogBook(formData: FormData) {
   const seriesNumber = formData.get("series_number") ? Number(formData.get("series_number")) : null;
 
   if (!title || !author || !slug || !epubPath) {
-    redirect("/parent/shop?error=" + encodeURIComponent("Title, author, slug, and epub path are required."));
+    fail("/parent/shop", "Title, author, slug, and epub path are required.");
   }
 
   await db`
