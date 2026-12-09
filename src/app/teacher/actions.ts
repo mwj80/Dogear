@@ -67,20 +67,31 @@ export async function createClass(formData: FormData) {
   if (Number((have[0] as { n: number } | undefined)?.n ?? 0) >= MAX_CLASSES_PER_TEACHER) {
     fail("/teacher/class/new", `You can have up to ${MAX_CLASSES_PER_TEACHER} classes. Remove one you no longer use, or contact support at info@litloot.net.`);
   }
+  const classCap = `You can have up to ${MAX_CLASSES_PER_TEACHER} classes. Remove one you no longer use, or contact support at info@litloot.net.`;
   let inserted = false;
+  let capped = false;
   for (let attempt = 0; attempt < 5 && !inserted; attempt++) {
     const code = newClassCode();
     try {
-      await db`
-        INSERT INTO classes (teacher_user_id, name, code)
-        VALUES (${teacher.user_id}::uuid, ${name}, ${code})
-      `;
+      // P219: the limit is checked inside the insert, under the teacher's row lock, so many saves at the same
+      // moment cannot all pass the count above.
+      const [, made] = await db.transaction([
+        db`SELECT id FROM users WHERE id = ${teacher.user_id}::uuid FOR UPDATE`,
+        db`
+          INSERT INTO classes (teacher_user_id, name, code)
+          SELECT ${teacher.user_id}::uuid, ${name}, ${code}
+          WHERE (SELECT count(*) FROM classes WHERE teacher_user_id = ${teacher.user_id}::uuid) < ${MAX_CLASSES_PER_TEACHER}
+          RETURNING id
+        `
+      ]);
+      capped = !(made as unknown[])[0];
       inserted = true;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (!message.includes("classes_code_unique")) throw err;
     }
   }
+  if (capped) fail("/teacher/class/new", classCap);
   if (!inserted) fail("/teacher/class/new", "Could not create a join code. Try again.");
   revalidatePath("/teacher");
   revalidatePath("/parent");

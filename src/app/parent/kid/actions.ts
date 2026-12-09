@@ -145,18 +145,25 @@ export async function addGameAccount(formData: FormData) {
     throw new Error(`A kid can have up to ${GAME_ACCOUNTS_MAX} game accounts. Remove one first.`);
   }
 
-  const saved = await db`
-    INSERT INTO kid_game_accounts (child_id, provider, identifier)
-    VALUES (${childId}::uuid, ${provider}, ${identifier})
-    ON CONFLICT (child_id, provider)
-    DO UPDATE SET identifier = EXCLUDED.identifier
-    RETURNING id::text AS id
-  `;
+  // P219: the limit is checked inside the insert, under the kid's row lock, so simultaneous saves cannot pass it.
+  const [, saved] = await db.transaction([
+    db`SELECT id FROM children WHERE id = ${childId}::uuid FOR UPDATE`,
+    db`
+      INSERT INTO kid_game_accounts (child_id, provider, identifier)
+      SELECT ${childId}::uuid, ${provider}, ${identifier}
+      WHERE EXISTS (SELECT 1 FROM kid_game_accounts WHERE child_id = ${childId}::uuid AND lower(provider) = lower(${provider}))
+         OR (SELECT count(*) FROM kid_game_accounts WHERE child_id = ${childId}::uuid) < ${GAME_ACCOUNTS_MAX}
+      ON CONFLICT (child_id, provider)
+      DO UPDATE SET identifier = EXCLUDED.identifier
+      RETURNING id::text AS id
+    `
+  ]);
+  if (!(saved as unknown[])[0]) throw new Error(`A kid can have up to ${GAME_ACCOUNTS_MAX} game accounts. Remove one first.`);
 
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
   // P201: the page looks the kid and game up from this account id; no name text in the URL.
-  redirect(`/parent/kid/new?account=saved&acct=${(saved[0] as { id?: string } | undefined)?.id ?? ""}`);
+  redirect(`/parent/kid/new?account=saved&acct=${((saved as { id?: string }[])[0] as { id?: string } | undefined)?.id ?? ""}`);
 }
 
 export async function removeGameAccount(formData: FormData) {
@@ -203,16 +210,24 @@ export async function requestGameAccount(formData: FormData) {
     throw new Error(`Too many requests are waiting for a grown-up (up to ${GAME_REQUESTS_PENDING_MAX}). Ask a grown-up to look at them first.`);
   }
 
-  await db`
-    DELETE FROM kid_game_requests
-    WHERE child_id = ${childId}::uuid
-      AND provider = ${provider}
-      AND status = 'pending'
-  `;
-  await db`
-    INSERT INTO kid_game_requests (child_id, provider, identifier)
-    VALUES (${childId}::uuid, ${provider}, ${identifier})
-  `;
+  // P219: replace the same game's waiting request and add this one in one step, under the kid's row lock; the
+  // limit is part of the insert, so simultaneous requests cannot pass it.
+  const [, , added] = await db.transaction([
+    db`SELECT id FROM children WHERE id = ${childId}::uuid FOR UPDATE`,
+    db`
+      DELETE FROM kid_game_requests
+      WHERE child_id = ${childId}::uuid
+        AND provider = ${provider}
+        AND status = 'pending'
+    `,
+    db`
+      INSERT INTO kid_game_requests (child_id, provider, identifier)
+      SELECT ${childId}::uuid, ${provider}, ${identifier}
+      WHERE (SELECT count(*) FROM kid_game_requests WHERE child_id = ${childId}::uuid AND status = 'pending') < ${GAME_REQUESTS_PENDING_MAX}
+      RETURNING id
+    `
+  ]);
+  if (!(added as unknown[])[0]) throw new Error(`Too many requests are waiting for a grown-up (up to ${GAME_REQUESTS_PENDING_MAX}). Ask a grown-up to look at them first.`);
 
   revalidatePath(`/kid/${childId}`);
   revalidatePath("/parent/kid/new");
