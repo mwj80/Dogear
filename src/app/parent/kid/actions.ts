@@ -255,13 +255,23 @@ export async function approveGameRequest(formData: FormData) {
     | undefined;
   if (!request) throw new Error("Request not found");
 
-  const approved = await db`
-    INSERT INTO kid_game_accounts (child_id, provider, identifier)
-    VALUES (${request.child_id}::uuid, ${request.provider}, ${request.identifier})
-    ON CONFLICT (child_id, provider)
-    DO UPDATE SET identifier = EXCLUDED.identifier
-    RETURNING id::text AS id
-  `;
+  // P223: approving counts against the same 20-account limit as adding one by hand (it had no limit). Checked inside
+  // the insert under the kid's row lock; a refused approval leaves the request waiting.
+  const [, approved] = await db.transaction([
+    db`SELECT id FROM children WHERE id = ${request.child_id}::uuid FOR UPDATE`,
+    db`
+      INSERT INTO kid_game_accounts (child_id, provider, identifier)
+      SELECT ${request.child_id}::uuid, ${request.provider}, ${request.identifier}
+      WHERE EXISTS (SELECT 1 FROM kid_game_accounts WHERE child_id = ${request.child_id}::uuid AND lower(provider) = lower(${request.provider}))
+         OR (SELECT count(*) FROM kid_game_accounts WHERE child_id = ${request.child_id}::uuid) < ${GAME_ACCOUNTS_MAX}
+      ON CONFLICT (child_id, provider)
+      DO UPDATE SET identifier = EXCLUDED.identifier
+      RETURNING id::text AS id
+    `
+  ]);
+  if (!(approved as unknown[])[0]) {
+    fail("/parent/kid/new", `${request.display_name} already has ${GAME_ACCOUNTS_MAX} game accounts. Remove one first, then approve this request.`);
+  }
   await db`
     UPDATE kid_game_requests
     SET status = 'approved'
@@ -271,7 +281,7 @@ export async function approveGameRequest(formData: FormData) {
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
   revalidatePath(`/kid/${request.child_id}`);
-  redirect(`/parent/kid/new?account=approved&acct=${(approved[0] as { id?: string } | undefined)?.id ?? ""}`);
+  redirect(`/parent/kid/new?account=approved&acct=${((approved as { id?: string }[])[0] as { id?: string } | undefined)?.id ?? ""}`);
 }
 
 export async function rejectGameRequest(formData: FormData) {
