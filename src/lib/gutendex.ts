@@ -258,6 +258,13 @@ function upstreamSearchText(text: string): string {
   return text.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
+/** P232: Gutendex sometimes answers with a Cloudflare challenge (403) or hangs. Each such search waited up to 8 s
+ *  before falling back to Project Gutenberg's own OPDS search. Now Gutendex gets 2.5 s (the same limit as the
+ *  genre lookup), and after a failure this server instance goes straight to the OPDS search for 10 minutes. */
+const GUTENDEX_TIMEOUT_MS = 2500;
+const GUTENDEX_SKIP_MS = 10 * 60 * 1000;
+let gutendexSkipUntil = 0;
+
 /** Search the public-domain catalog. Gutendex first (fast when cached); OPDS fallback. */
 export async function searchGutendex(opts: {
   q: string;
@@ -270,15 +277,18 @@ export async function searchGutendex(opts: {
     return { hits: [], error: "Too many catalog searches just now. Wait a little while and try again." };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const useGutendex = Date.now() >= gutendexSkipUntil;
+  const skipGutendex = (why: string) => {
+    gutendexSkipUntil = Date.now() + GUTENDEX_SKIP_MS;
+    console.error("Gutendex search failed", why, "- using Project Gutenberg's own search for 10 minutes");
+  };
 
-  try {
+  if (useGutendex) try {
     // Simple ?search= only — copyright/languages filters timed out past 20s.
     const res = await fetch(
       `https://gutendex.com/books/?search=${encodeURIComponent(q)}`,
       {
-        signal: controller.signal,
+        signal: AbortSignal.timeout(GUTENDEX_TIMEOUT_MS),
         cache: "no-store",
         headers: {
           "User-Agent": "LitLoot/1.0 (https://app.litloot.us)",
@@ -309,11 +319,9 @@ export async function searchGutendex(opts: {
       return { hits };
     }
     const body = await res.text().catch(() => "");
-    console.error("Gutendex search failed", res.status, body.slice(0, 120));
+    skipGutendex(`${res.status}${/just a moment|cf-chl|challenge/i.test(body) ? " (Cloudflare challenge)" : ""}`);
   } catch (err) {
-    console.error("Gutendex search error", err instanceof Error ? err.message : err);
-  } finally {
-    clearTimeout(timer);
+    skipGutendex(err instanceof Error ? err.message : String(err));
   }
 
   // Fallback: Project Gutenberg OPDS (also under maintenance today).
