@@ -18,18 +18,19 @@ import { PinForm } from "./pin-form";
 import { rememberDevice, forgetDevice } from "../../device-actions";
 import { pruneRevokedDevices, readFamilyDevice } from "@/lib/family-device";
 import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES, dailyGoalPages } from "@/lib/goal-pages";
+import { shownError } from "@/lib/form-error";
 
 export const metadata = { title: "Kids" };
 
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; codes?: string; error?: string; uname?: string; device?: string; avatar?: string }>;
+  searchParams: Promise<{ permission?: string; name?: string; account?: string; game?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
-  const formError = String(params.error ?? "").trim();
+  const formError = shownError(params.error, params.es);
   const permission = params.permission;
   const changedName = params.name ? decodeURIComponent(params.name) : "";
   const accountNotice = params.account;

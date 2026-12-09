@@ -4,6 +4,7 @@ import { TeacherHeader } from "./header";
 import { etDay } from "@/lib/today";
 import { requireTeacher } from "@/lib/teacher-access";
 import { goalProgressLabel } from "@/lib/progress-pct";
+import { shownError } from "@/lib/form-error";
 
 export const metadata = { title: "Teacher" };
 
@@ -32,10 +33,10 @@ function dueLabel(due: string | null, today: string, done: boolean) {
 export default async function TeacherPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; added?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; added?: string }>;
 }) {
   const params = await searchParams;
-  const formError = String(params.error ?? "").trim();
+  const formError = shownError(params.error, params.es);
   // P158: confirmation after createAssignment (shown as text only).
   const addedTitle = String(params.added ?? "").trim().slice(0, 60);
   const teacher = await requireTeacher();

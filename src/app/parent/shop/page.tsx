@@ -11,6 +11,7 @@ import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
 import { searchGutendex, freshCatalogHits, relevantCatalogHits, localSearchTerms } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "../purchase-actions";
 import { ParentHeader } from "../header";
+import { shownError } from "@/lib/form-error";
 
 export const metadata = { title: "Shop" };
 
@@ -21,7 +22,7 @@ function money(cents: number) {
 export default async function ParentShopPage({
   searchParams
 }: {
-  searchParams: Promise<{ q?: string; genre?: string; error?: string; added?: string; title?: string; for?: string }>;
+  searchParams: Promise<{ q?: string; genre?: string; error?: string; es?: string; added?: string; title?: string; for?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -32,7 +33,7 @@ export default async function ParentShopPage({
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const terms = localSearchTerms(q).join(" ");
   const genre = String(params.genre ?? "").trim();
-  const error = String(params.error ?? "").trim();
+  const error = shownError(params.error, params.es);
   const addedTitle = params.added === "1" ? String(params.title ?? "").trim() : "";
   const addedFor = String(params.for ?? "").trim();
 
