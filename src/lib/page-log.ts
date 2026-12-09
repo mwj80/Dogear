@@ -1,4 +1,6 @@
 import { sql } from "./db";
+import { childTimeZone } from "./family-time-zone";
+import { dayIn } from "./today";
 
 let ready = false;
 
@@ -28,9 +30,11 @@ export async function recordPages(input: {
   if (delta === 0) return;
   await ensurePageLog();
   const db = sql();
+  // P186: the reading day is the kid's family's calendar day (America/New_York until the parent saves a zone).
+  const day = dayIn(await childTimeZone(input.childId));
   await db`
     INSERT INTO page_log (child_id, book_id, day, pages)
-    VALUES (${input.childId}::uuid, ${input.bookId}::uuid, (now() AT TIME ZONE 'America/New_York')::date, ${delta})
+    VALUES (${input.childId}::uuid, ${input.bookId}::uuid, ${day}::date, ${delta})
     ON CONFLICT (child_id, book_id, day) DO UPDATE
     SET pages = page_log.pages + ${delta}
   `;

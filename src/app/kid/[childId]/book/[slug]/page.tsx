@@ -9,6 +9,8 @@ import { ensureClassics } from "@/lib/ensure-classics";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
+import { dayIn } from "@/lib/today";
+import { childTimeZone } from "@/lib/family-time-zone";
 import Reader from "./reader";
 import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 
@@ -97,8 +99,8 @@ export default async function BookPage({
   const readThis = Number((read[0] as { this_book: number } | undefined)?.this_book ?? 0);
   const readAcross = Number((read[0] as { across: number } | undefined)?.across ?? 0);
 
-  const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
-  const today = String((todayRow[0] as { today: string }).today);
+  // P186: the reading day follows the family's time zone.
+  const today = dayIn(await childTimeZone(kid.id));
   const dayRows = await db`
     SELECT day::text AS day, book_id::text AS book_id, SUM(pages)::int AS pages
     FROM page_log
