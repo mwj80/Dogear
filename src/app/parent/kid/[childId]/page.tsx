@@ -15,6 +15,7 @@ import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import CopyCode from "@/app/copy-code";
 import { PriorityAlerts, missingBookAlerts, bookAlert } from "../../priority-alerts";
 import { shownError } from "@/lib/form-error";
+import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
@@ -193,7 +194,7 @@ export default async function KidProgressPage({
   }[];
 
   const rewards = (await db`
-    SELECT r.id, r.face_value, r.status, r.criteria_type, r.scope,
+    SELECT r.id, r.face_value, r.status, r.criteria_type, r.scope, r.cost_cents, r.reward_type,
            r.book_id::text AS book_id,
            (r.criteria_json->>'pages')::int AS pages,
            (r.criteria_json->>'days')::int AS days,
@@ -216,6 +217,8 @@ export default async function KidProgressPage({
     status: string;
     criteria_type: string;
     scope: string;
+    cost_cents: number | null;
+    reward_type: string | null;
     book_id: string | null;
     pages: number | null;
     days: number | null;
@@ -229,6 +232,7 @@ export default async function KidProgressPage({
     title: string | null;
     code: string | null;
   }[];
+  const paidToday = paidUnlocksToday(rewards);
   // P186: the day a streak reward started counts in the family's time zone.
   for (const reward of rewards) reward.created_day = dayOfIn(timeZone, reward.created_at) || null;
 
@@ -503,6 +507,9 @@ export default async function KidProgressPage({
                     </div>
                     <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                   </>
+                )}
+                {waitingOnDailyLimit(reward, reward.criteria_type === "finish_book" ? fill >= 100 : target > 0 && current >= target, paidToday) && (
+                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>{parentDailyLimitMessage(kid.display_name)}</p>
                 )}
                 {unlocked && reward.code && (
                   <p style={{ margin: "0.45rem 0 0" }}>

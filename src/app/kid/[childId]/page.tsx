@@ -15,6 +15,7 @@ import { childTimeZone } from "@/lib/family-time-zone";
 import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { KID_HELD_MESSAGE } from "@/lib/payout-rules";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
+import { KID_DAILY_LIMIT_MESSAGE, paidUnlocksToday, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
 import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
 import CopyCode from "@/app/copy-code";
 import { createHmac } from "crypto";
@@ -172,7 +173,7 @@ export default async function KidHomePage({
   const progressByBook = new Map(progress.map((p) => [p.book_id, p]));
 
   const rewards = (await db`
-    SELECT r.id, r.face_value, r.status, r.criteria_type, r.scope,
+    SELECT r.id, r.face_value, r.status, r.criteria_type, r.scope, r.cost_cents, r.reward_type,
            r.book_id::text AS book_id,
            (r.criteria_json->>'pages')::int AS pages,
            (r.criteria_json->>'days')::int AS days,
@@ -194,6 +195,8 @@ export default async function KidHomePage({
     status: string;
     criteria_type: string;
     scope: string;
+    cost_cents: number | null;
+    reward_type: string | null;
     book_id: string | null;
     pages: number | null;
     days: number | null;
@@ -207,6 +210,7 @@ export default async function KidHomePage({
     code: string | null;
     release_status: string | null;
   }[];
+  const paidToday = paidUnlocksToday(rewards);
   const visible = rewards.filter((r) => !(r.status === "unlocked" && r.kid_hidden_at));
   const hidden = rewards.filter((r) => r.status === "unlocked" && r.kid_hidden_at);
 
@@ -786,6 +790,9 @@ export default async function KidHomePage({
                     </div>
                     <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                   </>
+                )}
+                {waitingOnDailyLimit(reward, reward.criteria_type === "finish_book" ? fill >= 100 : target > 0 && current >= target, paidToday) && (
+                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>{KID_DAILY_LIMIT_MESSAGE}</p>
                 )}
                 {unlocked && reward.code && kid.show_reward_codes && (
                   <p style={{ margin: "0.45rem 0 0" }}>
