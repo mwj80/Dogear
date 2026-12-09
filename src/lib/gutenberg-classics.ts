@@ -1,3 +1,5 @@
+import { LITLOOT_GENRES } from "./gutenberg-genre";
+
 /** Curated public-domain classics from Project Gutenberg. IDs are the numbers in the EPUB URL. */
 export const GUTENBERG_CLASSICS = [
   { id: 11, slug: "alice", title: "Alice’s Adventures in Wonderland", author: "Lewis Carroll", genre: "Fantasy", teaser: "Alice follows a White Rabbit down a rabbit hole into a world of talking animals and impossible logic." },
@@ -31,7 +33,9 @@ export const GUTENBERG_CLASSICS = [
   { id: 65202, slug: "bobbsey-baby-may", title: "The Bobbsey Twins and Baby May", author: "Laura Lee Hope", genre: "Classic", series: "Bobbsey Twins", series_number: 6, teaser: "The twins find and care for a lost baby until her family can be found." }
 ] as const;
 
-export const BOOK_GENRES = ["Adventure", "Classic", "Fantasy", "Horror", "Mystery"] as const;
+/** The genres the shop's genre filter lists: every genre a book can be given (P220: this used to be five, so
+ *  books labelled Romance, Science Fiction and the like could not be filtered for). Alphabetical. */
+export const BOOK_GENRES = [...LITLOOT_GENRES].sort((a, b) => a.localeCompare(b));
 
 const LOCAL_EPUB: Record<string, string> = {
   alice: "/books/alice.epub",

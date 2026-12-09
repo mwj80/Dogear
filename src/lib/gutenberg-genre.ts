@@ -1,6 +1,6 @@
 /**
  * P215: the genre of a newly imported Project Gutenberg book comes from Gutenberg's own data for that
- * book (its subjects and bookshelves, read from Gutendex on the server), never from form text.
+ * book (its subjects and bookshelves, read on the server from the book's Project Gutenberg catalog record), never from form text.
  * Subjects are mapped to a small fixed list of LitLoot genre labels below; nothing else can be stored.
  * Nothing mapped, a slow or failed lookup, or an unknown book leaves the genre empty (the book is still added).
  */
@@ -13,12 +13,19 @@ export const LITLOOT_GENRES = [
   "Romance",
   "Historical Fiction",
   "Children's",
-  "Classic"
+  "Classic",
+  "Poetry",
+  "Humor",
+  "Biography"
 ] as const;
 export type LitLootGenre = (typeof LITLOOT_GENRES)[number];
 
-/** Words that point at a genre, in the order they win when a book has several. */
+/** Words that point at a genre, in the order they win when a book has several (P220: Biography and Poetry first,
+ *  because a life story or a poem collection often also lists the topic it is about; Humor and Children's
+ *  come after the story genres; Classic is never picked from a subject, only from the Classics shelf, last). */
 const SUBJECT_RULES: [LitLootGenre, RegExp][] = [
+  ["Biography", /\b(biography|biographies|autobiograph|memoirs?\b)/],
+  ["Poetry", /\b(poetry|poems|sonnets?\b|ballads)\b/],
   ["Horror", /\b(horror|gothic fiction|ghost stor|vampire|supernatural)/],
   ["Mystery", /\b(detective|mystery|mysteries|crime)/],
   ["Fantasy", /\b(fantasy|fairy tale|fairy stor|fables?)\b/],
@@ -26,14 +33,18 @@ const SUBJECT_RULES: [LitLootGenre, RegExp][] = [
   ["Adventure", /\badventure/],
   ["Romance", /\b(love stories|romance)/],
   ["Historical Fiction", /\bhistorical fiction\b/],
+  ["Humor", /\b(humou?r|humorous|satire)/],
   ["Children's", /\b(children's|juvenile)/]
 ];
 const SHELF_RULES: [LitLootGenre, RegExp][] = [
+  ["Biography", /\b(biograph|autobiograph)/],
+  ["Poetry", /\bpoetry\b/],
   ["Horror", /\bhorror\b|\bgothic fiction\b/],
   ["Mystery", /\bmystery\b|\bdetective\b|\bcrime\b/],
   ["Adventure", /category: adventure/],
   ["Romance", /category: romance/],
   ["Historical Fiction", /\bhistorical fiction\b/],
+  ["Humor", /\bhumou?r\b/],
   ["Children's", /children's literature|children & young adult/],
   ["Classic", /classics of literature/]
 ];
@@ -57,22 +68,45 @@ export function mapGutenbergGenre(subjects: unknown, bookshelves: unknown): LitL
 }
 
 const GENRE_LOOKUP_TIMEOUT_MS = 2500;
+const MAX_CATALOG_BYTES = 400_000;
 
-/** The mapped genre for one Gutenberg book id, or null. Never throws; waits at most GENRE_LOOKUP_TIMEOUT_MS. */
+function xmlText(v: string): string {
+  return v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, "&").trim();
+}
+
+/** Subjects and bookshelves from one book's Project Gutenberg catalog record (the pgNNN.rdf file), or null when
+ *  the record is not for that book. */
+export function parseGutenbergCatalog(xml: string, gutenbergId: number): { subjects: string[]; bookshelves: string[] } | null {
+  if (!xml.includes(`rdf:about="ebooks/${gutenbergId}"`)) return null;
+  const values = (tag: string) => {
+    const out: string[] = [];
+    const re = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g");
+    for (let m = re.exec(xml); m && out.length < 60; m = re.exec(xml)) {
+      const v = /<rdf:value>([^<]*)<\/rdf:value>/.exec(m[1]);
+      if (v) out.push(xmlText(v[1]));
+    }
+    return out;
+  };
+  return { subjects: values("dcterms:subject"), bookshelves: values("pgterms:bookshelf") };
+}
+
+/** The mapped genre for one Gutenberg book id, or null. Reads Project Gutenberg's own catalog record for the book
+ *  (www.gutenberg.org, the same site the book files come from). Never throws; waits at most GENRE_LOOKUP_TIMEOUT_MS. */
 export async function lookupGutenbergGenre(gutenbergId: number): Promise<LitLootGenre | null> {
   if (!Number.isInteger(gutenbergId) || gutenbergId < 1 || gutenbergId > 9999999) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GENRE_LOOKUP_TIMEOUT_MS);
   try {
-    const res = await fetch(`https://gutendex.com/books/?ids=${gutenbergId}`, {
+    const res = await fetch(`https://www.gutenberg.org/cache/epub/${gutenbergId}/pg${gutenbergId}.rdf`, {
       signal: controller.signal,
       cache: "no-store",
-      headers: { "User-Agent": "LitLoot/1.0 (https://app.litloot.us)", Accept: "application/json" }
+      headers: { "User-Agent": "LitLoot/1.0 (https://app.litloot.us)", Accept: "application/rdf+xml" }
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { results?: { id?: number; subjects?: unknown; bookshelves?: unknown }[] };
-    const book = (data.results ?? []).find((b) => b?.id === gutenbergId);
-    return book ? mapGutenbergGenre(book.subjects, book.bookshelves) : null;
+    const xml = await res.text();
+    if (xml.length > MAX_CATALOG_BYTES) return null;
+    const record = parseGutenbergCatalog(xml, gutenbergId);
+    return record ? mapGutenbergGenre(record.subjects, record.bookshelves) : null;
   } catch {
     return null;
   } finally {
