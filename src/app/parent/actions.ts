@@ -532,7 +532,12 @@ export async function updateParentName(formData: FormData) {
  * P186: save this device's time zone as the family's. Every kid in the household gets it, so reading
  * days (page_log days, today's pages, streaks) follow it. Earlier reading days stay as recorded, and
  * payout day limits stay on America/New_York.
+ * P196: the first save is free; after that the family zone can change once every 30 days
+ * (households.time_zone_saved_at). Saving the zone every kid already has is not a change and is not
+ * recorded. A refused save changes nothing and says when the next change is allowed.
  */
+const TIME_ZONE_CHANGE_DAYS = 30;
+
 export async function saveFamilyTimeZone(formData: FormData) {
   const household = await householdOfUser();
   const raw = String(formData.get("time_zone") ?? "").trim();
@@ -545,10 +550,36 @@ export async function saveFamilyTimeZone(formData: FormData) {
   } catch {
     return;
   }
-  await db`
-    UPDATE children SET timezone = ${tz}
-    WHERE household_id = ${household.household_id}::uuid AND timezone IS DISTINCT FROM ${tz}
+  await ensureSchema();
+  // One statement, so the check and the change cannot be split: the household row is claimed only
+  // when it is the first save or the last change is 30+ days old, and only if some kid would change.
+  const res = await db`
+    WITH claim AS (
+      UPDATE households SET time_zone_saved_at = now()
+      WHERE id = ${household.household_id}::uuid
+        AND (time_zone_saved_at IS NULL OR time_zone_saved_at <= now() - make_interval(days => ${TIME_ZONE_CHANGE_DAYS}))
+        AND EXISTS (SELECT 1 FROM children WHERE household_id = ${household.household_id}::uuid AND timezone IS DISTINCT FROM ${tz})
+      RETURNING id
+    ), upd AS (
+      UPDATE children SET timezone = ${tz}
+      WHERE household_id = ${household.household_id}::uuid AND timezone IS DISTINCT FROM ${tz}
+        AND EXISTS (SELECT 1 FROM claim)
+      RETURNING id
+    )
+    SELECT (SELECT count(*) FROM claim)::int AS claimed, (SELECT count(*) FROM upd)::int AS changed
   `;
+  if (Number((res[0] as { claimed?: number } | undefined)?.claimed ?? 0) === 0) {
+    const why = await db`
+      SELECT (SELECT count(*) FROM children WHERE household_id = ${household.household_id}::uuid AND timezone IS DISTINCT FROM ${tz})::int AS would_change,
+             (SELECT time_zone_saved_at + make_interval(days => ${TIME_ZONE_CHANGE_DAYS}) FROM households WHERE id = ${household.household_id}::uuid)::text AS next_at
+    `;
+    const w = why[0] as { would_change?: number; next_at?: string | null } | undefined;
+    if (Number(w?.would_change ?? 0) > 0 && w?.next_at) {
+      const when = new Date(w.next_at).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric", year: "numeric" });
+      fail("/parent", `The family time zone was changed recently, so it can't be changed again yet. You can change it again on ${when}.`);
+    }
+    return; // same zone as every kid already has: nothing to change
+  }
   revalidatePath("/parent");
   revalidatePath("/parent/kid", "layout");
   revalidatePath("/kid", "layout");

@@ -390,6 +390,11 @@ async function apply(db: ReturnType<typeof sql>) {
     ALTER TABLE ledger
     ADD COLUMN IF NOT EXISTS load_review text
   `;
+  // P196: when a parent last changed the family time zone (NULL = never saved one).
+  await db`
+    ALTER TABLE households
+    ADD COLUMN IF NOT EXISTS time_zone_saved_at timestamptz
+  `;
   await db`
     ALTER TABLE reward_releases
     ADD COLUMN IF NOT EXISTS ordered_at timestamptz,
