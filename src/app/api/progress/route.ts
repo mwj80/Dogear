@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { saveProgressCore } from "@/lib/progress";
+import { safeCfi } from "@/lib/reader-position";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
     bookId,
     maxLocation: Number(body.maxLocation ?? 0),
     totalLocations: Number(body.totalLocations ?? 0),
-    currentCfi: body.currentCfi
+    currentCfi: safeCfi(body.currentCfi)
   });
   return NextResponse.json({ ok: true, unlocked });
 }

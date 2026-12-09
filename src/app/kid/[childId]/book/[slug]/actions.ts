@@ -2,6 +2,7 @@
 
 import { saveProgressCore } from "@/lib/progress";
 import { assertKidAccess } from "@/lib/kid-auth";
+import { safeCfi } from "@/lib/reader-position";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,5 +15,5 @@ export async function saveProgress(input: {
 }) {
   if (!UUID.test(input.childId) || !UUID.test(input.bookId)) return [];
   await assertKidAccess(input.childId);
-  return saveProgressCore(input);
+  return saveProgressCore({ ...input, currentCfi: safeCfi(input.currentCfi) });
 }
