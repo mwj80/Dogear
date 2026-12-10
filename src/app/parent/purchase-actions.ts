@@ -51,6 +51,14 @@ function isRedirect(err: unknown) {
   );
 }
 
+/** P245: an unexpected error (database, network, a bug) is logged for us and the buyer sees one fixed message; its
+ * text (which can carry SQL or internal details) never reaches the page. Every planned refusal above is a redirect. */
+const SHOP_FAILURE_MESSAGE = "Could not add that book. Try again in a minute.";
+function shopFailure(back: string, err: unknown, where: string): never {
+  console.error(`shop ${where} failed`, err instanceof Error ? err.message : err);
+  fail(back, SHOP_FAILURE_MESSAGE);
+}
+
 type Buyer = {
   householdId: string;
   canSelfPurchase: boolean;
@@ -155,8 +163,7 @@ export async function addOrBuyBook(formData: FormData) {
     redirect(success);
   } catch (err) {
     if (isRedirect(err)) throw err;
-    const message = err instanceof Error ? err.message : "Could not add that book.";
-    fail(back, message);
+    shopFailure(back, err, "addOrBuyBook");
   }
 }
 
@@ -271,8 +278,7 @@ export async function addCatalogBook(formData: FormData) {
     redirect(success);
   } catch (err) {
     if (isRedirect(err)) throw err;
-    const message = err instanceof Error ? err.message : "Could not add that book.";
-    fail(back, message);
+    shopFailure(back, err, "addCatalogBook");
   }
 }
 
