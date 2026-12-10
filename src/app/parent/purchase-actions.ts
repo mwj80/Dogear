@@ -14,8 +14,10 @@ import { IMPORT_CAP_MESSAGE, MAX_NEW_IMPORTS_PER_DAY, claimImportSlot, household
 import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
 import { errorQuery } from "@/lib/form-error";
+import { acquireFamilyBook, familyBookStatus, type AcquireResult } from "@/lib/family-books";
+import { SHOP_BOOK_PRICE_CENTS, centsText } from "@/lib/book-pricing";
 
-// P191: a frozen household cannot buy books (free books can still be added). Nothing is written.
+// P191: a frozen household cannot buy books. P237: that includes the family's free books. Nothing is written.
 const BOOK_BUY_FROZEN_MESSAGE =
   "Your account is paused while a payment issue is reviewed, so books can't be bought right now.";
 const BOOK_BUY_FROZEN_KID_MESSAGE = "Books can't be bought right now. Ask your parent.";
@@ -26,6 +28,18 @@ function shopPath(childId: string, by: "parent" | "self") {
 
 function fail(path: string, message: string): never {
   redirect(`${path}?${errorQuery(message)}`);
+}
+
+/** P237: what to tell the buyer when nothing was added (money or a pause). Added or already owned: nothing. */
+function refusal(r: AcquireResult, by: "parent" | "self"): string | null {
+  if (r.outcome === "frozen") return by === "self" ? BOOK_BUY_FROZEN_KID_MESSAGE : BOOK_BUY_FROZEN_MESSAGE;
+  if (r.outcome === "short") {
+    return by === "self"
+      ? `Not enough balance (books are ${centsText(SHOP_BOOK_PRICE_CENTS)}). Ask your parent.`
+      : `Books are ${centsText(SHOP_BOOK_PRICE_CENTS)}. Your balance is $${(r.balanceCents / 100).toFixed(2)}. Add money to buy more books.`;
+  }
+  if (r.outcome === "missing") return "Could not add that book.";
+  return null;
 }
 
 function isRedirect(err: unknown) {
@@ -108,81 +122,26 @@ export async function addOrBuyBook(formData: FormData) {
     const db = sql();
 
     const bookRows = await db`
-      SELECT id, title, price_cents, slug FROM books WHERE id = ${bookId}::uuid LIMIT 1
+      SELECT id, title, slug FROM books WHERE id = ${bookId}::uuid LIMIT 1
     `;
-    const book = bookRows[0] as { id: string; title: string; price_cents: number; slug: string | null } | undefined;
+    const book = bookRows[0] as { id: string; title: string; slug: string | null } | undefined;
     if (!book) fail(back, "Book not found.");
     // Same rule as addCatalogBook: a kid without the full catalog cannot add an imported Gutenberg book.
     if (by === "self" && !buyer.canBrowseAdult && String(book.slug ?? "").startsWith("gutenberg-")) {
       fail(back, "This kid is not allowed to search the full catalog.");
     }
 
-    const price = Number(book.price_cents || 0);
-    const note = `Purchase: ${book.title}`;
-
-    if (price > 0) {
-      // Lock the pot, add the shelf row, then debit — all in one statement so a
-      // second click cannot take money without the book, or take it twice.
-      const result = await db`
-        WITH lock_house AS (
-          SELECT id, pot_available_cents, frozen_at
-          FROM households
-          WHERE id = ${buyer.householdId}::uuid
-          FOR UPDATE
-        ),
-        ins AS (
-          INSERT INTO kid_books (child_id, book_id, purchased_by)
-          SELECT ${childId}::uuid, ${bookId}::uuid, ${by}
-          WHERE EXISTS (
-            SELECT 1 FROM lock_house WHERE pot_available_cents >= ${price} AND frozen_at IS NULL
-          )
-          ON CONFLICT DO NOTHING
-          RETURNING child_id
-        ),
-        debit AS (
-          UPDATE households h
-          SET pot_available_cents = h.pot_available_cents - ${price}
-          FROM ins
-          WHERE h.id = ${buyer.householdId}::uuid
-          RETURNING h.id
-        ),
-        led AS (
-          INSERT INTO ledger (household_id, kind, amount_cents, note)
-          SELECT ${buyer.householdId}::uuid, 'spend', ${price}, ${note}
-          FROM debit
-          RETURNING id
-        )
-        SELECT
-          EXISTS (SELECT 1 FROM ins) AS added,
-          EXISTS (
-            SELECT 1 FROM kid_books
-            WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
-          ) AS owned,
-          COALESCE((SELECT pot_available_cents >= ${price} FROM lock_house), false) AS can_afford,
-          COALESCE((SELECT frozen_at IS NOT NULL FROM lock_house), false) AS frozen
-      `;
-      const row = result[0] as { added: boolean; owned: boolean; can_afford: boolean; frozen: boolean } | undefined;
-      if (!row?.added) {
-        // A double-tap (or a same-instant race) can land here after the first
-        // statement already put the book on the shelf. Re-check now; if it is
-        // there, treat it as success — no debit happened on this statement.
-        const onShelf = await db`
-          SELECT 1 FROM kid_books
-          WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
-          LIMIT 1
-        `;
-        if (!onShelf[0] && row?.frozen) fail(back, by === "self" ? BOOK_BUY_FROZEN_KID_MESSAGE : BOOK_BUY_FROZEN_MESSAGE);
-        if (!onShelf[0]) fail(back, `Not enough balance (need $${(price / 100).toFixed(2)}).`);
-      }
-    } else {
-      const inserted = await db`
-        INSERT INTO kid_books (child_id, book_id, purchased_by)
-        VALUES (${childId}::uuid, ${bookId}::uuid, ${by})
-        ON CONFLICT DO NOTHING
-        RETURNING child_id
-      `;
-      // Already on the shelf (double-tap): fall through, no error banner.
-    }
+    // P237: every shop book is the family's: one of its free books while any are left, then 49 cents from the
+    // family balance, in one locked statement (see acquireFamilyBook). Every kid in the family gets it.
+    const result = await acquireFamilyBook({
+      householdId: buyer.householdId,
+      bookId,
+      childId,
+      by,
+      title: book.title
+    });
+    const refused = refusal(result, by);
+    if (refused) fail(back, refused);
 
     revalidatePath("/parent");
     revalidatePath("/parent/shop");
@@ -229,6 +188,13 @@ export async function addCatalogBook(formData: FormData) {
     let bookId = (existing[0] as { id: string } | undefined)?.id;
     let title = String((existing[0] as { title?: string } | undefined)?.title ?? "");
     if (!bookId) {
+      // P237: a family that could not take the book anyway (no free books left and not enough money, or paused)
+      // is told so before anything is imported.
+      const status = await familyBookStatus(buyer.householdId);
+      if (!status.canAdd) {
+        const why = refusal({ outcome: status.frozen ? "frozen" : "short", balanceCents: status.balanceCents, freeLeft: status.freeLeft }, by);
+        fail(back, why ?? "Could not add that book.");
+      }
       // P226: a new book counts against the family's daily limit (checked here before any call to Gutenberg, and again
       // atomically at the insert below). A book LitLoot already has never gets here.
       const importKey = householdImportKey(buyer.householdId);
@@ -275,22 +241,24 @@ export async function addCatalogBook(formData: FormData) {
     }
     if (!bookId) fail(back, "Could not add that book.");
 
-    // P233: this adds a book for free, so it must be a free book. A Gutenberg id whose title and author match a
-    // priced LitLoot copy (Pride and Prejudice, Treasure Island at 50 cents) used to put that priced copy on the
-    // shelf with no charge. The shop never shows that button for such a book; a hand-made form post did it.
+    // P233/P237: a DRM or unavailable book is never added this way. Any other book (a curated copy found by title
+    // and author, or the imported one) goes into the family library like a shop purchase: free while the family
+    // has free books left, otherwise 49 cents.
     const terms = await db`
-      SELECT price_cents, COALESCE(drm_required, false) AS drm, COALESCE(license_status, 'available') AS license
+      SELECT title, COALESCE(drm_required, false) AS drm, COALESCE(license_status, 'available') AS license
       FROM books WHERE id = ${bookId}::uuid LIMIT 1
     `;
-    const t = terms[0] as { price_cents: number; drm: boolean; license: string } | undefined;
+    const t = terms[0] as { title: string; drm: boolean; license: string } | undefined;
     if (!t || t.drm || t.license !== "available") fail(back, "That book is not available in LitLoot.");
-    if (Number(t.price_cents || 0) > 0) fail(back, "That book is in the LitLoot shop. Get it from the shop list.");
-
-    await db`
-      INSERT INTO kid_books (child_id, book_id, purchased_by)
-      VALUES (${childId}::uuid, ${bookId}::uuid, ${by})
-      ON CONFLICT DO NOTHING
-    `;
+    const result = await acquireFamilyBook({
+      householdId: buyer.householdId,
+      bookId,
+      childId,
+      by,
+      title: String(t.title || title)
+    });
+    const refused = refusal(result, by);
+    if (refused) fail(back, refused);
 
     revalidatePath("/parent");
     revalidatePath("/parent/shop");

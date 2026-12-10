@@ -65,6 +65,7 @@ export default async function AssignPage({
       <TeacherHeader dual={teacher.dual} />
       {formError && <div className="warning">{formError}</div>}
       <h1>Assign to {klass.name}</h1>
+      <p className="muted">Assigned books are free for the students in this class while the assignment is open.</p>
 
       <TeacherGutenbergSearch
         q={q}

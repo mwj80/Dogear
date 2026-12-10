@@ -10,6 +10,8 @@ import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
 import { searchGutendex, freshCatalogHits, relevantCatalogHits, localSearchTerms } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "@/app/parent/purchase-actions";
 import { shownError } from "@/lib/form-error";
+import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
+import { familyBookStatus } from "@/lib/family-books";
 
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -86,12 +88,11 @@ export default async function KidShopPage({
     );
   }
 
-  const house = await db`
-    SELECT pot_available_cents FROM households WHERE id = ${kid.household_id}::uuid
-  `;
-  const balance = Number(
-    (house[0] as { pot_available_cents: number } | undefined)?.pot_available_cents ?? 0
-  );
+  // P237: every book is the family's: free while the family has free books left, then one price.
+  const status = await familyBookStatus(kid.household_id);
+  const balance = status.balanceCents;
+  const freeNow = status.freeLeft > 0;
+  const priceText = centsText(SHOP_BOOK_PRICE_CENTS);
   const allowAdult = Boolean(kid.can_browse_adult);
 
   const books = (await db`
@@ -135,15 +136,15 @@ export default async function KidShopPage({
         <Link href={`/kid/${kid.id}`}>Back</Link>
       </header>
       <h1>Shop</h1>
-      <p>Available balance: {money(balance)}</p>
-      <p className="muted">Buying adds the book to your reader.</p>
+      <p>Available balance: {money(balance)}{freeNow ? ` · your family has ${freeLeftText(status.freeLeft)}` : ""}</p>
+      <p className="muted">Books cost {priceText} from your family&apos;s balance and are shared with your family.</p>
 
       {error && (
         <div className="warning">{error}</div>
       )}
       {added && (
         <div className="warning" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>
-          {added.title ? <>Added {added.title} to your library.</> : <>Book added to your library.</>}
+          {added.title ? <>Added {added.title} to your family library.</> : <>Book added to your family library.</>}
         </div>
       )}
 
@@ -196,8 +197,7 @@ export default async function KidShopPage({
         <>
         {books.length > 0 && <h2>In the shop</h2>}
         {books.map((book) => {
-          const price = Number(book.price_cents || 0);
-          const canAfford = price === 0 || balance >= price;
+          const canAfford = !status.frozen && (freeNow || balance >= SHOP_BOOK_PRICE_CENTS);
           const meta = { cover: book.cover_url || coverAndTeaserForSlug(book.slug).cover, teaser: book.teaser || coverAndTeaserForSlug(book.slug).teaser };
           const seriesLabel = book.series
             ? `${book.series}${book.series_number ? ` #${book.series_number}` : ""}`
@@ -220,18 +220,18 @@ export default async function KidShopPage({
                 {meta.teaser && (
                   <p className="muted" style={{ margin: "0 0 0.35rem", fontSize: "0.9rem" }}>{meta.teaser}</p>
                 )}
-                <p className="muted" style={{ margin: "0 0 0.5rem" }}>{price === 0 ? "Free" : money(price)}</p>
+                <p className="muted" style={{ margin: "0 0 0.5rem" }}>{freeNow ? "Free" : priceText}</p>
                 {canAfford ? (
                   <form action={addOrBuyBook}>
                     <input type="hidden" name="child_id" value={kid.id} />
                     <input type="hidden" name="book_id" value={book.id} />
                     <input type="hidden" name="by" value="self" />
                     <button type="submit" className="btn">
-                      {price === 0 ? "Add" : `Buy for ${money(price)}`}
+                      {freeNow ? "Get it free" : `Buy for ${priceText}`}
                     </button>
                   </form>
                 ) : (
-                  <p className="muted">Not enough balance.</p>
+                  <p className="muted">{status.frozen ? "Books can't be bought right now. Ask your parent." : "Not enough balance."}</p>
                 )}
               </div>
             </div>
@@ -251,14 +251,14 @@ export default async function KidShopPage({
                   <strong>{hit.title}</strong> — {hit.author}
                 </p>
                 <p className="muted" style={{ margin: "0 0 0.35rem", fontSize: "0.9rem" }}>{hit.teaser}</p>
-                <p className="muted" style={{ margin: "0 0 0.5rem" }}>Free</p>
+                <p className="muted" style={{ margin: "0 0 0.5rem" }}>{freeNow ? "Free" : priceText}</p>
                 <form action={addCatalogBook}>
                   <input type="hidden" name="child_id" value={kid.id} />
                   <input type="hidden" name="gutenberg_id" value={hit.gutenbergId} />
                   <input type="hidden" name="title" value={hit.title} />
                   <input type="hidden" name="author" value={hit.author} />
                   <input type="hidden" name="by" value="self" />
-                  <button type="submit" className="btn">Add</button>
+                  <button type="submit" className="btn">{freeNow ? "Get it free" : `Buy for ${priceText}`}</button>
                 </form>
               </div>
             </div>

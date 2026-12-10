@@ -13,12 +13,10 @@ import { addOrBuyBook, addCatalogBook } from "../purchase-actions";
 import { ParentHeader } from "../header";
 import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
+import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
+import { familyBookStatus } from "@/lib/family-books";
 
 export const metadata = { title: "Shop" };
-
-function money(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
-}
 
 export default async function ParentShopPage({
   searchParams
@@ -103,21 +101,27 @@ export default async function ParentShopPage({
   `) as { slug: string; title: string; author: string }[];
   const freshCatalog = freshCatalogHits(relevantCatalogHits(catalogResult.hits, q), knownRows);
 
+  // P237: books belong to the family (one purchase, every kid reads it).
   const owned = (await db`
-    SELECT kb.child_id::text AS child_id, kb.book_id::text AS book_id
-    FROM kid_books kb
-    JOIN children c ON c.id = kb.child_id
-    WHERE c.household_id = ${household.household_id}::uuid
-  `) as { child_id: string; book_id: string }[];
-  const ownedSet = new Set(owned.map((o) => `${o.child_id}:${o.book_id}`));
+    SELECT book_id::text AS book_id FROM family_books WHERE household_id = ${household.household_id}::uuid
+  `) as { book_id: string }[];
+  const ownedSet = new Set(owned.map((o) => o.book_id));
+  const status = await familyBookStatus(household.household_id);
+  const freeNow = status.freeLeft > 0;
+  const priceText = centsText(SHOP_BOOK_PRICE_CENTS);
+  const buyer = kids[0]?.id ?? "";
 
   return (
     <main>
       <ParentHeader back />
       <h1>Shop for Books</h1>
       <p className="muted">
-        Add free books or buy titles for your kids. Authorized kids can buy for themselves.
-        Buying creates a progress row immediately. Books a kid already owns are hidden.
+        Every book is {priceText} from your LitLoot balance and is shared by all your kids. Your family&apos;s
+        first 2 books are free. Kids you allow can buy for the family themselves.
+      </p>
+
+      <p>
+        <strong>{freeNow ? `You have ${freeLeftText(status.freeLeft)}.` : `Balance: $${(status.balanceCents / 100).toFixed(2)}`}</strong>
       </p>
 
       {error && (
@@ -126,10 +130,8 @@ export default async function ParentShopPage({
       {added && (
         <div className="warning" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>
           {added.title
-            ? added.kid
-              ? <>Added {added.title} to {added.kid}&apos;s library.</>
-              : <>Added {added.title} to your library.</>
-            : <>Book added to the library.</>}
+            ? <>Added {added.title} to your family library. All your kids can read it.</>
+            : <>Book added to your family library.</>}
         </div>
       )}
 
@@ -191,29 +193,23 @@ export default async function ParentShopPage({
                     <p style={{ margin: "0 0 0.2rem" }}>
                       <strong>{book.title}</strong>
                       {book.author ? ` — ${book.author}` : ""}
-                      {book.genre ? ` · ${book.genre}` : ""}{book.age_min != null ? ` · ages ${book.age_min}${book.age_max ? `–${book.age_max}` : "+"}` : ""}{Number(book.price_cents || 0) === 0 ? "" : ` · ${money(Number(book.price_cents || 0))}`}
+                      {book.genre ? ` · ${book.genre}` : ""}{book.age_min != null ? ` · ages ${book.age_min}${book.age_max ? `–${book.age_max}` : "+"}` : ""}{ownedSet.has(book.id) ? "" : ` · ${freeNow ? "Free" : priceText}`}
                     </p>
                     {meta.teaser && (
                       <p className="muted" style={{ margin: "0 0 0.5rem", fontSize: "0.9rem" }}>{meta.teaser}</p>
                     )}
-                    {kids.map((kid) => {
-                      const alreadyOwns = ownedSet.has(`${kid.id}:${book.id}`);
-                      if (alreadyOwns) return null;
-                      return (
-                        <form
-                          key={`${kid.id}-${book.id}`}
-                          action={addOrBuyBook}
-                          style={{ display: "inline", marginRight: "0.5rem" }}
-                        >
-                          <input type="hidden" name="child_id" value={kid.id} />
-                          <input type="hidden" name="book_id" value={book.id} />
-                          <input type="hidden" name="by" value="parent" />
-                          <button type="submit" className="btn secondary">
-                            {Number(book.price_cents || 0) === 0 ? `Get free for ${kid.display_name}` : `Buy for ${kid.display_name}`}
-                          </button>
-                        </form>
-                      );
-                    })}
+                    {ownedSet.has(book.id) ? (
+                      <p className="muted" style={{ margin: 0 }}>In your family library</p>
+                    ) : (
+                      <form action={addOrBuyBook} style={{ display: "inline" }}>
+                        <input type="hidden" name="child_id" value={buyer} />
+                        <input type="hidden" name="book_id" value={book.id} />
+                        <input type="hidden" name="by" value="parent" />
+                        <button type="submit" className="btn secondary">
+                          {freeNow ? "Get free for the family" : `Buy for the family · ${priceText}`}
+                        </button>
+                      </form>
+                    )}
                   </div>
                 </div>
               );
@@ -223,32 +219,26 @@ export default async function ParentShopPage({
           {freshCatalog.length > 0 && (
             <>
               <h2>From Project Gutenberg</h2>
-              <p className="muted">These are not in the shop yet. Adding one saves it for free.</p>
+              <p className="muted">These are not in the shop yet. Adding one puts it in your family library ({freeNow ? "free" : priceText}).</p>
               {freshCatalog.map((hit) => (
                 <div key={hit.gutenbergId} className="card" style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
 <CoverTile src={hit.coverUrl} title={hit.title} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ margin: "0 0 0.2rem" }}>
                       <strong>{hit.title}</strong>
-                      {hit.author ? ` — ${hit.author}` : ""} · Free
+                      {hit.author ? ` — ${hit.author}` : ""} · {freeNow ? "Free" : priceText}
                     </p>
                     <p className="muted" style={{ margin: "0 0 0.5rem", fontSize: "0.9rem" }}>{hit.teaser}</p>
-                    {kids.map((kid) => (
-                      <form
-                        key={`${kid.id}-${hit.gutenbergId}`}
-                        action={addCatalogBook}
-                        style={{ display: "inline", marginRight: "0.5rem" }}
-                      >
-                        <input type="hidden" name="child_id" value={kid.id} />
-                        <input type="hidden" name="gutenberg_id" value={hit.gutenbergId} />
-                        <input type="hidden" name="title" value={hit.title} />
-                        <input type="hidden" name="author" value={hit.author} />
-                        <input type="hidden" name="by" value="parent" />
-                        <button type="submit" className="btn secondary">
-                          Add for {kid.display_name}
-                        </button>
-                      </form>
-                    ))}
+                    <form action={addCatalogBook} style={{ display: "inline" }}>
+                      <input type="hidden" name="child_id" value={buyer} />
+                      <input type="hidden" name="gutenberg_id" value={hit.gutenbergId} />
+                      <input type="hidden" name="title" value={hit.title} />
+                      <input type="hidden" name="author" value={hit.author} />
+                      <input type="hidden" name="by" value="parent" />
+                      <button type="submit" className="btn secondary">
+                        {freeNow ? "Get free for the family" : `Buy for the family · ${priceText}`}
+                      </button>
+                    </form>
                   </div>
                 </div>
               ))}
