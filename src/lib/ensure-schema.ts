@@ -304,6 +304,17 @@ async function apply(db: ReturnType<typeof sql>) {
     CREATE UNIQUE INDEX IF NOT EXISTS households_family_code_unique
     ON households(family_code) WHERE family_code IS NOT NULL
   `;
+  // P250: one household per parent. Created on production by hand first (0 duplicates, logged in db-writes.md); here it
+  // is a no-op. If a database had duplicates the index could not be built: that is logged and never blocks the app
+  // (ensureHousehold then falls back to the plain insert).
+  try {
+    await db`
+      CREATE UNIQUE INDEX IF NOT EXISTS households_parent_user_unique
+      ON households(parent_user_id)
+    `;
+  } catch (e) {
+    console.error("households_parent_user_unique not created", e instanceof Error ? e.message : e);
+  }
   await db`
     CREATE TABLE IF NOT EXISTS kid_sign_in_attempts (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

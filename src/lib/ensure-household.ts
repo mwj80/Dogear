@@ -47,11 +47,34 @@ export async function ensureHousehold(opts: {
     };
   }
 
-  const created = await db`
-    INSERT INTO households (parent_user_id, family_code)
-    VALUES (${user.id}::uuid, ${familyCode()})
-    RETURNING id AS household_id, pot_available_cents
-  `;
+  // P250: two first requests at once (two tabs, a double-click) used to make two households for one parent. The unique
+  // index households_parent_user_unique lets only one insert win; the other reads the winner's row.
+  let created: Record<string, unknown>[];
+  try {
+    created = (await db`
+      INSERT INTO households (parent_user_id, family_code)
+      VALUES (${user.id}::uuid, ${familyCode()})
+      ON CONFLICT (parent_user_id) DO NOTHING
+      RETURNING id AS household_id, pot_available_cents
+    `) as Record<string, unknown>[];
+  } catch (e) {
+    // 42P10: this database has no unique index on parent_user_id (it could not be built); insert as before.
+    if ((e as { code?: string } | null)?.code !== "42P10") throw e;
+    created = (await db`
+      INSERT INTO households (parent_user_id, family_code)
+      VALUES (${user.id}::uuid, ${familyCode()})
+      RETURNING id AS household_id, pot_available_cents
+    `) as Record<string, unknown>[];
+  }
+  if (!created[0]) {
+    created = (await db`
+      SELECT id AS household_id, pot_available_cents
+      FROM households
+      WHERE parent_user_id = ${user.id}::uuid
+      LIMIT 1
+    `) as Record<string, unknown>[];
+  }
+  if (!created[0]) throw new Error("Could not set up the family account");
 
   return {
     user_id: user.id,
