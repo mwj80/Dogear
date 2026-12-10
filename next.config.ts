@@ -12,7 +12,9 @@ const csp = [
   "style-src 'self' 'unsafe-inline' blob:",
   "img-src 'self' data: blob: https://img.clerk.com https://gutenberg.pglaf.org https://www.gutenberg.org",
   "font-src 'self' data: blob:",
-  "connect-src 'self' data: blob: https://*.clerk.accounts.dev https://clerk.litloot.us https://*.clerk.com https://clerk-telemetry.com https://challenges.cloudflare.com https://api.stripe.com https://checkout.stripe.com",
+  // P263: the service worker (which gets this same policy) keeps a copy of the two reader libraries for offline use,
+  // so it may fetch exactly those two files.
+  "connect-src 'self' data: blob: https://*.clerk.accounts.dev https://clerk.litloot.us https://*.clerk.com https://clerk-telemetry.com https://challenges.cloudflare.com https://api.stripe.com https://checkout.stripe.com https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "frame-src 'self' blob: https://*.clerk.accounts.dev https://clerk.litloot.us https://*.clerk.com https://challenges.cloudflare.com https://js.stripe.com https://checkout.stripe.com",

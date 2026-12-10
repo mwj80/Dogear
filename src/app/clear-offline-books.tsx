@@ -13,6 +13,7 @@ import { useEffect } from "react";
  */
 const BOOK_CACHE = "litloot-epubs-v4";
 const SESSION_CACHE = "litloot-epubs-session-v4";
+const OFFLINE_CACHE = "litloot-epubs-offline-v1"; // P263: per-kid offline shell, book list and save queue
 
 function ownerOf(url: string, prefix: string) {
   try {
@@ -27,7 +28,7 @@ function ownerOf(url: string, prefix: string) {
 async function dropCachedOwners(drop: (owner: string) => boolean) {
   try {
     if (typeof caches === "undefined") return;
-    for (const [name, prefix] of [[BOOK_CACHE, "/__lit/"], [SESSION_CACHE, "/__lit-session/"]] as const) {
+    for (const [name, prefix] of [[BOOK_CACHE, "/__lit/"], [SESSION_CACHE, "/__lit-session/"], [OFFLINE_CACHE, "/__lit-data/"]] as const) {
       if (!(await caches.has(name))) continue;
       const c = await caches.open(name);
       for (const k of await c.keys()) {

@@ -29,7 +29,7 @@ export default function OfflineBanner() {
         borderBottom: "1px solid #ffe0b2"
       }}
     >
-      You’re offline. Books you’ve already opened may still work. Progress will sync when you’re back online.
+      You’re offline. Your place is saved, but only reading online earns rewards.
     </div>
   );
 }

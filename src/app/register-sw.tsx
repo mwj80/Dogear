@@ -15,7 +15,17 @@ export function RegisterSW() {
       else if (d?.type === "litloot-drop" && typeof d.owner === "string") dropOwnerPositions(d.owner);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
-    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+    // P263: on each page load and whenever the connection comes back, the worker checks who is signed in, removes
+    // anything kept for anyone else, and sends that kid's reading saves made while offline.
+    const sync = () => {
+      navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ type: "litloot-sync" })).catch(() => {});
+    };
+    sync();
+    window.addEventListener("online", sync);
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+      window.removeEventListener("online", sync);
+    };
   }, []);
   return null;
 }
