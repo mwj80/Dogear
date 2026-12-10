@@ -189,9 +189,13 @@ export async function creditBack(householdId: string, rewardId: string) {
   const db = sql();
   await db`
     WITH spent AS (
-      SELECT COALESCE(SUM(amount_cents), 0)::int AS cents
+      -- P279: net of shortfall covers already given back after a failed order. Each failed order (Tremendous
+      -- down) writes a 'Cover shortfall' spend and an equal 'Refund shortfall after order failure' credit;
+      -- counting only the spends credited every failed attempt a second time when the card was canceled.
+      SELECT (COALESCE(SUM(amount_cents) FILTER (WHERE kind = 'spend'), 0)
+              - COALESCE(SUM(amount_cents) FILTER (WHERE kind = 'adjust' AND note = 'Refund shortfall after order failure'), 0))::int AS cents
       FROM ledger
-      WHERE reward_id = ${rewardId}::uuid AND kind = 'spend'
+      WHERE reward_id = ${rewardId}::uuid
     ),
     ins AS (
       INSERT INTO ledger (household_id, kind, amount_cents, reward_id, note)
