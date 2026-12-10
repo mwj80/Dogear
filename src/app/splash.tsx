@@ -15,7 +15,7 @@ import { SPLASH_LOGO } from "./splash-logo";
  */
 const CSS = `#ll-splash{display:none;position:fixed;inset:0;z-index:2147483000;background:#d91c22;align-items:center;justify-content:center}
 html.ll-splash-on #ll-splash{display:flex}
-#ll-splash img{width:42vmin;height:42vmin;max-width:320px;max-height:320px}
+#ll-splash img{width:min(60vmin,340px);height:min(60vmin,340px)}
 html.ll-splash-out #ll-splash{opacity:0;transition:opacity .25s ease-out}
 @media (prefers-reduced-motion:reduce){html.ll-splash-out #ll-splash{transition:none}}`;
 
@@ -44,7 +44,7 @@ export function Splash() {
     <>
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div id="ll-splash" aria-hidden="true">
-        <img src={SPLASH_LOGO} alt="" width={256} height={256} />
+        <img src={SPLASH_LOGO} alt="" width={640} height={640} />
       </div>
       <script dangerouslySetInnerHTML={{ __html: JS }} />
     </>
