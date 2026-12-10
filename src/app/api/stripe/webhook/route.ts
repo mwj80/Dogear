@@ -5,7 +5,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { freezeHousehold, householdForSession, isHouseholdPotNegative, refundFreezeReason } from "@/lib/fraud";
 import { handleUnknownFamilyPayment } from "@/lib/deleted-family";
 import { freezeSameCardHouseholds } from "@/lib/same-card";
-import { handleDisputeBeforeCredit } from "@/lib/early-dispute";
+import { cancelParkedRefund, handleDisputeBeforeCredit, parkRefundBeforeCredit } from "@/lib/early-dispute";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +37,7 @@ type RefundLike = { id?: string; amount?: number; status?: string | null };
 async function applyRefund(refund: RefundLike, sessionId: string) {
   if (!refund.id) return;
   if (refund.status === "failed" || refund.status === "canceled") {
+    await cancelParkedRefund(refund.id);
     const restored = await restoreFailedRefund(refund.id);
     console.log("refund not completed", refund.id, refund.status, restored);
     return;
@@ -53,6 +54,8 @@ async function applyRefund(refund: RefundLike, sessionId: string) {
     allowNegative: true
   });
   console.log("refund applied", refund.id, refund.amount, applied);
+  // P282: not recorded because the payment isn't credited yet: park it so the credit applies it.
+  if (!applied) await parkRefundBeforeCredit({ refundId: refund.id, sessionId, amountCents: refund.amount });
   // A refund the balance can't cover means the money was already spent
   // (gift cards). Freeze like a dispute. Refunds the balance covers do not freeze,
   // and a redelivered event (applied = false) never freezes again.

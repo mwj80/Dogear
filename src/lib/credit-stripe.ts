@@ -3,7 +3,7 @@ import { sendEmail } from "./email";
 import { processHeldReleases, releaseAwaitingFunds, recheckHousehold } from "./check-unlocks";
 import { PAYOUT_RULES } from "./payout-rules";
 import { stripe } from "./stripe";
-import { freezeHousehold, refundFreezeReason } from "./fraud";
+import { freezeHousehold, isHouseholdPotNegative, refundFreezeReason } from "./fraud";
 
 /** The payment card's Stripe fingerprint for a Checkout session, or null if Stripe can't tell us. */
 async function sessionCardFingerprint(sessionId: string): Promise<string | null> {
@@ -405,6 +405,17 @@ export async function applyEarlyDisputes(sessionId: string) {
   for (const r of rows) {
     const eventId = String(r.record?.event_id ?? "");
     if (!r.household_id || !eventId) continue;
+    // P282: a refund that reached us before the payment was credited. Reverse it now (idempotent on the refund id),
+    // freezing only if the balance can't cover it, like a refund recorded after the credit. One that failed or was
+    // canceled before the credit landed is marked 'canceled' and skipped.
+    if (r.record.kind === "refund") {
+      const amount = Number(r.record.amount_cents ?? 0);
+      if ((r.record as { canceled?: boolean }).canceled || amount <= 0) continue;
+      const applied = await reverseStripeCredit({ refId: eventId, amountCents: amount, sessionId, note: `Stripe refund ${eventId}`, allowNegative: true });
+      console.log("early refund applied", eventId, amount, applied);
+      if (applied && (await isHouseholdPotNegative(r.household_id))) await freezeHousehold(r.household_id, refundFreezeReason(eventId));
+      continue;
+    }
     await freezeHousehold(r.household_id, `Stripe ${r.record.kind ?? "dispute"} ${eventId}`);
     const amount = Number(r.record.amount_cents ?? 0);
     if (r.record.kind === "dispute" && amount > 0) {

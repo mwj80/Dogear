@@ -66,3 +66,47 @@ export async function handleDisputeBeforeCredit(o: {
   }
   return true;
 }
+
+/**
+ * P282: a refund (charge.refunded / refund.updated) can reach us before the payment is credited, e.g. when
+ * checkout.session.completed is still being retried after an outage and the success page was never opened. The
+ * reversal then found no load row and was dropped, and the late credit gave the family the full refunded amount.
+ * Park it like an early dispute (no freeze, no email: a refund is our own action); the credit step applies it.
+ * Returns true when parked. A Stripe error propagates so the webhook answers 500 and Stripe retries.
+ */
+export async function parkRefundBeforeCredit(o: { refundId: string; sessionId: string; amountCents: number }) {
+  const db = sql();
+  const loaded = await db`SELECT 1 FROM ledger WHERE stripe_session_id = ${o.sessionId} AND kind = 'load' LIMIT 1`;
+  if (loaded[0]) return false;
+  const session = (await stripe().checkout.sessions.retrieve(o.sessionId)) as {
+    payment_status?: string | null;
+    metadata?: { household_id?: string } | null;
+  };
+  const hid = session.metadata?.household_id ?? "";
+  if (!UUID.test(hid) || session.payment_status !== "paid") return false;
+  const live = await db`SELECT 1 FROM households WHERE id = ${hid}::uuid LIMIT 1`;
+  if (!live[0]) return false;
+  await db`
+    INSERT INTO money_records_archive (household_id, source, record)
+    SELECT ${hid}::uuid, 'early_dispute',
+           jsonb_build_object('event_id', ${o.refundId}::text, 'kind', 'refund', 'session_id', ${o.sessionId}::text,
+                              'amount_cents', ${o.amountCents}::int)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM money_records_archive WHERE source = 'early_dispute' AND record->>'event_id' = ${o.refundId}
+    )
+  `;
+  console.log("refund before credit parked", o.refundId, o.sessionId);
+  // The credit may have landed between the check and now; applying twice is harmless.
+  await applyEarlyDisputes(o.sessionId);
+  return true;
+}
+
+/** P282: a parked (not yet applied) refund failed or was canceled: it must not be applied when the credit lands. */
+export async function cancelParkedRefund(refundId: string) {
+  const db = sql();
+  await db`
+    UPDATE money_records_archive
+    SET record = record || jsonb_build_object('canceled', true)
+    WHERE source = 'early_dispute' AND record->>'event_id' = ${refundId} AND record->>'kind' = 'refund'
+  `;
+}
