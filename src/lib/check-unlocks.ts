@@ -116,6 +116,10 @@ async function spendAndUnlock(loaded: RewardRow, note: string): Promise<RewardRo
   const reward: RewardRow = { ...loaded, ...fresh };
 
   const cost = Number(reward.cost_cents);
+  // P278: never a negative debit. A family that owes money (balance below 0 after a refund or dispute of spent
+  // funds, then unfrozen by an admin) used to have LEAST(balance, cost) "spend" the negative balance: the balance
+  // jumped to 0 and the debt moved into this reward's shortfall. Now the balance stays owed and the whole cost is
+  // the shortfall, paid only once the debt is cleared.
   const debit = await db`
     WITH locked AS (
       SELECT pot_available_cents
@@ -124,10 +128,10 @@ async function spendAndUnlock(loaded: RewardRow, note: string): Promise<RewardRo
       FOR UPDATE
     )
     UPDATE households h
-    SET pot_available_cents = h.pot_available_cents - LEAST(h.pot_available_cents, ${cost})
+    SET pot_available_cents = h.pot_available_cents - GREATEST(0, LEAST(h.pot_available_cents, ${cost}))
     FROM locked
     WHERE h.id = ${reward.household_id}::uuid
-    RETURNING LEAST(locked.pot_available_cents, ${cost}) AS spent
+    RETURNING GREATEST(0, LEAST(locked.pot_available_cents, ${cost})) AS spent
   `;
   const spend = Number((debit[0] as { spent: number } | undefined)?.spent ?? 0);
   const shortfall = Math.max(0, cost - spend);
