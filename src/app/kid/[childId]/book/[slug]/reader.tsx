@@ -283,6 +283,7 @@ export default function Reader({
   const dirRef = useRef<1 | -1>(1);
   const turningRef = useRef(false);
   const layoutUntilRef = useRef(0);
+  const strayRestoreAtRef = useRef(0);
   const focusToggledRef = useRef(false);
   const pageRef = useRef(1);
   const turnsFwdRef = useRef(0);
@@ -1022,6 +1023,20 @@ export default function Reader({
           if (cfi === prevShown) return;
           // Focus on/off re-flows the page. Those relocations are not reading.
           if (!turningRef.current && Date.now() < layoutUntilRef.current) return;
+          // P252: the text moved more than 3 locations with no page turn and no re-flow of ours (something
+          // scrolled epub.js's own container: an automation click on the book frame, find-in-page, focus moving into
+          // the frame). That is not reading. Put the kid back on the screen they were on instead of showing and
+          // saving the new spot (which also turned their furthest page into "re-reading" until they reopened).
+          if (!turningRef.current && lastCfiRef.current && cfi !== lastCfiRef.current) {
+            const jumped = bookRef.current.locations.locationFromCfi(cfi);
+            if (Number.isFinite(jumped) && Math.abs(jumped - lastLocRef.current) > 3 && Date.now() - strayRestoreAtRef.current > 3000) {
+              strayRestoreAtRef.current = Date.now();
+              layoutUntilRef.current = Date.now() + 1500;
+              shownCfiRef.current = lastCfiRef.current;
+              void rendition.display(lastCfiRef.current);
+              return;
+            }
+          }
           movedRef.current = true;
           if (turningRef.current) turnedSinceShownRef.current = true;
           // P242: a relocation this tab did not cause (a re-flow report, a link in the book) while another tab of
