@@ -388,7 +388,13 @@ async function registerBook(d) {
   const slug = str(b.slug, 200);
   const epubPath = str(b.epubPath, 1000);
   if (!slug || !/^[A-Za-z0-9._-]+$/.test(slug) || !epubPath || !epubPath.startsWith("/") || epubPath.startsWith("//")) return;
-  const sess = await checkSession();
+  // P264 (retest 211): one slow or failed answer from /api/session (a cold server right after sign-in) must not
+  // leave the book unlisted, so ask once more before giving up.
+  let sess = await checkSession();
+  if (!sess) {
+    await new Promise((r) => setTimeout(r, 2500));
+    sess = await checkSession();
+  }
   if (!sess) return;
   await reconcile(sess);
   if (!sess.kid || sess.kid !== String(d.kid).toLowerCase()) return;
@@ -415,6 +421,34 @@ async function registerBook(d) {
   await storeShell(owner);
   await syncQueue(sess);
   await refreshGrant(owner, sess.kid, entry.bookId);
+  await ensureEpub(owner, sess, epubPath);
+}
+
+/**
+ * P264 (retest 211): a book is listed for offline reading only when its file is stored. The reader's own download
+ * stores it, but if that download went past before the worker was in charge of the page (a first visit) or before the
+ * sign-in could be confirmed, nothing was stored and the shelf stayed empty. So, a few seconds after the book is
+ * registered, the worker fetches the file itself if it is still missing (same rules and same place as the reader's).
+ */
+async function ensureEpub(owner, sess, epubPath) {
+  await new Promise((r) => setTimeout(r, 6000));
+  try {
+    if (await epubStored(owner, epubPath)) return;
+    const url = origin() + epubPath;
+    if (new URL(url).pathname === "/api/epub") {
+      const res = await fromNetwork(new Request(url));
+      if (res.ok && (res.headers.get("content-type") || "").includes("epub")) {
+        const books = await caches.open(CACHE);
+        await books.put(bookKey(owner, url), res.clone());
+        await setMarker(owner, sess.kidUntil);
+        await trim(owner);
+      }
+    } else if (epubPath.endsWith(".epub")) {
+      await handlePublic(new Request(url));
+    }
+  } catch {
+    // offline or refused: the reader's own download (or the next visit) stores it
+  }
 }
 
 // ---- P264: offline reading credit ---------------------------------------------------------------------------------

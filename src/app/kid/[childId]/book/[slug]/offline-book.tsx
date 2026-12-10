@@ -26,13 +26,22 @@ export function OfflineBook({ kid, book }: { kid: string; book: OfflineBookInfo 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     let gone = false;
-    navigator.serviceWorker.ready
-      .then((reg) => {
-        if (!gone) reg.active?.postMessage({ type: "litloot-offline-book", kid, book: JSON.parse(key) });
-      })
-      .catch(() => {});
+    const post = () => {
+      navigator.serviceWorker.ready
+        .then((reg) => {
+          if (!gone) reg.active?.postMessage({ type: "litloot-offline-book", kid, book: JSON.parse(key) });
+        })
+        .catch(() => {});
+    };
+    post();
+    // P264 (retest 211): ask again when the worker takes over this page (a first visit) and when the connection
+    // returns, so a message that arrived too early to be used can't leave the book off the offline shelf.
+    navigator.serviceWorker.addEventListener("controllerchange", post);
+    window.addEventListener("online", post);
     return () => {
       gone = true;
+      navigator.serviceWorker.removeEventListener("controllerchange", post);
+      window.removeEventListener("online", post);
     };
   }, [kid, key]);
   return null;
