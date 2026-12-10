@@ -146,11 +146,20 @@ export async function addGameAccount(formData: FormData) {
   }
 
   // P219: the limit is checked inside the insert, under the kid's row lock, so simultaneous saves cannot pass it.
+  // P246: a game the kid already has under other capital letters ("roblox" for "Roblox") updates that account and
+  // keeps its stored name, so the limit cannot be passed by changing case (the unique key is case-sensitive).
   const [, saved] = await db.transaction([
     db`SELECT id FROM children WHERE id = ${childId}::uuid FOR UPDATE`,
     db`
       INSERT INTO kid_game_accounts (child_id, provider, identifier)
-      SELECT ${childId}::uuid, ${provider}, ${identifier}
+      SELECT ${childId}::uuid,
+             COALESCE(
+               (SELECT provider FROM kid_game_accounts
+                WHERE child_id = ${childId}::uuid AND lower(provider) = lower(${provider})
+                ORDER BY created_at, id LIMIT 1),
+               ${provider}
+             ),
+             ${identifier}
       WHERE EXISTS (SELECT 1 FROM kid_game_accounts WHERE child_id = ${childId}::uuid AND lower(provider) = lower(${provider}))
          OR (SELECT count(*) FROM kid_game_accounts WHERE child_id = ${childId}::uuid) < ${GAME_ACCOUNTS_MAX}
       ON CONFLICT (child_id, provider)
@@ -255,13 +264,21 @@ export async function approveGameRequest(formData: FormData) {
     | undefined;
   if (!request) throw new Error("Request not found");
 
+  // P246: same game in other capital letters updates the existing account (see addGameAccount).
   // P223: approving counts against the same 20-account limit as adding one by hand (it had no limit). Checked inside
   // the insert under the kid's row lock; a refused approval leaves the request waiting.
   const [, approved] = await db.transaction([
     db`SELECT id FROM children WHERE id = ${request.child_id}::uuid FOR UPDATE`,
     db`
       INSERT INTO kid_game_accounts (child_id, provider, identifier)
-      SELECT ${request.child_id}::uuid, ${request.provider}, ${request.identifier}
+      SELECT ${request.child_id}::uuid,
+             COALESCE(
+               (SELECT provider FROM kid_game_accounts
+                WHERE child_id = ${request.child_id}::uuid AND lower(provider) = lower(${request.provider})
+                ORDER BY created_at, id LIMIT 1),
+               ${request.provider}
+             ),
+             ${request.identifier}
       WHERE EXISTS (SELECT 1 FROM kid_game_accounts WHERE child_id = ${request.child_id}::uuid AND lower(provider) = lower(${request.provider}))
          OR (SELECT count(*) FROM kid_game_accounts WHERE child_id = ${request.child_id}::uuid) < ${GAME_ACCOUNTS_MAX}
       ON CONFLICT (child_id, provider)
