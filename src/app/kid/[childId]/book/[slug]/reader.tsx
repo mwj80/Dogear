@@ -276,6 +276,10 @@ export default function Reader({
   // spot only while it is true, so an old background tab can no longer put a stale spot back over a
   // newer one saved from another tab. A page turn's own save always sends its spot, as before.
   const turnedSinceShownRef = useRef(false);
+  // P242: the saved spot (the cfi in this browser's shared "ll-pos" entry) this tab last wrote or read. The
+  // entry is shared by every tab of the same browser, so a different value later means another tab has
+  // moved on since; this tab then sends no spot except for its own page turns.
+  const seenPosRef = useRef<string | null | undefined>(undefined);
   const dirRef = useRef<1 | -1>(1);
   const turningRef = useRef(false);
   const layoutUntilRef = useRef(0);
@@ -441,6 +445,25 @@ export default function Reader({
     } catch {
       return false;
     }
+  }
+
+  // P242: the spot saved in this browser's shared entry for this book (null when none or unreadable).
+  function readPosCfi(): string | null {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`ll-pos:${childId || "parent"}:${bookId}`) || "null");
+      return typeof saved?.cfi === "string" && saved.cfi ? saved.cfi : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // P242: true when another tab of this browser has saved a different spot than the one this tab last
+  // wrote or read. Used only to hold back this tab's spot from saves that are not its own page turn.
+  function otherTabMovedOn() {
+    const seen = seenPosRef.current;
+    if (seen === undefined) return false;
+    const now = readPosCfi();
+    return now !== null && now !== seen;
   }
 
   // P168: save this book's screens per location only after 8 measured locations, blended with the
@@ -1001,6 +1024,10 @@ export default function Reader({
           if (!turningRef.current && Date.now() < layoutUntilRef.current) return;
           movedRef.current = true;
           if (turningRef.current) turnedSinceShownRef.current = true;
+          // P242: a relocation this tab did not cause (a re-flow report, a link in the book) while another tab of
+          // this browser has saved a different spot: this tab's report is old news. It keeps its own screen
+          // but writes no saved spot, local or server. A page turn always saves its spot, as before.
+          const holdSpot = !turningRef.current && otherTabMovedOn();
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const at = Number.isFinite(idx) ? Math.max(0, idx) : 0;
           const length = bookRef.current.locations.length() || 1;
@@ -1085,9 +1112,12 @@ export default function Reader({
           anchorEndRef.current = endCfi ? { cfi, end: endCfi, w: fw, h: fh, fs } : null;
           lastLocRef.current = at;
           setAtLoc(at);
-          try {
-            localStorage.setItem(`ll-pos:${childId || "parent"}:${bookId}`, JSON.stringify({ cfi, loc: at, page: pageRef.current, total: totalRef.current, end: endCfi, w: fw, h: fh, fs }));
-          } catch { /* private mode */ }
+          if (!holdSpot) {
+            try {
+              localStorage.setItem(`ll-pos:${childId || "parent"}:${bookId}`, JSON.stringify({ cfi, loc: at, page: pageRef.current, total: totalRef.current, end: endCfi, w: fw, h: fh, fs }));
+              seenPosRef.current = cfi;
+            } catch { /* private mode */ }
+          }
           turningRef.current = false;
           dirRef.current = 1;
           if (at > furthestRef.current) {
@@ -1105,7 +1135,7 @@ export default function Reader({
                 bookId,
                 maxLocation: creditedMaxRef.current,
                 totalLocations: bookRef.current?.locations.length() || 1,
-                currentCfi: cfi
+                currentCfi: holdSpot ? undefined : cfi
               }).then((unlocked) => applyUnlocks(unlocked ?? []));
             }, 400);
             creditRef.current();
@@ -1252,6 +1282,7 @@ export default function Reader({
           setPage(earlyFix ? seed + 1 : seed);
           if (earlyFix) window.setTimeout(() => setPage(pageRef.current), 3000);
           primedRef.current = true;
+          seenPosRef.current = readPosCfi();
           setPagesReady(true);
           if (landedEarly) turnRef.current("next");
           let unlocked: { id: string; face_value: string }[] = [];
@@ -1313,7 +1344,7 @@ export default function Reader({
         bookId,
         maxLocation: creditedMaxRef.current,
         totalLocations: bookRef.current?.locations.length() || 1,
-        currentCfi: movedRef.current && turnedSinceShownRef.current ? lastCfiRef.current ?? undefined : undefined
+        currentCfi: movedRef.current && turnedSinceShownRef.current && !otherTabMovedOn() ? lastCfiRef.current ?? undefined : undefined
       };
     }
 
@@ -1452,7 +1483,7 @@ export default function Reader({
             bookId,
             maxLocation: creditedMaxRef.current,
             totalLocations: bookRef.current?.locations.length() || initialTotal || 1,
-            currentCfi: movedRef.current && turnedSinceShownRef.current ? lastCfiRef.current ?? undefined : undefined
+            currentCfi: movedRef.current && turnedSinceShownRef.current && !otherTabMovedOn() ? lastCfiRef.current ?? undefined : undefined
           });
         }
       } finally {
