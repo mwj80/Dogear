@@ -325,13 +325,22 @@ async function holdReason(release: {
               AND l.note LIKE '%' || p.stripe_session_id || '%'
           )
       ), 0)::int AS reversed,
-      COALESCE(SUM(l.amount_cents) FILTER (
+      -- P281: a card's cost is its spends minus shortfall covers given back after a failed order (each failed try
+      -- writes a 'Cover shortfall' spend and an equal refund); summing only the spends made a paid card "need" more
+      -- than it cost after a Tremendous outage and held it as clearing for good.
+      (COALESCE(SUM(l.amount_cents) FILTER (
         WHERE l.kind = 'spend' AND l.reward_id IN (
           SELECT rr.reward_id FROM reward_releases rr
           WHERE rr.ordered_at IS NOT NULL AND rr.status <> 'canceled' AND rr.id <> ${release.id}::uuid
         )
-      ), 0)::int AS paid_out,
-      COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'spend' AND l.reward_id = ${release.reward_id}::uuid), 0)::int AS need,
+      ), 0) - COALESCE(SUM(l.amount_cents) FILTER (
+        WHERE l.kind = 'adjust' AND l.note = 'Refund shortfall after order failure' AND l.reward_id IN (
+          SELECT rr.reward_id FROM reward_releases rr
+          WHERE rr.ordered_at IS NOT NULL AND rr.status <> 'canceled' AND rr.id <> ${release.id}::uuid
+        )
+      ), 0))::int AS paid_out,
+      (COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'spend' AND l.reward_id = ${release.reward_id}::uuid), 0)
+        - COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'adjust' AND l.note = 'Refund shortfall after order failure' AND l.reward_id = ${release.reward_id}::uuid), 0))::int AS need,
       COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'spend' AND l.reward_id IS NULL AND l.note LIKE 'Purchase: %'), 0)::int AS books,
       MIN(l.available_at) FILTER (WHERE l.kind = 'load' AND l.load_review IS DISTINCT FROM 'pending' AND l.available_at > now())::text AS next_clear,
       COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'load' AND l.load_review IS DISTINCT FROM 'pending' AND l.available_at > now() AND NOT ${approved}::boolean), 0)::int AS clearing_later
