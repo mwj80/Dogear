@@ -36,6 +36,11 @@ function sign(payload: string) {
   return createHmac("sha256", secret()).update(payload).digest("hex");
 }
 
+/** P264: the proof on an offline-reading grant (see offline-credit.ts). Same server secret, its own prefix. */
+export function offlineGrantMac(payload: string) {
+  return sign(`offline-grant:${payload}`);
+}
+
 /** P145: the cookie's proof covers the kid, the day it was made and the kid's current PIN hash. */
 function cookieMac(childId: string, issuedAt: number, pinHash: string) {
   return sign(`v2:${childId}:${issuedAt}:${pinHash}`);
