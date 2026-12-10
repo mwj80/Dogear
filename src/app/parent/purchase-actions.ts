@@ -130,10 +130,17 @@ export async function addOrBuyBook(formData: FormData) {
     const db = sql();
 
     const bookRows = await db`
-      SELECT id, title, slug FROM books WHERE id = ${bookId}::uuid LIMIT 1
+      SELECT id, title, slug,
+             COALESCE(drm_required, false) AS drm,
+             COALESCE(license_status, 'available') AS license
+      FROM books WHERE id = ${bookId}::uuid LIMIT 1
     `;
-    const book = bookRows[0] as { id: string; title: string; slug: string | null } | undefined;
+    const book = bookRows[0] as
+      | { id: string; title: string; slug: string | null; drm: boolean; license: string }
+      | undefined;
     if (!book) fail(back, "Book not found.");
+    // P247: same rule as addCatalogBook (P233) and class copies (P238): a DRM or unavailable book is never added.
+    if (book.drm || book.license !== "available") fail(back, "That book is not available in LitLoot.");
     // Same rule as addCatalogBook: a kid without the full catalog cannot add an imported Gutenberg book.
     if (by === "self" && !buyer.canBrowseAdult && String(book.slug ?? "").startsWith("gutenberg-")) {
       fail(back, "This kid is not allowed to search the full catalog.");
