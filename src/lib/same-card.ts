@@ -31,6 +31,14 @@ async function fingerprintForSession(sessionId: string): Promise<string | null> 
   `) as { fp: string | null }[];
   const stored = rows[0]?.fp;
   if (stored) return stored;
+  // P307: the family may have deleted its account; its load (with the fingerprint) is then in the archive.
+  const archived = (await sql()`
+    SELECT record->>'card_fingerprint' AS fp FROM money_records_archive
+    WHERE source = 'ledger' AND record->>'kind' = 'load' AND record->>'stripe_session_id' = ${sessionId}
+      AND record->>'card_fingerprint' IS NOT NULL
+    LIMIT 1
+  `) as { fp: string | null }[];
+  if (archived[0]?.fp) return archived[0].fp;
   try {
     const s = (await Promise.race([
       stripe().checkout.sessions.retrieve(sessionId, { expand: ["payment_intent.payment_method"] }),

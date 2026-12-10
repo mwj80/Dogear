@@ -5,6 +5,9 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { freezeHousehold, householdForSession, isHouseholdPotNegative, refundFreezeReason } from "@/lib/fraud";
 import { handleUnknownFamilyPayment } from "@/lib/deleted-family";
 import { freezeSameCardHouseholds } from "@/lib/same-card";
+
+/** P307: no live family to leave out of the same-card search (the paying account was deleted). */
+const DELETED_FAMILY = "00000000-0000-0000-0000-000000000000";
 import { cancelParkedRefund, handleDisputeBeforeCredit, parkRefundBeforeCredit } from "@/lib/early-dispute";
 
 export const dynamic = "force-dynamic";
@@ -156,6 +159,16 @@ export async function POST(req: NextRequest) {
           else {
             const found = await handleUnknownFamilyPayment({ kind: "dispute", eventId: dispute.id, sessionId, amountCents: dispute.amount, chargeId });
             console.log("dispute without live family", dispute.id, found);
+          // P307: a deleted account's payment was disputed. Families still using the same card (for example the same
+          // person signed up again with another email) are frozen, exactly as for a live family (P108).
+          if (found.found) {
+            try {
+              const same = await freezeSameCardHouseholds({ householdId: DELETED_FAMILY, sessionId, eventId: dispute.id, kind: "dispute" });
+              console.log("dispute without live family same-card", dispute.id, same);
+            } catch (err) {
+              console.error("same-card freeze failed", dispute.id, err instanceof Error ? err.message : err);
+            }
+          }
           }
         }
         const applied = await reverseStripeCredit({
@@ -194,6 +207,16 @@ export async function POST(req: NextRequest) {
         else {
           const found = await handleUnknownFamilyPayment({ kind: "early fraud warning", eventId: warning.id, sessionId, chargeId: chargeId ?? null });
           console.log("fraud warning without live family", warning.id, found);
+          // P307: a deleted account's payment was disputed. Families still using the same card (for example the same
+          // person signed up again with another email) are frozen, exactly as for a live family (P108).
+          if (found.found) {
+            try {
+              const same = await freezeSameCardHouseholds({ householdId: DELETED_FAMILY, sessionId, eventId: warning.id, kind: "early fraud warning" });
+              console.log("fraud warning without live family same-card", warning.id, same);
+            } catch (err) {
+              console.error("same-card freeze failed", warning.id, err instanceof Error ? err.message : err);
+            }
+          }
         }
       } else if (!sessionId || !householdId || !chargeId) {
         console.log("fraud warning skipped, no credited session", warning.id);
