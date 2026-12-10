@@ -12,6 +12,7 @@ import { isUuid } from "@/lib/ids";
 import { fail } from "@/lib/form-error";
 import { GIFT_MULTIPLIER_LIMITS } from "@/lib/payout-rules";
 import { creditBack } from "@/lib/fraud";
+import { auditAdmin } from "@/lib/admin-audit";
 import { restoreWonDispute } from "@/lib/dispute-restore";
 import { headers } from "next/headers";
 import { currentUser } from "@clerk/nextjs/server";
@@ -33,7 +34,8 @@ export async function updateRates(formData: FormData) {
   if (gift > max) fail("/admin", `The markup can be at most ${max.toFixed(2)}. Nothing was saved.`);
 
   const db = sql();
-  const existing = await db`SELECT id FROM admin_rates LIMIT 1`;
+  const existing = await db`SELECT id, gift_multiplier FROM admin_rates LIMIT 1`;
+  await auditAdmin("update_rates", { details: { gift_multiplier_old: (existing[0] as { gift_multiplier?: unknown } | undefined)?.gift_multiplier ?? null, gift_multiplier_new: gift } });
   if (existing[0]) {
     const id = (existing[0] as { id: string }).id;
     await db`
@@ -60,6 +62,7 @@ export async function approveRelease(formData: FormData) {
   const releaseId = String(formData.get("release_id") ?? "");
   if (!isUuid(releaseId)) return;
   const db = sql();
+  await auditAdmin("approve_release", { releaseId });
   const rows = await db`
     UPDATE reward_releases rr
     -- P172: only a first-card approval skips the funds wait ('approved'); a $25-and-up review
@@ -109,6 +112,7 @@ export async function sendReleaseNow(formData: FormData) {
   const releaseId = String(formData.get("release_id") ?? "");
   if (!isUuid(releaseId)) return;
   const db = sql();
+  await auditAdmin("send_release_now", { releaseId });
   let householdId: string | undefined;
   let skip: "weekly" | "new_family" | null = null;
   for (const which of ["weekly", "new_family"] as const) {
@@ -140,6 +144,7 @@ export async function approveLoad(formData: FormData) {
   const ledgerId = String(formData.get("ledger_id") ?? "");
   if (!isUuid(ledgerId)) return;
   const db = sql();
+  await auditAdmin("approve_load", { ledgerId });
   const rows = await db`
     UPDATE ledger SET load_review = 'approved'
     WHERE id = ${ledgerId}::uuid AND kind = 'load' AND load_review = 'pending'
@@ -163,6 +168,7 @@ export async function rejectRelease(formData: FormData) {
   const releaseId = String(formData.get("release_id") ?? "");
   if (!isUuid(releaseId)) return;
   const db = sql();
+  await auditAdmin("reject_release", { releaseId });
   const rows = await db`
     UPDATE reward_releases rr
     SET status = 'canceled', canceled_at = now(), reviewed_at = now(), review_result = 'rejected'
@@ -185,6 +191,9 @@ export async function unfreezeHousehold(formData: FormData) {
   const householdId = String(formData.get("household_id") ?? "");
   if (!isUuid(householdId)) return;
   const db = sql();
+  // P300: the freeze reason is erased by this click, so it is copied into the audit row first.
+  const prior = (await db`SELECT frozen_at::text AS frozen_at, frozen_reason, pot_available_cents::int AS pot FROM households WHERE id = ${householdId}::uuid`)[0] as { frozen_at: string | null; frozen_reason: string | null; pot: number } | undefined;
+  await auditAdmin("unfreeze_household", { householdId, details: { was_frozen_at: prior?.frozen_at ?? null, was_frozen_reason: prior?.frozen_reason ?? null, balance_cents: prior?.pot ?? null } });
   await db`
     UPDATE households SET frozen_at = NULL, frozen_reason = NULL
     WHERE id = ${householdId}::uuid
