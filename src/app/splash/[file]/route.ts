@@ -16,7 +16,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ file: s
   let out = made.get(file);
   if (!out) {
     const w = Number(m[1]), h = Number(m[2]);
-    const side = Math.round(Math.min(w, h) * 0.42);
+    // P266: logo = 60% of the short side, capped at 340 CSS px (the device pixel ratio is read from the size list).
+    const dpr = Number(SPLASH_IMAGES.find((i) => i.url === `/splash/${file}`)?.media.match(/pixel-ratio: (\d)/)?.[1] ?? 2);
+    const side = Math.round(Math.min(Math.min(w, h) * 0.6, 340 * dpr));
     const logo = await sharp(Buffer.from(LOGO_SOURCE_B64, "base64")).resize(side, side).toBuffer();
     out = await sharp({ create: { width: w, height: h, channels: 3, background: BRAND } })
       .composite([{ input: logo, gravity: "centre" }])
