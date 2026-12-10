@@ -74,7 +74,12 @@ export async function POST(req: NextRequest) {
       } else {
         const refunds = await stripe().refunds.list({ charge: charge.id, limit: 100 });
         for (const refund of refunds.data) {
-          if (refund.status !== "succeeded" || !refund.id || !refund.amount) {
+          // P273: a PENDING refund counts too. Stripe holds a card refund as pending while it processes or while the
+          // Stripe balance can't cover it, and charge.refunded is sent only once, when the refund is created: the later
+          // pending -> succeeded change never comes back here. Skipping it left the refunded money spendable on gift
+          // cards. Only failed and canceled refunds (money not returned) are skipped. Same rule as the early fraud
+          // warning refund below. Idempotent on the refund id, so seeing it again as succeeded changes nothing.
+          if ((refund.status !== "succeeded" && refund.status !== "pending") || !refund.id || !refund.amount) {
             console.log("refund skipped", refund.id, refund.status);
             continue;
           }
