@@ -9,6 +9,8 @@ import { allowOutbound } from "@/lib/outbound-limit";
 const EPUB_URL =
   /^https:\/\/www\.gutenberg\.org\/cache\/epub\/\d+\/pg\d+\.epub$/;
 
+// P262: private, no-store. The service worker keeps the offline copies (per signed-in owner); the browser's own HTTP cache
+// must not keep a second copy that outlives the sign-in.
 const MAX_STORE = 25 * 1024 * 1024;
 
 export async function GET(req: NextRequest) {
@@ -86,7 +88,7 @@ export async function GET(req: NextRequest) {
       return new NextResponse(bytes, {
         headers: {
           "Content-Type": "application/epub+zip",
-          "Cache-Control": "private, max-age=604800",
+          "Cache-Control": "private, no-store",
           "X-LitLoot-Source": "stored",
         },
       });
@@ -124,7 +126,7 @@ export async function GET(req: NextRequest) {
     return new NextResponse(buffer, {
       headers: {
         "Content-Type": "application/epub+zip",
-        "Cache-Control": "private, max-age=604800",
+        "Cache-Control": "private, no-store",
         "X-LitLoot-Source": "upstream",
       },
     });

@@ -96,6 +96,15 @@ export async function readKidSession() {
   return verifyKidCookie(raw);
 }
 
+/** P262: when the current kid session ends (ms since 1970), or null with no valid kid session. The service worker uses it
+ *  as the last moment offline reading is allowed for this kid. */
+export async function readKidSessionUntil() {
+  if (!(await readKidSession())) return null;
+  const store = await cookies();
+  const issuedAt = Number((store.get(COOKIE)?.value ?? "").split(".")[1]);
+  return Number.isFinite(issuedAt) ? (issuedAt + MAX_AGE) * 1000 : null;
+}
+
 /** Parent (Clerk) who owns the kid, or a matching kid session. */
 export async function assertKidAccess(childId: string) {
   if (!isUuid(childId)) notFound();
