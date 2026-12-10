@@ -5,7 +5,8 @@ import { ensureSchema } from "./ensure-schema";
 import { ensureUser } from "./ensure-user";
 import { isLegacyDual } from "./teacher-access";
 
-function familyCode() {
+/** P258: also used when a parent asks for a new family code. */
+export function familyCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
   for (let i = 0; i < 6; i++) code += alphabet[randomInt(alphabet.length)];

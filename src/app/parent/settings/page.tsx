@@ -6,10 +6,19 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { sql } from "@/lib/db";
 import { ParentHeader } from "../header";
 import { ChangeName } from "../change-name";
+import { rotateFamilyCode } from "../actions";
+import { ConfirmButton } from "../../teacher/confirm-button";
+import { shownError } from "@/lib/form-error";
 
 export const metadata = { title: "Settings" };
 
-export default async function SettingsPage() {
+export default async function SettingsPage({
+  searchParams
+}: {
+  searchParams: Promise<{ error?: string; es?: string; famcode?: string }>;
+}) {
+  const sp = await searchParams;
+  const formError = shownError(sp.error, sp.es);
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
 
@@ -45,6 +54,24 @@ export default async function SettingsPage() {
             Family code: <strong>{familyCode}</strong>
             <span className="muted"> — kids use this with their name and PIN to sign in.</span>
           </p>
+          {formError && <div className="warning">{formError}</div>}
+          {!formError && sp.famcode === "new" && (
+            <p className="unlocked" role="status">New family code is ready. The old code no longer works.</p>
+          )}
+          {/* P258: replace a family code that was shared too widely. */}
+          <form action={rotateFamilyCode}>
+            <p className="muted">
+              If this code was shared with the wrong people, make a new one. The old code stops working right away.
+              Kids who sign in with a username aren&apos;t affected. Kids who sign in with the family code and their
+              name will need the new code.
+            </p>
+            <ConfirmButton
+              message="Make a new family code? The old code stops working right away. Kids who sign in with the family code and their name will need the new code."
+              className="btn secondary"
+            >
+              New family code
+            </ConfirmButton>
+          </form>
         </div>
       )}
 

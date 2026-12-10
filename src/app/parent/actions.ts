@@ -7,7 +7,8 @@ import { fail, signErrorUrl } from "@/lib/form-error";
 import { MAX_KIDS_PER_HOUSEHOLD, PAID_REWARD_TYPES, REWARD_LIMITS } from "@/lib/payout-rules";
 import { isUuid } from "@/lib/ids";
 import { sql } from "@/lib/db";
-import { ensureHousehold } from "@/lib/ensure-household";
+import { ensureHousehold, familyCode as newFamilyCode } from "@/lib/ensure-household";
+import { claimAttempts } from "@/lib/rate-limit";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { costCents } from "@/lib/rates";
 import { recheckHousehold } from "@/lib/check-unlocks";
@@ -538,6 +539,51 @@ export async function updateReward(formData: FormData) {
   // P199: the editor came back open from a failed save, so the address still carries that old ?error=.
   // After a good save, go to the plain reward page (same reward anchor) so a reload does not show it again.
   if (formData.get("clear_error") === "1" && isUuid(rewardId)) redirect(`/parent/reward/new#reward-${rewardId}`);
+}
+
+/** P258: how many new family codes one family can make per day. */
+const FAMILY_CODE_ROTATIONS_PER_DAY = 5;
+
+/**
+ * P258: a parent replaces their family code (it was shared too widely). The old code stops working at once:
+ * kid sign-in looks the household up by its current code. Kids with a username sign in without the family
+ * code and are not affected. Only the signed-in parent's own household is changed (the id comes from their
+ * session, never from the form).
+ */
+export async function rotateFamilyCode() {
+  const household = await householdOfUser();
+  await ensureSchema();
+  const back = "/parent/settings";
+  const claim = await claimAttempts([
+    { key: `famcode:${household.household_id}`, max: FAMILY_CODE_ROTATIONS_PER_DAY, windowSeconds: 86400 }
+  ]);
+  if (claim.over) {
+    fail(back, `You can make a new family code up to ${FAMILY_CODE_ROTATIONS_PER_DAY} times a day. Try again tomorrow.`);
+  }
+  const db = sql();
+  let made = false;
+  for (let attempt = 0; attempt < 5 && !made; attempt++) {
+    try {
+      const rows = await db`
+        UPDATE households
+        SET family_code = ${newFamilyCode()}
+        WHERE id = ${household.household_id}::uuid
+          AND parent_user_id = ${household.user_id}::uuid
+        RETURNING id
+      `;
+      made = !!rows[0];
+      if (!made) break;
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+    }
+  }
+  if (!made) {
+    await claim.release();
+    fail(back, "Could not make a new family code. Try again.");
+  }
+  revalidatePath(back);
+  // Only a fixed word travels in the URL, never the code.
+  redirect(`${back}?famcode=new`);
 }
 
 export async function updateParentName(formData: FormData) {
