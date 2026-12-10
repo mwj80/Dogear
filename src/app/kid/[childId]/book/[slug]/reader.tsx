@@ -93,7 +93,7 @@ const SIZES = [80, 100, 110, 130, 150];
 // M8: these two files come from public CDNs and run with the kid's or parent's session. Each load
 // carries the file's SHA-384 hash, so the browser refuses a changed file. Both CDNs send
 // Access-Control-Allow-Origin: *, which the integrity check needs. The versions are pinned in the
-// URLs. To upgrade one, change the URL and its hash together.
+// URLs. To upgrade one, change the URL and its hash together, and the matching script-src entry in next.config.ts (P260).
 const JSZIP_URL = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
 const JSZIP_SRI = "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG";
 const EPUBJS_URL = "https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js";
