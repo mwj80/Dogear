@@ -320,6 +320,9 @@ export async function removeAssignment(formData: FormData) {
 /** P244: makes the class's join code, or replaces it with a new one ("New join code"). The old code stops working at
  *  once (it is no longer stored anywhere); students already in the class stay enrolled (enrollments are not touched).
  *  Only the teacher who owns the class can do this. */
+/** P272: new join codes per class per 24 hours (same as the family code, P258). */
+const JOIN_CODE_ROTATIONS_PER_DAY = 5;
+
 export async function createJoinCode(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
@@ -333,6 +336,16 @@ export async function createJoinCode(formData: FormData) {
     WHERE id = ${classId}::uuid AND teacher_user_id = ${teacher.user_id}::uuid
     LIMIT 1
   `) as { had_code: boolean }[];
+  // P272 (Matt): at most JOIN_CODE_ROTATIONS_PER_DAY new join codes per class in 24 hours, like the family code
+  // (P258). The slot is taken only for the teacher's OWN class (checked above), so nobody can use up another
+  // teacher's allowance, and it is given back when no code was made.
+  if (!before[0]) return;
+  const claim = await claimAttempts([
+    { key: `joincode:${classId}`, max: JOIN_CODE_ROTATIONS_PER_DAY, windowSeconds: 86400 }
+  ]);
+  if (claim.over) {
+    fail(back, `You can make a new join code for this class up to ${JOIN_CODE_ROTATIONS_PER_DAY} times a day. Try again tomorrow.`);
+  }
   let made = false;
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = newClassCode();
@@ -350,6 +363,10 @@ export async function createJoinCode(formData: FormData) {
       const message = err instanceof Error ? err.message : String(err);
       if (!message.includes("classes_code_unique")) throw err;
     }
+  }
+  if (!made) {
+    await claim.release();
+    fail(back, "Could not make a new join code. Try again.");
   }
   revalidatePath("/teacher");
   revalidatePath(back);
