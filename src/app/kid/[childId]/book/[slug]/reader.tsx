@@ -271,6 +271,11 @@ export default function Reader({
   // "Loading pages…" until then, so kids know when turns start counting.
   const [pagesReady, setPagesReady] = useState(false);
   const movedRef = useRef(false);
+  // P241: true once this tab turned a page since it was last shown (opened, or became visible again).
+  // The saves that are not a page turn (leaving, hiding, closing, the credit tick) send the saved
+  // spot only while it is true, so an old background tab can no longer put a stale spot back over a
+  // newer one saved from another tab. A page turn's own save always sends its spot, as before.
+  const turnedSinceShownRef = useRef(false);
   const dirRef = useRef<1 | -1>(1);
   const turningRef = useRef(false);
   const layoutUntilRef = useRef(0);
@@ -995,6 +1000,7 @@ export default function Reader({
           // Focus on/off re-flows the page. Those relocations are not reading.
           if (!turningRef.current && Date.now() < layoutUntilRef.current) return;
           movedRef.current = true;
+          if (turningRef.current) turnedSinceShownRef.current = true;
           const idx = bookRef.current.locations.locationFromCfi(cfi);
           const at = Number.isFinite(idx) ? Math.max(0, idx) : 0;
           const length = bookRef.current.locations.length() || 1;
@@ -1187,6 +1193,7 @@ export default function Reader({
               allowanceMsRef.current = Math.max(allowanceMsRef.current, 60000 * (earlyFurthest - openIdx));
             }
             movedRef.current = true;
+            turnedSinceShownRef.current = true;
           }
           creditedMaxRef.current = startLocationAtOpen;
           newPagesRef.current = 0;
@@ -1306,7 +1313,7 @@ export default function Reader({
         bookId,
         maxLocation: creditedMaxRef.current,
         totalLocations: bookRef.current?.locations.length() || 1,
-        currentCfi: movedRef.current ? lastCfiRef.current ?? undefined : undefined
+        currentCfi: movedRef.current && turnedSinceShownRef.current ? lastCfiRef.current ?? undefined : undefined
       };
     }
 
@@ -1378,6 +1385,8 @@ export default function Reader({
       if (!childId) return;
       const body = JSON.stringify(payload());
       navigator.sendBeacon("/api/progress", new Blob([body], { type: "application/json" }));
+      // P241: this tab's spot has now been sent; it is not sent again until the tab turns another page.
+      turnedSinceShownRef.current = false;
     }
 
     creditRef.current = credit;
@@ -1385,7 +1394,10 @@ export default function Reader({
 
     function onVisibility() {
       if (document.visibilityState === "hidden") { storeLiveEnd(); flush(); }
-      else visibleFromRef.current = Date.now();
+      else {
+        visibleFromRef.current = Date.now();
+        turnedSinceShownRef.current = false;
+      }
     }
     function persistSpl() {
       storeSpl();
@@ -1440,7 +1452,7 @@ export default function Reader({
             bookId,
             maxLocation: creditedMaxRef.current,
             totalLocations: bookRef.current?.locations.length() || initialTotal || 1,
-            currentCfi: movedRef.current ? lastCfiRef.current ?? undefined : undefined
+            currentCfi: movedRef.current && turnedSinceShownRef.current ? lastCfiRef.current ?? undefined : undefined
           });
         }
       } finally {
