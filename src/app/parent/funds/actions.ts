@@ -17,37 +17,50 @@ const CHECKOUT_EXPIRES_SECONDS = 32 * 60;
 /** P190: checkouts a family may start (Stripe session created) per hour and per day. A cancel and
  *  a new try stays well inside this; a script opening dozens does not. */
 const CHECKOUT_LIMITS = { perHour: 10, perDay: 30 } as const;
-/** How many sessions per status the open-checkout scan reads before it gives up (fails closed). */
-const SESSION_SCAN_MAX = 500;
+/** P243: most checkouts one family's pre-check reads (the per-day start limit is 30, so this is never reached in
+ *  normal use). Past it the check fails closed, as before. */
+const SESSION_SCAN_MAX = 60;
+
+/** P243: every Checkout session LitLoot opens is noted under its family (in kid_sign_in_attempts, the shared
+ *  key + time table; rows older than a day are pruned, which matches the 24 h window read here). */
+function checkoutSessionKeyPrefix(householdId: string) {
+  return `cosess:${householdId}:`;
+}
 
 /**
  * Money from this household's Checkout sessions of the last day that Stripe has
  * taken or may still take, but that is not in the ledger yet. Open sessions are
  * expired (one open checkout per new family); a session that can't be expired
  * any more, or is complete and paid without a ledger row, counts.
- * P190: returns null when the scan could not be completed (Stripe could not be listed, or there
- * were more than SESSION_SCAN_MAX sessions to read). The caller then fails closed for the cap.
+ * P190: returns null when the scan could not be completed. The caller then fails closed for the cap.
+ * P243: reads only this family's own sessions (noted when each one was opened), not every LitLoot checkout of
+ * the day. Before, the scan listed all sessions site-wide and gave up past 500 per status, which would have
+ * stopped every new family from adding funds once LitLoot had more than 500 checkouts in a day.
  */
 async function unlandedCheckoutCents(householdId: string): Promise<number | null> {
   try {
-    const since = Math.floor(Date.now() / 1000) - 24 * 3600;
+    const prefix = checkoutSessionKeyPrefix(householdId);
+    const noted = (await sql()`
+      SELECT DISTINCT substr(key, ${prefix.length + 1}) AS sid
+      FROM kid_sign_in_attempts
+      WHERE left(key, ${prefix.length}) = ${prefix}
+        AND created_at > now() - interval '24 hours'
+    `) as { sid: string }[];
+    if (noted.length > SESSION_SCAN_MAX) return null;
     let cents = 0;
     const paid: { id: string; cents: number }[] = [];
-    for (const status of ["open", "complete"] as const) {
-      let seen = 0;
-      for await (const s of stripe().checkout.sessions.list({ status, created: { gte: since }, limit: 100 })) {
-        if (++seen > SESSION_SCAN_MAX) return null;
-        if (s.metadata?.household_id !== householdId) continue;
-        const amount = Number(s.amount_total ?? 0);
-        if (status === "open") {
-          try {
-            await stripe().checkout.sessions.expire(s.id);
-          } catch {
-            cents += amount;
-          }
-        } else if (s.payment_status === "paid") {
-          paid.push({ id: s.id, cents: amount });
+    for (const { sid } of noted) {
+      const s = await stripe().checkout.sessions.retrieve(sid);
+      if (s.metadata?.household_id !== householdId) continue;
+      const amount = Number(s.amount_total ?? 0);
+      if (s.status === "open") {
+        try {
+          await stripe().checkout.sessions.expire(s.id);
+        } catch {
+          cents += amount;
         }
+      } else if (s.status === "complete" && s.payment_status === "paid") {
+        paid.push({ id: s.id, cents: amount });
       }
     }
     if (paid.length) {
@@ -168,6 +181,16 @@ export async function createCheckoutSession(formData: FormData) {
     console.error("checkout session create failed", e instanceof Error ? e.message : e);
     await limit.release().catch(() => {});
     redirect("/parent/funds?error=stripe_down");
+  }
+
+  // P243: note the session under this family so the next pre-check reads only this family's checkouts. If it
+  // cannot be noted, the session is closed again and nothing is opened (fail closed, like the check itself).
+  try {
+    await sql()`INSERT INTO kid_sign_in_attempts (key) VALUES (${checkoutSessionKeyPrefix(household.household_id) + session.id})`;
+  } catch (e) {
+    console.error("checkout session note failed", e instanceof Error ? e.message : e);
+    await stripe().checkout.sessions.expire(session.id).catch(() => {});
+    redirect("/parent/funds?error=checkcheck");
   }
 
   if (!session.url) redirect("/parent/funds?error=stripe");
