@@ -12,6 +12,7 @@ import { streakEndingToday } from "@/lib/check-unlocks";
 import { dayIn } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
 import Reader from "./reader";
+import { OfflineBook } from "./offline-book";
 import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 
 export async function generateMetadata({
@@ -169,11 +170,16 @@ export default async function BookPage({
     };
   });
 
+  const epubPath = localEpubPath(slug) || book.epub_path;
+  const startCfi = (progress[0] as { current_cfi?: string } | undefined)?.current_cfi ?? null;
+  const initialTotal = Number((progress[0] as { total_locations?: number } | undefined)?.total_locations ?? 0);
+  const ownSession = (await readKidSession()) === kid.id;
+
   return (
     <main className="narrow">
       <header className="top">
         <Link href={`/kid/${kid.id}`}>Kid Home</Link>
-        {(await readKidSession()) === kid.id && (
+        {ownSession && (
           <form action={signOutKid}>
             <button type="submit" style={{ background: "none", border: "none", color: "#fff", cursor: "pointer", font: "inherit", padding: "0 0.4rem", minHeight: "44px" }}>Sign out</button>
           </form>
@@ -186,10 +192,10 @@ export default async function BookPage({
       <Reader
         childId={kid.id}
         bookId={book.id}
-        epubPath={localEpubPath(slug) || book.epub_path}
+        epubPath={epubPath}
         startLocation={startLocation}
-        startCfi={(progress[0] as { current_cfi?: string } | undefined)?.current_cfi ?? null}
-        initialTotal={Number((progress[0] as { total_locations?: number } | undefined)?.total_locations ?? 0)}
+        startCfi={startCfi}
+        initialTotal={initialTotal}
         readThis={readThis}
         readAcross={readAcross}
         todayPages={anyByDay.get(today) ?? 0}
@@ -202,6 +208,13 @@ export default async function BookPage({
         today={today}
       />
       <p className="muted">{GOAL_PAGES_NOTE}</p>
+      {/* P263: only the kid themself (not a parent viewing the page) lists the book for offline reading. */}
+      {ownSession && (
+        <OfflineBook
+          kid={kid.id}
+          book={{ bookId: book.id, slug, title: book.title, author: book.author, epubPath, startLocation, startCfi, initialTotal, readThis, readAcross, today }}
+        />
+      )}
     </main>
   );
 }
