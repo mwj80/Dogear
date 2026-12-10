@@ -70,6 +70,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Book not in your library" }, { status: 403 });
     }
 
+    // P249: every file served counts against a generous per-account and per-address hourly limit (see
+    // OUTBOUND_LIMITS.file). A limiter failure lets the request through, like the other outbound limits.
+    if (!(await allowOutbound("file"))) {
+      return NextResponse.json({ error: "Too many book downloads. Try again in a little while." }, { status: 429 });
+    }
+
     // Serve a copy we already stored
     const stored = await db`
       SELECT content FROM book_files WHERE url = ${url} LIMIT 1
