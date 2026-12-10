@@ -9,13 +9,14 @@ import { claimAttempts, pruneOldAttempts } from "./rate-limit";
  * credit tick, once when the book opens, and sends one beacon when the tab is hidden or closed. The page-counting
  * harness (prompts/193-p251-harness/rate-p251.mjs, the real reader.tsx) measured the worst single tab at 1,423
  * requests in 10 minutes: a page clicked exactly every 401 ms for 12 minutes; at one page a second it is about 600.
- * Since each turn makes at most one save, several tabs together can only add up to the kid's own click rate, so
- * 6,000 in 10 minutes (10 a second, sustained for 10 minutes) is out of reach of a person and still stops a loop.
+ * Since each turn makes at most one save, several tabs together can only add up to the kid's own click rate.
+ * P253 (Matt): tightened from 6,000 to 3,000 in 10 minutes (5 a second, sustained for 10 minutes), still over
+ * twice the worst single tab, so honest reading never reaches it, and a loop is stopped twice as soon.
  * Over the cap a request is answered softly (the action returns no unlocks, the beacon route answers 429, which
  * sendBeacon ignores) and nothing is saved; the next accepted save carries the same furthest spot.
  * If the limiter itself fails, the save goes through (a database hiccup must not stop reading).
  */
-export const PROGRESS_SAVE_LIMIT = { max: 6000, windowSeconds: 600 };
+export const PROGRESS_SAVE_LIMIT = { max: 3000, windowSeconds: 600 };
 
 /** Share of accepted saves that also clear limiter rows older than a day (sign-ins do the same at 10%). */
 const PRUNE_SHARE = 0.02;
