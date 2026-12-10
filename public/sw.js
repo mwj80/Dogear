@@ -16,9 +16,36 @@
 //   check. A stored copy with no valid marker is deleted.
 // - The owner of a request is taken from the page that asked (/kid/<id>/... or /parent/...). A page we cannot
 //   place gets no cache at all.
+//
+// P263 (cold-start offline reading, kids only):
+// - The app shell for offline use is the static page /kid/offline (no personal data; fetched with no cookies). A kid's
+//   copy of it, the list of that kid's offline books (title, author, book address, last counted spot) and the queue of
+//   reading saves made while offline are stored per owner in DATA under /__lit-data/k:<kid id>/..., with the same
+//   rules as the book copies: written only after /api/session confirms that kid is signed in, served offline only
+//   before that kid's "until", deleted when someone else is signed in, when the time has passed, and at sign-out.
+// - Offline, opening "/", /kid/sign-in, /kid/<id> or /kid/<id>/book/<slug> gets that shell (or, for "/" and the
+//   sign-in page, a redirect to the one kid with a valid sign-in on this device). Every other kid page (the shop,
+//   rewards, delete) gets a fixed "You're offline" page, so nothing about money is ever shown or acted on from a copy.
+//   Online, these navigations go to the network exactly as before; the stored shell is used only if the network fails.
+// - The site's own script and style files the shell needs, and the two pinned reader libraries (JSZip, epub.js,
+//   still checked against their SRI hashes by the page), are kept in APP (public files, nothing personal).
+// - A reading save (the reader's server action or its /api/progress beacon) that cannot reach the server is kept in
+//   the kid's queue: one entry per book holding the highest counted spot and the latest place. When that kid is seen
+//   signed in online again, each entry is sent once to /api/progress, the same route the reader's beacon uses. The
+//   server's credit rules are unchanged: a save can never count more than the server allows, and sending the same
+//   entry again counts nothing more.
 const CACHE = "litloot-epubs-v4"; // book copies, keyed per owner
 const SESS = "litloot-epubs-session-v4"; // one small marker per owner: until when offline reading is allowed
 const PUBLIC = "litloot-public-books-v4"; // the free books LitLoot ships as static files (nothing private)
+const DATA = "litloot-epubs-offline-v1"; // P263: per-kid shell copy, offline book list and save queue
+const APP = "litloot-app-v1"; // P263: the shell's script/style files and the two reader libraries (public)
+const DATA_PREFIX = "/__lit-data/";
+const SHELL_PATH = "/kid/offline";
+const LIBS = [
+  "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
+  "https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"
+];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BOOKS = 8; // per owner
 const BOOK_PREFIX = "/__lit/";
 const MARK_PREFIX = "/__lit-session/";
@@ -33,7 +60,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SESS && k !== PUBLIC).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => ![CACHE, SESS, PUBLIC, DATA, APP].includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -49,7 +76,20 @@ const ownerOfKey = (req, prefix) => {
 async function setMarker(owner, until) {
   if (!owner || !Number.isFinite(until)) return;
   const c = await caches.open(SESS);
-  await c.put(markKey(owner), new Response(JSON.stringify({ until }), { headers: { "content-type": "application/json" } }));
+  // P263: "seen" (when the server last confirmed this owner) picks the kid for an offline cold start.
+  await c.put(markKey(owner), new Response(JSON.stringify({ until, seen: Date.now() }), { headers: { "content-type": "application/json" } }));
+}
+
+async function readMarker(owner) {
+  const c = await caches.open(SESS);
+  const r = await c.match(markKey(owner));
+  if (!r) return null;
+  try {
+    const j = await r.json();
+    return typeof j.until === "number" ? j : null;
+  } catch {
+    return null;
+  }
 }
 
 async function markerValid(owner) {
@@ -76,6 +116,11 @@ async function ownersPresent() {
     const o = ownerOfKey(k, MARK_PREFIX);
     if (o) out.add(o);
   }
+  const data = await caches.open(DATA);
+  for (const k of await data.keys()) {
+    const o = ownerOfKey(k, DATA_PREFIX);
+    if (o) out.add(o);
+  }
   return out;
 }
 
@@ -86,6 +131,10 @@ async function dropOwner(owner) {
   }
   const marks = await caches.open(SESS);
   await marks.delete(markKey(owner));
+  const data = await caches.open(DATA);
+  for (const k of await data.keys()) {
+    if (ownerOfKey(k, DATA_PREFIX) === owner) await data.delete(k);
+  }
 }
 
 async function tellPages(msg) {
@@ -230,11 +279,353 @@ async function handlePublic(req) {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// P263: cold-start offline reading for a kid (see the header).
+
+const dataKey = (owner, part) => new Request(origin() + DATA_PREFIX + owner + "/" + part);
+const partOfKey = (req) => {
+  const p = new URL(req.url).pathname.slice(DATA_PREFIX.length);
+  const i = p.indexOf("/");
+  return i < 0 ? "" : p.slice(i + 1);
+};
+const jsonResponse = (obj) =>
+  new Response(JSON.stringify(obj), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+async function readJson(cache, key) {
+  const r = await cache.match(key);
+  if (!r) return null;
+  try {
+    return await r.json();
+  } catch {
+    return null;
+  }
+}
+
+/** Anything kept for an owner whose offline time has passed (or who has no marker) is deleted. */
+async function sweepExpired() {
+  for (const o of await ownersPresent()) {
+    const m = await readMarker(o);
+    if (!m || Date.now() >= m.until) {
+      await dropOwner(o);
+      await tellPages({ type: "litloot-drop", owner: o });
+    }
+  }
+}
+
+async function hasShell(owner) {
+  const data = await caches.open(DATA);
+  return !!(await data.match(dataKey(owner, "shell")));
+}
+
+/** The kid an offline cold start opens: the one with a valid sign-in on this device the server confirmed last. */
+async function offlineKid() {
+  await sweepExpired();
+  let best = null;
+  for (const o of await ownersPresent()) {
+    if (!o.startsWith("k:")) continue;
+    const m = await readMarker(o);
+    if (!m || Date.now() >= m.until || !(await hasShell(o))) continue;
+    if (!best || (m.seen || 0) > best.seen) best = { id: o.slice(2), seen: m.seen || 0 };
+  }
+  return best ? best.id : null;
+}
+
+const SHELL_REFRESH_MS = 60 * 60 * 1000;
+
+/** Stores this kid's copy of the static shell page and the public files it needs. */
+async function storeShell(owner) {
+  const data = await caches.open(DATA);
+  const old = await data.match(dataKey(owner, "shell"));
+  if (old && Date.now() - Number(old.headers.get("x-litloot-stored") || 0) < SHELL_REFRESH_MS) return;
+  let res;
+  try {
+    // No cookies: the shell is the same static page for everyone and carries nothing about the kid.
+    res = await fetch(SHELL_PATH, { credentials: "omit", cache: "no-store", redirect: "error" });
+  } catch {
+    return;
+  }
+  if (!res.ok || !(res.headers.get("content-type") || "").includes("text/html")) return;
+  const html = await res.text();
+  const assets = new Set();
+  for (const m of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"\\]+)"/g)) assets.add(m[1].replace(/&amp;/g, "&"));
+  for (const m of html.matchAll(/static\/(?:chunks|css|media)\/[A-Za-z0-9_\-/.%~]+?\.(?:js|css|woff2)/g)) assets.add("/_next/" + m[0]);
+  const app = await caches.open(APP);
+  for (const a of assets) {
+    if (await app.match(origin() + a)) continue;
+    try {
+      const r = await fetch(a, { credentials: "omit" });
+      if (r.ok) await app.put(origin() + a, r);
+    } catch {
+      return; // went offline part-way: keep the previous shell
+    }
+  }
+  for (const lib of LIBS) {
+    if (await app.match(lib)) continue;
+    try {
+      const r = await fetch(lib, { mode: "cors", credentials: "omit" });
+      if (r.ok) await app.put(lib, r);
+    } catch {
+      return;
+    }
+  }
+  const keep = new Set([...[...assets].map((a) => origin() + a), ...LIBS]);
+  for (const k of await app.keys()) if (!keep.has(k.url)) await app.delete(k); // files of older builds
+  const headers = { "content-type": "text/html; charset=utf-8", "x-litloot-stored": String(Date.now()) };
+  const csp = res.headers.get("content-security-policy");
+  if (csp) headers["content-security-policy"] = csp;
+  for (const o of await ownersPresent()) {
+    if (o.startsWith("k:")) await data.put(dataKey(o, "shell"), new Response(html, { headers }));
+  }
+}
+
+const str = (v, max) => (typeof v === "string" && v.length <= max ? v : null);
+const num = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+
+/** An online kid book page lists its book for offline use. Stored only if the server says this kid is signed in. */
+async function registerBook(d) {
+  const b = d && d.book;
+  if (!b || !UUID_RE.test(String(d.kid || "")) || !UUID_RE.test(String(b.bookId || ""))) return;
+  const slug = str(b.slug, 200);
+  const epubPath = str(b.epubPath, 1000);
+  if (!slug || !/^[A-Za-z0-9._-]+$/.test(slug) || !epubPath || !epubPath.startsWith("/") || epubPath.startsWith("//")) return;
+  const sess = await checkSession();
+  if (!sess) return;
+  await reconcile(sess);
+  if (!sess.kid || sess.kid !== String(d.kid).toLowerCase()) return;
+  const owner = "k:" + sess.kid;
+  await setMarker(owner, sess.kidUntil);
+  const entry = {
+    bookId: String(b.bookId).toLowerCase(),
+    slug,
+    title: str(b.title, 500) || "",
+    author: str(b.author, 500) || "",
+    epubPath,
+    startLocation: num(b.startLocation),
+    startCfi: str(b.startCfi, 2000),
+    initialTotal: num(b.initialTotal),
+    readThis: num(b.readThis),
+    readAcross: num(b.readAcross),
+    today: str(b.today, 20) || "",
+    at: Date.now()
+  };
+  const data = await caches.open(DATA);
+  await data.put(dataKey(owner, "book/" + entry.bookId), jsonResponse(entry));
+  const mine = (await data.keys()).filter((k) => ownerOfKey(k, DATA_PREFIX) === owner && partOfKey(k).startsWith("book/"));
+  if (mine.length > MAX_BOOKS * 2) await Promise.all(mine.slice(0, mine.length - MAX_BOOKS * 2).map((k) => data.delete(k)));
+  await storeShell(owner);
+  await syncQueue(sess);
+}
+
+async function epubStored(owner, epubPath) {
+  const url = origin() + epubPath;
+  if (new URL(url).pathname === "/api/epub") return !!(await (await caches.open(CACHE)).match(bookKey(owner, url)));
+  if (epubPath.endsWith(".epub")) return !!(await (await caches.open(PUBLIC)).match(url));
+  return false;
+}
+
+/** The shell asks for its kid's offline books. Only the page's own kid, only while that kid is signed in. */
+async function handleShelf(event) {
+  const none = (online) => jsonResponse({ kid: null, books: [], online });
+  const ctx = await pageOwner(event);
+  if (!ctx || ctx.kind !== "kid") return none(false);
+  const owner = "k:" + ctx.id;
+  const sess = await checkSession();
+  if (sess) {
+    await reconcile(sess);
+    if (sess.kid !== ctx.id) return none(true);
+    await setMarker(owner, sess.kidUntil);
+    await syncQueue(sess);
+  } else {
+    await sweepExpired();
+    if (!(await markerValid(owner))) return none(false);
+  }
+  const data = await caches.open(DATA);
+  const books = [];
+  for (const k of await data.keys()) {
+    if (ownerOfKey(k, DATA_PREFIX) !== owner || !partOfKey(k).startsWith("book/")) continue;
+    const e = await readJson(data, k);
+    if (!e || !(await epubStored(owner, e.epubPath))) continue;
+    const q = await readJson(data, dataKey(owner, "queue/" + e.bookId));
+    if (q) {
+      e.startLocation = Math.max(e.startLocation, num(q.maxLocation));
+      if (q.currentCfi) e.startCfi = q.currentCfi;
+    }
+    books.push(e);
+  }
+  books.sort((a, b) => b.at - a.at);
+  return jsonResponse({ kid: ctx.id, books, online: !!sess });
+}
+
+// ---- reading saves made while offline --------------------------------------------------------------------------
+
+const SAVE_KEYS = new Set(["childId", "bookId", "maxLocation", "totalLocations", "currentCfi"]);
+
+/** Keeps a reading save that could not reach the server. Anything that is not exactly a reader save is ignored. */
+async function queueSave(event, kind, text) {
+  const ctx = await pageOwner(event);
+  if (!ctx || ctx.kind !== "kid") return;
+  let p = JSON.parse(text);
+  if (kind === "action") p = Array.isArray(p) && p.length === 1 ? p[0] : null;
+  if (!p || typeof p !== "object" || Array.isArray(p)) return;
+  for (const k of Object.keys(p)) if (!SAVE_KEYS.has(k)) return;
+  if (String(p.childId).toLowerCase() !== ctx.id || !UUID_RE.test(String(p.bookId || ""))) return;
+  if (typeof p.maxLocation !== "number" || !Number.isFinite(p.maxLocation)) return;
+  if (typeof p.totalLocations !== "number" || !Number.isFinite(p.totalLocations)) return;
+  const owner = "k:" + ctx.id;
+  if (!(await markerValid(owner))) return;
+  const bookId = String(p.bookId).toLowerCase();
+  const cfi = typeof p.currentCfi === "string" && p.currentCfi.startsWith("epubcfi(") && p.currentCfi.length <= 2000 ? p.currentCfi : null;
+  const data = await caches.open(DATA);
+  const key = dataKey(owner, "queue/" + bookId);
+  const prev = await readJson(data, key);
+  // One entry per book. The reader always sends its highest counted spot, so the highest one sent supersedes the rest.
+  const entry = {
+    childId: ctx.id,
+    bookId,
+    maxLocation: Math.max(num(prev && prev.maxLocation), num(p.maxLocation)),
+    totalLocations: Math.max(num(prev && prev.totalLocations), num(p.totalLocations)),
+    currentCfi: cfi || (prev && prev.currentCfi) || null,
+    rev: ((prev && prev.rev) || 0) + 1
+  };
+  await data.put(key, jsonResponse(entry));
+}
+
+async function handleSavePost(event, kind) {
+  const copy = event.request.clone();
+  try {
+    return await fetch(event.request);
+  } catch {
+    try {
+      await queueSave(event, kind, await copy.text());
+    } catch {
+      // not a save we understand: dropped, as before
+    }
+    return Response.error(); // the page sees the same network failure it sees today
+  }
+}
+
+let syncing = null;
+/** Sends the signed-in kid's queued saves once each to /api/progress (the reader's beacon route). */
+function syncQueue(sess) {
+  if (!sess || !sess.kid) return Promise.resolve();
+  if (syncing) return syncing;
+  syncing = (async () => {
+    const owner = "k:" + sess.kid;
+    const data = await caches.open(DATA);
+    for (const k of await data.keys()) {
+      if (ownerOfKey(k, DATA_PREFIX) !== owner || !partOfKey(k).startsWith("queue/")) continue;
+      const e = await readJson(data, k);
+      if (!e) {
+        await data.delete(k);
+        continue;
+      }
+      const body = { childId: e.childId, bookId: e.bookId, maxLocation: e.maxLocation, totalLocations: e.totalLocations };
+      if (e.currentCfi) body.currentCfi = e.currentCfi;
+      let r;
+      try {
+        r = await fetch("/api/progress", {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body)
+        });
+      } catch {
+        break; // offline again: keep everything for later
+      }
+      if (r.status === 429 || r.status >= 500) break; // try again later
+      const now = await readJson(data, k);
+      if (now && now.rev === e.rev) await data.delete(k); // a newer save arrived meanwhile: keep that one
+    }
+  })().finally(() => {
+    syncing = null;
+  });
+  return syncing;
+}
+
+async function syncNow() {
+  const sess = await checkSession();
+  if (!sess) {
+    await sweepExpired();
+    return;
+  }
+  await reconcile(sess);
+  await syncQueue(sess);
+}
+
+self.addEventListener("message", (event) => {
+  const d = event.data;
+  if (!d || typeof d !== "object") return;
+  if (d.type === "litloot-offline-book") event.waitUntil(registerBook(d));
+  else if (d.type === "litloot-sync") event.waitUntil(syncNow());
+});
+
+// ---- navigations --------------------------------------------------------------------------------------------------
+
+const OFFLINE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline · LitLoot</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.5"><h1>You’re offline</h1><p>This part of LitLoot needs an internet connection. Nothing here is shown or changed while you’re offline.</p><p>Books you opened on this device while signed in can still be read from <a href="/">Kid Home</a>.</p></body></html>`;
+const offlinePage = () =>
+  new Response(OFFLINE_HTML, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+
+const KID_PAGE = /^\/kid\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/.*)?$/i;
+const handlesNavigation = (path) => path === "/" || path === "/kid/sign-in" || KID_PAGE.test(path);
+
+async function offlineNavigation(url) {
+  await sweepExpired();
+  const path = url.pathname;
+  if (path === "/" || path === "/kid/sign-in") {
+    const kid = await offlineKid();
+    return kid ? Response.redirect(origin() + "/kid/" + kid, 302) : offlinePage();
+  }
+  const m = KID_PAGE.exec(path);
+  if (!m) return offlinePage();
+  const rest = m[2] || "";
+  // Only Kid Home and the reader are offered offline; the shop, rewards and everything else get the fixed page.
+  if (!(rest === "" || rest === "/" || /^\/book\/[A-Za-z0-9._-]+\/?$/.test(rest))) return offlinePage();
+  const owner = "k:" + m[1].toLowerCase();
+  if (!(await markerValid(owner))) return offlinePage();
+  const shell = await (await caches.open(DATA)).match(dataKey(owner, "shell"));
+  if (!shell) return offlinePage();
+  const headers = new Headers(shell.headers);
+  headers.set("cache-control", "no-store");
+  headers.delete("x-litloot-stored");
+  return new Response(await shell.blob(), { status: 200, headers });
+}
+
+async function handleNavigation(event) {
+  try {
+    return await fetch(event.request); // online: exactly what the server answers
+  } catch {
+    return offlineNavigation(new URL(event.request.url));
+  }
+}
+
+async function fromApp(req) {
+  const hit = await (await caches.open(APP)).match(req.url);
+  if (hit) return hit;
+  return fetch(req);
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
   const url = new URL(req.url);
+  if (req.method === "POST") {
+    if (url.origin !== origin()) return;
+    if (url.pathname === "/api/progress") event.respondWith(handleSavePost(event, "beacon"));
+    else if (req.headers.has("next-action") && /^\/kid\/[0-9a-f-]{36}\/book\//i.test(url.pathname)) event.respondWith(handleSavePost(event, "action"));
+    return;
+  }
+  if (req.method !== "GET") return;
+  if (LIBS.includes(req.url)) {
+    event.respondWith(fromApp(req));
+    return;
+  }
   if (url.origin !== origin()) return;
+  if (req.mode === "navigate") {
+    if (handlesNavigation(url.pathname)) event.respondWith(handleNavigation(event));
+    return;
+  }
   if (url.pathname === "/api/epub") event.respondWith(handleBook(event));
   else if (url.pathname.endsWith(".epub")) event.respondWith(handlePublic(req));
+  else if (url.pathname === "/__lit-offline/shelf") event.respondWith(handleShelf(event));
+  else if (url.pathname.startsWith("/_next/static/")) event.respondWith(fromApp(req));
 });
