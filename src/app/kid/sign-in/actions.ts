@@ -110,12 +110,16 @@ export async function signInKid(formData: FormData) {
   }
 
   const famKey = `fam:${familyCode}`;
-  await checkCap(db, famKey, back);
-
   const house = await db`
     SELECT id FROM households WHERE family_code = ${familyCode} LIMIT 1
   `;
   const householdId = (house[0] as { id: string } | undefined)?.id;
+  // P270: the per-code cap (30 wrong tries an hour) is checked only when this browser is NOT a remembered device
+  // of this family. Anyone who knows the code can use up that cap; the family's own remembered device must still
+  // work when a kid types the family code by hand (it has its own 10-per-hour PIN cap below, like P149).
+  // Same answer for an unknown code as before; the per-address gate above still applies to everyone.
+  const rememberedHere = deviceForHousehold(await readFamilyDevice(), householdId);
+  if (!rememberedHere) await checkCap(db, famKey, back);
   if (!householdId) return fail(db, ipKey, back, famKey);
 
   const kids = await db`
@@ -130,7 +134,7 @@ export async function signInKid(formData: FormData) {
   const kid = kids[0] as { id: string; pin_hash: string } | undefined;
   if (!kid) return fail(db, ipKey, back, famKey);
 
-  const remembered = deviceForHousehold(await readFamilyDevice(), householdId);
+  const remembered = rememberedHere;
   if (remembered) {
     const claim = await devicePinGate(remembered.deviceId, back);
     if (!pinsMatch(pin, kid.pin_hash)) return fail(db, ipKey, back, `dev:${remembered.deviceId}`);
