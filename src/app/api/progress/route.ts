@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { saveProgressCore } from "@/lib/progress";
 import { safeCfi } from "@/lib/reader-position";
+import { allowProgressSave } from "@/lib/progress-limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -29,6 +30,11 @@ export async function POST(request: Request) {
     await assertKidAccess(childId);
   } catch {
     return NextResponse.json({ ok: false }, { status: 401 });
+  }
+
+  // P251: per-kid cap on save requests (see progress-limit.ts); this route only gets the reader's close beacon.
+  if (!(await allowProgressSave(childId))) {
+    return NextResponse.json({ ok: false, limited: true }, { status: 429 });
   }
 
   const unlocked = await saveProgressCore({
