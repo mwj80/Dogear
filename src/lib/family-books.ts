@@ -65,7 +65,25 @@ export async function ensureFamilyBooksSchema(db: Db) {
   `;
 }
 
-export type AcquireOutcome = "free" | "paid" | "owned" | "short" | "frozen" | "missing";
+export type AcquireOutcome = "free" | "paid" | "owned" | "short" | "frozen" | "missing" | "kid_daily_cap";
+
+/** P255 (Matt): paid books a kid may buy for themself (kid is the buyer) per New York day. Parents are not capped;
+ *  the family's free books don't count. */
+export const KID_PAID_BOOKS_PER_DAY = 5;
+export const KID_DAILY_CAP_MESSAGE = `You bought ${KID_PAID_BOOKS_PER_DAY} books today. That's the most for one day, so you can buy more tomorrow! If you need a book today, ask your parent.`;
+
+/** Paid books this kid bought for themself today (New York day). */
+export async function kidPaidBooksToday(householdId: string, childId: string): Promise<number> {
+  const rows = await sql()`
+    SELECT count(*)::int AS n FROM family_books
+    WHERE household_id = ${householdId}::uuid
+      AND bought_by_child = ${childId}::uuid
+      AND purchased_by = 'self'
+      AND acquired_via = 'purchase'
+      AND created_at >= ((now() AT TIME ZONE 'America/New_York')::date)::timestamp AT TIME ZONE 'America/New_York'
+  `;
+  return Number((rows[0] as { n: number } | undefined)?.n ?? 0);
+}
 export type AcquireResult = { outcome: AcquireOutcome; balanceCents: number; freeLeft: number };
 
 /**
@@ -74,6 +92,10 @@ export type AcquireResult = { outcome: AcquireOutcome; balanceCents: number; fre
  * the same moment take turns (the second sees the counter and balance the first left). The (family, book) key means
  * a book is only ever taken or charged once. Every kid in the family gets it on their shelf. The ledger note stays
  * "Purchase: <title>" with no reward: check-unlocks (P193) relies on it to keep book money out of gift cards.
+ * P255: when a kid is the buyer and the book would cost money, it is added only while that kid has bought fewer than
+ * KID_PAID_BOOKS_PER_DAY paid books today. The kid's purchases take turns on a per-kid lock held for the whole
+ * transaction, and the count is read by the insert statement itself after that lock, so simultaneous requests cannot
+ * go past the cap. Parent purchases run exactly as before (no lock, no cap).
  */
 export async function acquireFamilyBook(opts: {
   householdId: string;
@@ -86,7 +108,9 @@ export async function acquireFamilyBook(opts: {
   const price = SHOP_BOOK_PRICE_CENTS;
   const free = FREE_FAMILY_BOOKS;
   const note = `Purchase: ${opts.title}`;
-  const rows = await db`
+  const kidBuyer = opts.by === "self" && !!opts.childId;
+  const kidCap = KID_PAID_BOOKS_PER_DAY;
+  const acquire = db`
     WITH h AS (
       SELECT id, pot_available_cents, frozen_at, free_books_used
       FROM households
@@ -102,6 +126,18 @@ export async function acquireFamilyBook(opts: {
       FROM h
       WHERE h.frozen_at IS NULL
         AND (h.free_books_used < ${free} OR h.pot_available_cents >= ${price})
+        AND (
+          ${kidBuyer} = false
+          OR h.free_books_used < ${free}
+          OR (
+            SELECT count(*) FROM family_books k
+            WHERE k.household_id = h.id
+              AND k.bought_by_child = ${opts.childId}::uuid
+              AND k.purchased_by = 'self'
+              AND k.acquired_via = 'purchase'
+              AND k.created_at >= ((now() AT TIME ZONE 'America/New_York')::date)::timestamp AT TIME ZONE 'America/New_York'
+          ) < ${kidCap}
+        )
       ON CONFLICT (household_id, book_id) DO NOTHING
       RETURNING acquired_via, price_cents
     ),
@@ -135,6 +171,16 @@ export async function acquireFamilyBook(opts: {
            (SELECT count(*) FROM shelf)::int AS shelved,
            (SELECT count(*) FROM led)::int AS ledgered
   `;
+  let rows: unknown[];
+  if (kidBuyer) {
+    const [, got] = await db.transaction([
+      db`SELECT pg_advisory_xact_lock(hashtext(${`kidbuy:${opts.childId}`}))`,
+      acquire
+    ]);
+    rows = got as unknown[];
+  } else {
+    rows = await acquire;
+  }
   const r = rows[0] as { via: string | null; pot_after: number | null; free_after: number | null } | undefined;
   if (r?.via) {
     return {
@@ -160,7 +206,12 @@ export async function acquireFamilyBook(opts: {
     await syncFamilyShelf({ householdId: opts.householdId });
     return { outcome: "owned", balanceCents, freeLeft };
   }
-  return { outcome: s.frozen ? "frozen" : "short", balanceCents, freeLeft };
+  if (s.frozen) return { outcome: "frozen", balanceCents, freeLeft };
+  // P255: money was there but the kid already bought today's paid books.
+  if (kidBuyer && freeLeft === 0 && balanceCents >= price && (await kidPaidBooksToday(opts.householdId, String(opts.childId))) >= kidCap) {
+    return { outcome: "kid_daily_cap", balanceCents, freeLeft };
+  }
+  return { outcome: "short", balanceCents, freeLeft };
 }
 
 /** Whether this family could add one more book right now (checked before importing a new Gutenberg book). */

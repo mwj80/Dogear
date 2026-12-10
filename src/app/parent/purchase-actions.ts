@@ -14,7 +14,7 @@ import { IMPORT_CAP_MESSAGE, MAX_NEW_IMPORTS_PER_DAY, claimImportSlot, household
 import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
 import { errorQuery } from "@/lib/form-error";
-import { acquireFamilyBook, familyBookStatus, type AcquireResult } from "@/lib/family-books";
+import { KID_DAILY_CAP_MESSAGE, KID_PAID_BOOKS_PER_DAY, acquireFamilyBook, familyBookStatus, kidPaidBooksToday, type AcquireResult } from "@/lib/family-books";
 import { SHOP_BOOK_PRICE_CENTS, centsText } from "@/lib/book-pricing";
 
 // P191: a frozen household cannot buy books. P237: that includes the family's free books. Nothing is written.
@@ -39,6 +39,8 @@ function refusal(r: AcquireResult, by: "parent" | "self"): string | null {
       : `Books are ${centsText(SHOP_BOOK_PRICE_CENTS)}. Your balance is $${(r.balanceCents / 100).toFixed(2)}. Add money to buy more books.`;
   }
   if (r.outcome === "missing") return "Could not add that book.";
+  // P255: only a kid buying for themself can reach the daily cap.
+  if (r.outcome === "kid_daily_cap") return KID_DAILY_CAP_MESSAGE;
   return null;
 }
 
@@ -208,6 +210,10 @@ export async function addCatalogBook(formData: FormData) {
       if (!status.canAdd) {
         const why = refusal({ outcome: status.frozen ? "frozen" : "short", balanceCents: status.balanceCents, freeLeft: status.freeLeft }, by);
         fail(back, why ?? "Could not add that book.");
+      }
+      // P255: a kid at today's paid-book cap is told so before anything is imported (the purchase itself checks again).
+      if (by === "self" && status.freeLeft === 0 && (await kidPaidBooksToday(buyer.householdId, childId)) >= KID_PAID_BOOKS_PER_DAY) {
+        fail(back, KID_DAILY_CAP_MESSAGE);
       }
       // P226: a new book counts against the family's daily limit (checked here before any call to Gutenberg, and again
       // atomically at the insert below). A book LitLoot already has never gets here.
