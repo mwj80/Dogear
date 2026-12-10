@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { sql } from "./db";
 import { ensureSchema } from "./ensure-schema";
 
@@ -36,11 +37,26 @@ export async function ensureUser(opts: {
     return byEmail[0] as { id: string; is_parent: boolean; is_teacher: boolean };
   }
 
+  // P259: users.email is unique too (users_email_key). An unverified sign-in whose email already belongs to
+  // another LitLoot account used to throw here on every page. Now the insert skips any conflict; the
+  // other account is never linked, merged or changed.
   const created = await db`
     INSERT INTO users (email, clerk_user_id, is_parent, is_teacher)
     VALUES (${email}, ${opts.clerkUserId}, false, false)
-    ON CONFLICT (clerk_user_id) DO UPDATE SET email = EXCLUDED.email
+    ON CONFLICT DO NOTHING
     RETURNING id, is_parent, is_teacher
   `;
-  return created[0] as { id: string; is_parent: boolean; is_teacher: boolean };
+  if (created[0]) return created[0] as { id: string; is_parent: boolean; is_teacher: boolean };
+
+  // The same Clerk user was saved at the same moment (two tabs): use that row.
+  const again = await db`
+    SELECT id, is_parent, is_teacher
+    FROM users
+    WHERE clerk_user_id = ${opts.clerkUserId}
+    LIMIT 1
+  `;
+  if (again[0]) return again[0] as { id: string; is_parent: boolean; is_teacher: boolean };
+
+  // The email is another account's: explain instead of an error page.
+  redirect("/email-in-use");
 }
