@@ -53,7 +53,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
            c.display_name AS kid, u.email AS parent_email, h.id::text AS household_id,
            h.created_at::text AS household_created,
            COALESCE((SELECT SUM(amount_cents) FROM ledger l WHERE l.household_id = h.id AND l.kind = 'load'), 0)::int AS loaded,
-           COALESCE((SELECT COUNT(*) FROM ledger l WHERE l.household_id = h.id AND l.kind = 'adjust' AND l.stripe_ref_id IS NOT NULL), 0)::int AS reversals,
+           COALESCE((SELECT COUNT(*) FROM ledger l WHERE l.household_id = h.id AND l.kind = 'adjust' AND l.stripe_ref_id IS NOT NULL AND l.amount_cents > 0), 0)::int AS reversals,
            COALESCE((SELECT COUNT(*) FROM reward_releases r2 JOIN children c2 ON c2.id = r2.child_id WHERE c2.household_id = h.id AND r2.ordered_at IS NOT NULL), 0)::int AS cards_sent
     FROM reward_releases rr
     LEFT JOIN rewards rw ON rw.id = rr.reward_id
@@ -75,7 +75,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY o.amount_cents) FROM ledger o
              WHERE o.household_id = l.household_id AND o.kind = 'load' AND o.id <> l.id
                AND o.created_at < l.created_at AND o.load_review IS DISTINCT FROM 'pending') AS usual_cents,
-           (SELECT count(*)::int FROM ledger o WHERE o.household_id = l.household_id AND o.kind = 'adjust' AND o.stripe_ref_id IS NOT NULL) AS reversals,
+           (SELECT count(*)::int FROM ledger o WHERE o.household_id = l.household_id AND o.kind = 'adjust' AND o.stripe_ref_id IS NOT NULL AND o.amount_cents > 0) AS reversals,
            r.refunded_cents
     FROM ledger l
     JOIN households h ON h.id = l.household_id

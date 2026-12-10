@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
-import { creditStripeSession, reverseStripeCredit } from "@/lib/credit-stripe";
+import { creditStripeSession, restoreFailedRefund, reverseStripeCredit } from "@/lib/credit-stripe";
 import { ensureSchema } from "@/lib/ensure-schema";
-import { freezeHousehold, householdForSession, isHouseholdPotNegative } from "@/lib/fraud";
+import { freezeHousehold, householdForSession, isHouseholdPotNegative, refundFreezeReason } from "@/lib/fraud";
 import { handleUnknownFamilyPayment } from "@/lib/deleted-family";
 import { freezeSameCardHouseholds } from "@/lib/same-card";
 import { handleDisputeBeforeCredit } from "@/lib/early-dispute";
@@ -26,6 +26,43 @@ function stripeKeyMode(key: string | undefined) {
   if (/^(sk|rk)_live_/.test(key)) return "live";
   if (/^(sk|rk)_test_/.test(key)) return "test";
   return null;
+}
+
+
+type RefundLike = { id?: string; amount?: number; status?: string | null };
+
+/** P273/P277: record one refund as Stripe reports it NOW (the status comes from the Stripe API, not an event body).
+ *  succeeded or pending: reversed (idempotent on the refund id); the family is frozen if the money was spent.
+ *  failed or canceled: if it had been recorded while pending, the family is credited back (restoreFailedRefund). */
+async function applyRefund(refund: RefundLike, sessionId: string) {
+  if (!refund.id) return;
+  if (refund.status === "failed" || refund.status === "canceled") {
+    const restored = await restoreFailedRefund(refund.id);
+    console.log("refund not completed", refund.id, refund.status, restored);
+    return;
+  }
+  if ((refund.status !== "succeeded" && refund.status !== "pending") || !refund.amount) {
+    console.log("refund skipped", refund.id, refund.status);
+    return;
+  }
+  const applied = await reverseStripeCredit({
+    refId: refund.id,
+    amountCents: refund.amount,
+    sessionId,
+    note: `Stripe refund ${refund.id}`,
+    allowNegative: true
+  });
+  console.log("refund applied", refund.id, refund.amount, applied);
+  // A refund the balance can't cover means the money was already spent
+  // (gift cards). Freeze like a dispute. Refunds the balance covers do not freeze,
+  // and a redelivered event (applied = false) never freezes again.
+  if (applied) {
+    const householdId = await householdForSession(sessionId);
+    if (householdId && (await isHouseholdPotNegative(householdId))) {
+      const frozen = await freezeHousehold(householdId, refundFreezeReason(refund.id));
+      console.log("refund freeze", refund.id, frozen);
+    }
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -75,33 +112,22 @@ export async function POST(req: NextRequest) {
         const refunds = await stripe().refunds.list({ charge: charge.id, limit: 100 });
         for (const refund of refunds.data) {
           // P273: a PENDING refund counts too. Stripe holds a card refund as pending while it processes or while the
-          // Stripe balance can't cover it, and charge.refunded is sent only once, when the refund is created: the later
-          // pending -> succeeded change never comes back here. Skipping it left the refunded money spendable on gift
-          // cards. Only failed and canceled refunds (money not returned) are skipped. Same rule as the early fraud
-          // warning refund below. Idempotent on the refund id, so seeing it again as succeeded changes nothing.
-          if ((refund.status !== "succeeded" && refund.status !== "pending") || !refund.id || !refund.amount) {
-            console.log("refund skipped", refund.id, refund.status);
-            continue;
-          }
-          const applied = await reverseStripeCredit({
-            refId: refund.id,
-            amountCents: refund.amount,
-            sessionId,
-            note: `Stripe refund ${refund.id}`,
-            allowNegative: true
-          });
-          console.log("refund applied", refund.id, refund.amount, applied);
-          // A refund the balance can't cover means the money was already spent
-          // (gift cards). Freeze like a dispute. Refunds the balance covers do not freeze,
-          // and a redelivered event (applied = false) never freezes again.
-          if (applied) {
-            const householdId = await householdForSession(sessionId);
-            if (householdId && (await isHouseholdPotNegative(householdId))) {
-              const frozen = await freezeHousehold(householdId, `Stripe refund of spent funds ${refund.id}`);
-              console.log("refund freeze", refund.id, frozen);
-            }
-          }
+          // Stripe balance can't cover it, and charge.refunded is sent only once, when the refund is created.
+          // P277: its later outcome arrives as refund.updated (below); a failed or canceled one listed here is
+          // credited back if it had been recorded. Idempotent on the refund id.
+          await applyRefund(refund, sessionId);
         }
+      }
+    } else if (event.type === "refund.updated" || event.type === "charge.refund.updated") {
+      // P277: a refund changed status (pending -> succeeded / failed / canceled). The event body is not trusted for
+      // the status: the refund is read back from Stripe, so only Stripe's current answer can credit a family back.
+      const id = (event.data.object as { id?: string }).id;
+      if (id) {
+        const refund = await stripe().refunds.retrieve(id);
+        const pi = typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id;
+        const sessionId = await sessionIdForPaymentIntent(pi);
+        if (!sessionId) console.log("refund update skipped, no checkout session", id);
+        else await applyRefund(refund, sessionId);
       }
     } else if (event.type === "charge.dispute.created") {
       const dispute = event.data.object as {

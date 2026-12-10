@@ -1,9 +1,9 @@
 import { sql } from "./db";
 import { sendEmail } from "./email";
-import { releaseAwaitingFunds, recheckHousehold } from "./check-unlocks";
+import { processHeldReleases, releaseAwaitingFunds, recheckHousehold } from "./check-unlocks";
 import { PAYOUT_RULES } from "./payout-rules";
 import { stripe } from "./stripe";
-import { freezeHousehold } from "./fraud";
+import { freezeHousehold, refundFreezeReason } from "./fraud";
 
 /** The payment card's Stripe fingerprint for a Checkout session, or null if Stripe can't tell us. */
 async function sessionCardFingerprint(sessionId: string): Promise<string | null> {
@@ -311,6 +311,78 @@ export async function reverseStripeCredit(opts: {
   return Boolean(inserted[0]);
 }
 
+
+/**
+ * P277: a refund recorded while PENDING (P273) that Stripe later reports as failed or canceled: the money never went
+ * back to the card, so the family is credited back exactly what was reversed. Idempotent: the credit-back row has
+ * stripe_ref_id "<refund id>:failed" (unique), so replays and both event names (refund.updated,
+ * charge.refund.updated) credit once. Nothing happens unless that refund was recorded as a reversal here. The row is
+ * an 'adjust' with the NEGATIVE amount and the original note (which holds the Checkout session id), so every sum of
+ * reversals (spendable funds, loads under review, the per-session cap in reverseStripeCredit) nets it out.
+ * The caller must have read the refund's status from Stripe itself, never from the event body.
+ * The family is unfrozen only when the freeze reason is exactly this refund's (any later cause is appended by
+ * freezeHousehold), the balance is not negative, and no other Stripe refund or dispute was recorded since the freeze.
+ * Held gift cards are then re-checked with every normal hold (nothing is sent past a review or a cap).
+ */
+export async function restoreFailedRefund(refundId: string): Promise<{ householdId: string; cents: number; unfrozen: boolean } | null> {
+  if (!refundId) return null;
+  const db = sql();
+  const rows = await db`
+    WITH orig AS (
+      SELECT household_id, amount_cents, note
+      FROM ledger
+      WHERE stripe_ref_id = ${refundId} AND kind = 'adjust' AND amount_cents > 0
+      LIMIT 1
+    ),
+    ins AS (
+      INSERT INTO ledger (household_id, kind, amount_cents, note, stripe_ref_id)
+      SELECT household_id, 'adjust', -amount_cents, 'Refund failed, credited back: ' || COALESCE(note, ''), ${refundId + ":failed"}
+      FROM orig
+      ON CONFLICT (stripe_ref_id) WHERE stripe_ref_id IS NOT NULL DO NOTHING
+      RETURNING household_id, amount_cents
+    )
+    UPDATE households
+    SET pot_available_cents = pot_available_cents - ins.amount_cents
+    FROM ins
+    WHERE households.id = ins.household_id
+    RETURNING households.id::text AS household_id, (-ins.amount_cents)::int AS cents
+  `;
+  const r = rows[0] as { household_id: string; cents: number } | undefined;
+  if (!r) return null;
+  const unfrozenRows = await db`
+    UPDATE households h
+    SET frozen_at = NULL, frozen_reason = NULL
+    WHERE h.id = ${r.household_id}::uuid
+      AND h.frozen_at IS NOT NULL
+      AND h.frozen_reason = ${refundFreezeReason(refundId)}
+      AND h.pot_available_cents >= 0
+      AND NOT EXISTS (
+        SELECT 1 FROM ledger o
+        WHERE o.household_id = h.id AND o.kind = 'adjust' AND o.stripe_ref_id IS NOT NULL AND o.amount_cents > 0
+          AND o.stripe_ref_id <> ${refundId} AND o.created_at >= h.frozen_at
+      )
+    RETURNING h.id
+  `;
+  const unfrozen = Boolean(unfrozenRows[0]);
+  try {
+    for (const to of (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean)) {
+      await sendEmail({
+        to,
+        subject: unfrozen ? "LitLoot: household unfrozen (refund failed)" : "LitLoot: refund failed, family credited back",
+        text: `A Stripe refund (${refundId}) that was recorded while pending did not go through, so $${(r.cents / 100).toFixed(2)} was credited back.\nHousehold ${r.household_id}\n${unfrozen ? "The freeze came only from that refund, so the household was unfrozen. Gift cards canceled by the freeze stay canceled (their cost was credited back)." : "The household was not unfrozen automatically (not frozen, or frozen for another reason too)."}`
+      });
+    }
+  } catch (e) {
+    console.error("refund failed email failed", e);
+  }
+  try {
+    await releaseAwaitingFunds(r.household_id);
+    await processHeldReleases(r.household_id);
+  } catch (e) {
+    console.error("release after failed refund failed", e);
+  }
+  return { householdId: r.household_id, cents: r.cents, unfrozen };
+}
 
 /**
  * P116: Stripe can deliver charge.dispute.created (or an early fraud warning) before the

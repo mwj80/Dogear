@@ -53,6 +53,11 @@ function adminEmails() {
     .filter(Boolean);
 }
 
+/** P277: the freeze reason a refund of spent money writes. restoreFailedRefund unfreezes only on this exact reason. */
+export function refundFreezeReason(refundId: string) {
+  return `Stripe refund of spent funds ${refundId}`;
+}
+
 /**
  * Freeze a household: no new rewards, no unlocks, no gift-card orders, no new
  * loads, no account deletion. Idempotent: keeps the first freeze time and reason.
@@ -67,6 +72,17 @@ export async function freezeHousehold(householdId: string, reason: string) {
     RETURNING id
   `;
   const newlyFrozen = Boolean(rows[0]);
+  if (!newlyFrozen) {
+    // P277: a family that is already frozen keeps the first reason, and every later cause is added to it, so an
+    // automatic unfreeze (a failed refund, restoreFailedRefund) can tell that the refund was the ONLY cause.
+    const r = reason.slice(0, 200);
+    await db`
+      UPDATE households
+      SET frozen_reason = left(COALESCE(frozen_reason, '') || '; ' || ${r}, 1000)
+      WHERE id = ${householdId}::uuid AND frozen_at IS NOT NULL
+        AND position(${r} in COALESCE(frozen_reason, '')) = 0
+    `;
+  }
   const canceled = await cancelOpenReleases(householdId);
   if (newlyFrozen) {
     for (const to of adminEmails()) {
