@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { SignIn } from "@clerk/nextjs";
+import { SignIn, SignedOut } from "@clerk/nextjs";
+import { PurgeStoredBooks } from "../../clear-offline-books";
 
 export const metadata = { title: "Sign in" };
 
@@ -10,6 +11,10 @@ export default function SignInPage() {
         <Link href="/">✨ LitLoot</Link>
       </header>
       <main className="center">
+        {/* P262: nobody is signed in with Clerk here, so no parent's stored books belong on this browser. */}
+        <SignedOut>
+          <PurgeStoredBooks scope="parent" />
+        </SignedOut>
         <SignIn />
       </main>
     </div>

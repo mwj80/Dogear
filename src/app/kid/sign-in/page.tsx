@@ -7,6 +7,7 @@ import { isUuid } from "@/lib/ids";
 import { readFamilyDevice } from "@/lib/family-device";
 import { Avatar } from "@/app/avatar";
 import { ensureSchema } from "@/lib/ensure-schema";
+import { PurgeStoredBooks } from "@/app/clear-offline-books";
 
 export const metadata = { title: "Kid sign in" };
 
@@ -49,6 +50,8 @@ export default async function KidSignInPage({
     if (kids.length > 0) {
       return (
         <main className="narrow">
+          {/* P262: this page is only shown with no kid signed in, so no kid's stored books belong on this browser. */}
+          <PurgeStoredBooks scope="kid" />
           <header className="top">
             <Link href="/">✨ LitLoot</Link>
           </header>
@@ -126,6 +129,8 @@ export default async function KidSignInPage({
 
   return (
     <main className="narrow">
+          {/* P262: this page is only shown with no kid signed in, so no kid's stored books belong on this browser. */}
+          <PurgeStoredBooks scope="kid" />
       <header className="top">
         <Link href="/">✨ LitLoot</Link>
       </header>
