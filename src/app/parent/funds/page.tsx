@@ -10,6 +10,7 @@ import { PAYOUT_RULES, holdText } from "@/lib/payout-rules";
 import { isHouseholdFrozen } from "@/lib/fraud";
 import { FrozenNotice } from "@/app/parent/frozen-notice";
 import { shownError } from "@/lib/form-error";
+import { recentActivity, type ActivityRow } from "@/lib/recent-activity";
 
 export const metadata = { title: "Add funds" };
 
@@ -19,6 +20,10 @@ function isTestMode() {
 
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
+}
+
+function activityDate(iso: string) {
+  return `${new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET`;
 }
 
 export default async function AddFundsPage({
@@ -39,6 +44,13 @@ export default async function AddFundsPage({
   const available = Number(household.pot_available_cents ?? 0);
   const stripeReady = hasStripe();
   const frozen = await isHouseholdFrozen(household.household_id);
+  // P240: read-only list of this family's own ledger rows (household from the signed-in parent only).
+  let activity: ActivityRow[] | null = null;
+  try {
+    activity = await recentActivity(household.household_id, 25);
+  } catch (err) {
+    console.error("recent activity failed", err instanceof Error ? err.message : err);
+  }
 
   return (
     <main className="narrow">
@@ -112,6 +124,36 @@ export default async function AddFundsPage({
           <AmountForm />
         ) : (
           <p className="muted">Payments are not configured yet. Set STRIPE_SECRET_KEY to enable real checkout.</p>
+        )}
+      </div>
+
+      <div className="card">
+        <h2>Recent activity</h2>
+        {activity === null ? (
+          <p className="muted">Recent activity could not be loaded just now.</p>
+        ) : activity.length === 0 ? (
+          <p className="muted">No activity yet. Funds you add, books you buy and rewards your kids unlock will show here.</p>
+        ) : (
+          <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+            {activity.map((row, i) => (
+              <li
+                key={i}
+                style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", padding: "0.5rem 0", borderTop: i ? "1px solid var(--line)" : "none" }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ overflowWrap: "anywhere" }}>{row.label}</div>
+                  <div className="muted">
+                    {activityDate(row.at)}
+                    {row.pendingUntil && <> · pending: clears for gift cards {activityDate(row.pendingUntil)}</>}
+                  </div>
+                </div>
+                <div style={{ whiteSpace: "nowrap", fontWeight: 600 }}>
+                  {row.sign === "+" ? "+" : row.sign === "-" ? "\u2212" : ""}
+                  {money(row.cents)}
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </main>
