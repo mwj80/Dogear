@@ -3,6 +3,8 @@ import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 import { RegisterSW } from "./register-sw";
 import OfflineBanner from "./offline-banner";
+import { Splash } from "./splash";
+import { SPLASH_IMAGES } from "./splash-images";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://app.litloot.us"),
@@ -11,6 +13,8 @@ export const metadata: Metadata = {
     template: "%s · LitLoot"
   },
   description: "Read pages. Earn loot.",
+  // P265: installed-app launch screen (iOS launch images: the logo centred on the brand red) and standalone mode.
+  appleWebApp: { capable: true, title: "LitLoot", statusBarStyle: "default", startupImage: SPLASH_IMAGES },
   alternates: { canonical: "/" },
   openGraph: {
     title: "LitLoot",
@@ -43,7 +47,10 @@ export default function RootLayout({
   const clerkKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   const body = (
     <html lang="en">
+      {/* P265: iOS home-screen apps open standalone (Next writes only the generic mobile-web-app-capable). */}
+      <meta name="apple-mobile-web-app-capable" content="yes" />
       <body>
+        <Splash />
         <OfflineBanner />
         {children}
         <footer style={{ textAlign: "center", padding: "1.5rem 1rem", fontSize: "0.85rem" }}>
