@@ -76,8 +76,12 @@ export async function handleDisputeBeforeCredit(o: {
  */
 export async function parkRefundBeforeCredit(o: { refundId: string; sessionId: string; amountCents: number }) {
   const db = sql();
-  const loaded = await db`SELECT 1 FROM ledger WHERE stripe_session_id = ${o.sessionId} AND kind = 'load' LIMIT 1`;
-  if (loaded[0]) return false;
+  // P287: no "is the payment credited yet?" shortcut here. A credit landing between the failed reversal and that check
+  // made the refund look handled when it was not (dropped). The record is parked whenever the refund is not in the
+  // ledger yet, then applied: the credit applies parked records after its load is committed, so whichever of the two
+  // runs last sees both. Applying is idempotent on the refund id.
+  const recorded = await db`SELECT 1 FROM ledger WHERE stripe_ref_id = ${o.refundId} LIMIT 1`;
+  if (recorded[0]) return false;
   const session = (await stripe().checkout.sessions.retrieve(o.sessionId)) as {
     payment_status?: string | null;
     metadata?: { household_id?: string } | null;
