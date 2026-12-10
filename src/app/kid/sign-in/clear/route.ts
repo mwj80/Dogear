@@ -19,7 +19,8 @@ export async function GET() {
     }
   }
   await clearKidSession();
-  redirect("/kid/sign-in");
+  // P261: through /signed-out, which removes the books stored in this browser.
+  redirect("/signed-out?to=kid");
 }
 
 export async function POST(req: Request) {
@@ -37,6 +38,6 @@ export async function POST(req: Request) {
   await clearKidSession();
   const base = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
   const proto = req.headers.get("x-forwarded-proto") ?? "https";
-  const target = base ? `${proto}://${base}/kid/sign-in` : "/kid/sign-in";
+  const target = base ? `${proto}://${base}/signed-out?to=kid` : "/signed-out?to=kid";
   return new Response(null, { status: 303, headers: { location: target } });
 }

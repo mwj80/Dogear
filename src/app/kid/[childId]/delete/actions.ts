@@ -30,5 +30,6 @@ export async function deleteTeenAccount(formData: FormData) {
   if (!deleted[0]) redirect(`/kid/${childId}`);
 
   await clearKidSession();
-  redirect("/kid/sign-in");
+  // P261: through /signed-out, which removes the books stored in this browser.
+  redirect("/signed-out?to=kid");
 }

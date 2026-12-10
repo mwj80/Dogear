@@ -58,7 +58,8 @@ export default function RootLayout({
   if (!clerkKey) return body;
   return (
     <ClerkProvider
-      afterSignOutUrl="/sign-in"
+      // P261: sign-out goes through /signed-out, which removes the books stored in this browser.
+      afterSignOutUrl="/signed-out"
       localization={localization}
       appearance={{
         variables: {

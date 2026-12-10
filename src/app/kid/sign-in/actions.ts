@@ -195,5 +195,6 @@ export async function signInDeviceKid(formData: FormData) {
 
 export async function signOutKid() {
   await clearKidSession();
-  redirect("/kid/sign-in");
+  // P261: /signed-out removes the books stored in this browser, then opens /kid/sign-in.
+  redirect("/signed-out?to=kid");
 }
