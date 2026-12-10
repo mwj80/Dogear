@@ -259,12 +259,14 @@ export async function reverseStripeCredit(opts: {
     return false;
   }
   const db = sql();
-  // Debit is computed inside the INSERT so a concurrent refund and dispute
-  // read the same remaining value less often. A small window remains: the
-  // subqueries are not locked against each other, so two first-time refs for
-  // the same session can still each see the full remaining amount.
+  // P280: reversals of one payment take turns on a per-session lock held for the whole transaction, and the
+  // statement below reads what was already reversed AFTER that lock (a new snapshot per statement), so a refund and
+  // a dispute recorded at the same moment can no longer each take the full remaining amount (seen: $100 reversed
+  // on a $50 payment in 4 of 20 races).
   const note = `${opts.note} ${opts.sessionId}`;
-  const inserted = await db`
+  const [, inserted] = await db.transaction([
+    db`SELECT pg_advisory_xact_lock(hashtext(${`reverse:${opts.sessionId}`}))`,
+    db`
     WITH load AS (
       SELECT household_id, amount_cents
       FROM ledger
@@ -307,8 +309,9 @@ export async function reverseStripeCredit(opts: {
     FROM ins
     WHERE households.id = ins.household_id
     RETURNING ins.amount_cents
-  `;
-  return Boolean(inserted[0]);
+  `
+  ]);
+  return Boolean((inserted as unknown[])[0]);
 }
 
 
