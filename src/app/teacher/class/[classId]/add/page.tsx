@@ -63,9 +63,17 @@ export default async function ClassAdminPage({
         <h2>Class code</h2>
         <p>Give this code to your students. Kids enter it on their own page to join the class. A parent can also enter it on their Classes page.</p>
         {klass.code ? (
-          <p style={{ fontSize: "1.4rem", fontWeight: 700, letterSpacing: "0.15em", margin: "0.25rem 0" }}>
-            {klass.code}
-          </p>
+          <>
+            <p style={{ fontSize: "1.4rem", fontWeight: 700, letterSpacing: "0.15em", margin: "0.25rem 0" }}>
+              {klass.code}
+            </p>
+            {/* P244: replace a code that was shared too widely. */}
+            <form action={createJoinCode}>
+              <input type="hidden" name="class_id" value={klass.id} />
+              <p className="muted">If this code was shared with the wrong people, make a new one. The old code stops working right away. Students already in the class stay in it.</p>
+              <button type="submit" className="btn secondary">New join code</button>
+            </form>
+          </>
         ) : (
           <form action={createJoinCode}>
             <input type="hidden" name="class_id" value={klass.id} />

@@ -317,6 +317,9 @@ export async function removeAssignment(formData: FormData) {
   redirect("/teacher");
 }
 
+/** P244: makes the class's join code, or replaces it with a new one ("New join code"). The old code stops working at
+ *  once (it is no longer stored anywhere); students already in the class stay enrolled (enrollments are not touched).
+ *  Only the teacher who owns the class can do this. */
 export async function createJoinCode(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
@@ -332,7 +335,6 @@ export async function createJoinCode(formData: FormData) {
         SET code = ${code}
         WHERE id = ${classId}::uuid
           AND teacher_user_id = ${teacher.user_id}::uuid
-          AND code IS NULL
         RETURNING id
       `;
       if (rows[0]) break;
