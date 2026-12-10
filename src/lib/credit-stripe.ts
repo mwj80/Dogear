@@ -149,63 +149,69 @@ export async function creditStripeSession(session: Session) {
     }
   }
 
-  const inserted = await db`
-    WITH ins AS (
+  // P288 (replaces P283's after-the-fact check): the load is written inside a per-family lock, and the first-week cap
+  // is decided by the insert itself against the loads already written. Two payments credited at the same moment take
+  // turns: the first sees $0 and clears normally; the second sees the first, so only the load that pushes the family
+  // over the cap is held (P283 could hold both). One at a time this is exactly the check above.
+  const W = PAYOUT_RULES.fundingWindowDays;
+  const HN = PAYOUT_RULES.holdHoursNewFamily;
+  const CAP = PAYOUT_RULES.newFamilyFundingCapCents;
+  const [, insertedRows] = await db.transaction([
+    db`SELECT pg_advisory_xact_lock(hashtext(${`credit:${householdId}`}))`,
+    db`
+    WITH prior AS (
+      SELECT MIN(created_at) AS at, COALESCE(SUM(amount_cents), 0)::int AS loaded
+      FROM ledger
+      WHERE household_id = ${householdId}::uuid AND kind = 'load'
+        AND stripe_session_id IS DISTINCT FROM ${session.id}
+    ),
+    decide AS (
+      SELECT prior.loaded,
+             ((prior.at IS NULL OR prior.at > now() - make_interval(days => ${W}))
+               AND prior.loaded + ${cents} > ${CAP}) AS over,
+             COALESCE(prior.at, now()) + make_interval(days => ${W}, hours => ${HN}) AS window_end
+      FROM prior
+    ),
+    ins AS (
       INSERT INTO ledger (household_id, kind, amount_cents, note, stripe_session_id, available_at, load_review)
-      VALUES (
+      SELECT
         ${householdId}::uuid,
         'load',
         ${cents},
-        ${note},
+        CASE WHEN decide.over AND NOT ${overCap}::boolean THEN ${note} || ' (over first-week cap, held)' ELSE ${note} END,
         ${session.id},
-        now() + make_interval(hours => ${holdHours}),
+        CASE WHEN decide.over
+             THEN GREATEST(now() + make_interval(hours => ${holdHours}), decide.window_end, now() + make_interval(hours => ${HN}))
+             ELSE now() + make_interval(hours => ${holdHours}) END,
         ${loadReview}
-      )
+      FROM decide
       ON CONFLICT (stripe_session_id) WHERE stripe_session_id IS NOT NULL DO NOTHING
-      RETURNING amount_cents
+      RETURNING amount_cents, available_at
     )
     UPDATE households
     SET pot_available_cents = pot_available_cents + ins.amount_cents,
         pot_loaded_cents = pot_loaded_cents + ins.amount_cents
-    FROM ins
+    FROM ins, decide
     WHERE households.id = ${householdId}::uuid
-    RETURNING ins.amount_cents
-  `;
+    RETURNING ins.amount_cents, ins.available_at, decide.over, decide.loaded
+  `
+  ]);
+  const inserted = insertedRows as { amount_cents: number; available_at: string | Date; over: boolean; loaded: number }[];
   if (!inserted[0]) {
     await applyEarlyDisputesSafe(session.id);
     return false;
   }
-  // P116: a dispute or fraud warning for this payment may have arrived before it was credited.
-  await applyEarlyDisputesSafe(session.id);
-  // P283: the cap check above read the other loads BEFORE this one was written. Two payments of a new family credited
-  // at the same moment (both checkouts paid together) each saw $0 and both cleared, so $200 or more could pay for gift
-  // cards in the first week. Re-check now that this load is written: if all the family's loads together are over the
-  // cap, this one is held like any over-cap load. Whichever of two simultaneous credits checks last always sees both
-  // loads, so at least the load that goes over is held (when both check after both are written, both are held).
-  if (!overCap) {
-    const late = (await db`
-      WITH f AS (
-        SELECT MIN(created_at) AS at, COALESCE(SUM(amount_cents), 0)::int AS total
-        FROM ledger
-        WHERE household_id = ${householdId}::uuid AND kind = 'load'
-      )
-      UPDATE ledger l
-      SET available_at = GREATEST(l.available_at, f.at + make_interval(days => ${PAYOUT_RULES.fundingWindowDays}, hours => ${PAYOUT_RULES.holdHoursNewFamily})),
-          note = l.note || ' (over first-week cap, held)'
-      FROM f
-      WHERE l.stripe_session_id = ${session.id} AND l.kind = 'load'
-        AND f.at > now() - make_interval(days => ${PAYOUT_RULES.fundingWindowDays})
-        AND f.total > ${PAYOUT_RULES.newFamilyFundingCapCents}
-        AND l.available_at < f.at + make_interval(days => ${PAYOUT_RULES.fundingWindowDays}, hours => ${PAYOUT_RULES.holdHoursNewFamily})
-      RETURNING l.available_at, f.total
-    `) as { available_at: string | Date; total: number }[];
-    if (late[0]) {
-      overCap = true;
-      heldUntil = new Date(late[0].available_at);
-      loadedBefore = Number(late[0].total) - cents;
-      console.log("load over first-week cap held after a simultaneous credit", session.id);
-    }
+  if (inserted[0].over && !overCap) {
+    // The other payment was written after this one's first read: held now by the locked insert.
+    overCap = true;
+    heldUntil = new Date(inserted[0].available_at);
+    loadedBefore = Number(inserted[0].loaded);
+    console.log("load over first-week cap held after a simultaneous credit", session.id);
   }
+  // P116: a dispute or fraud warning for this payment may have arrived before it was credited.
+  // P287: so may a refund. This runs after the load is committed, and a refund parks its record before it applies,
+  // so whichever side runs last sees both.
+  await applyEarlyDisputesSafe(session.id);
   if (fingerprint) {
     await db`UPDATE ledger SET card_fingerprint = ${fingerprint} WHERE stripe_session_id = ${session.id} AND card_fingerprint IS NULL`;
   }
