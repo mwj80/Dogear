@@ -27,14 +27,47 @@ export async function GET(req: NextRequest) {
     await ensureSchema();
     const db = sql();
     const encoded = encodeURIComponent(url);
-    const known = await db`
-      SELECT 1 FROM books
+    const known = (await db`
+      SELECT id::text AS id FROM books
       WHERE epub_path LIKE ${"%" + encoded + "%"}
          OR epub_path LIKE ${"%" + url + "%"}
-      LIMIT 1
-    `;
+    `) as { id: string }[];
     if (!known[0]) {
       return NextResponse.json({ error: "Book not in the library" }, { status: 403 });
+    }
+    // P239: the file goes only to someone who has the book: the signed-in kid (their shelf: family, class or
+    // starter copies), a parent whose family has it (owned, on a kid's shelf, or already started), or a teacher
+    // with the book assigned in one of their classes (preview). One file can belong to more than one book row.
+    const ids = known.map((k) => k.id);
+    let allowed = false;
+    if (kidId) {
+      const own = await db`
+        SELECT 1 FROM kid_books WHERE child_id = ${kidId}::uuid AND book_id = ANY(${ids}::uuid[]) LIMIT 1
+      `;
+      allowed = !!own[0];
+    }
+    if (!allowed && userId) {
+      const own = await db`
+        SELECT 1 FROM users u
+        WHERE u.clerk_user_id = ${userId}
+          AND (
+            EXISTS (SELECT 1 FROM households h JOIN family_books f ON f.household_id = h.id
+                    WHERE h.parent_user_id = u.id AND f.book_id = ANY(${ids}::uuid[]))
+            OR EXISTS (SELECT 1 FROM households h JOIN children c ON c.household_id = h.id
+                       JOIN kid_books kb ON kb.child_id = c.id
+                       WHERE h.parent_user_id = u.id AND kb.book_id = ANY(${ids}::uuid[]))
+            OR EXISTS (SELECT 1 FROM households h JOIN parent_progress pp ON pp.household_id = h.id
+                       WHERE h.parent_user_id = u.id AND pp.book_id = ANY(${ids}::uuid[]))
+            OR EXISTS (SELECT 1 FROM classes cl JOIN assignments a ON a.class_id = cl.id
+                       WHERE cl.teacher_user_id = u.id AND a.book_id = ANY(${ids}::uuid[]))
+          )
+        LIMIT 1
+      `;
+      allowed = !!own[0];
+    }
+    if (!allowed) {
+      console.error("EPUB proxy: not in the requester's library", url, kidId ? "kid" : "parent");
+      return NextResponse.json({ error: "Book not in your library" }, { status: 403 });
     }
 
     // Serve a copy we already stored

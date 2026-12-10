@@ -39,6 +39,16 @@ export default async function ParentBookPage({
     SELECT id, title, author, epub_path, cover_url, teaser
     FROM books
     WHERE slug = ${slug} AND COALESCE(drm_required, false) = false
+      -- P239: only a book in this family's library (same rule as the Read list and the book file download).
+      AND (EXISTS (
+             SELECT 1 FROM family_books f
+             WHERE f.book_id = books.id AND f.household_id = ${household.household_id}::uuid)
+           OR EXISTS (
+             SELECT 1 FROM kid_books kb JOIN children c ON c.id = kb.child_id
+             WHERE kb.book_id = books.id AND c.household_id = ${household.household_id}::uuid)
+           OR EXISTS (
+             SELECT 1 FROM parent_progress pp
+             WHERE pp.book_id = books.id AND pp.household_id = ${household.household_id}::uuid))
     LIMIT 1
   `;
   if (!books[0]) notFound();
