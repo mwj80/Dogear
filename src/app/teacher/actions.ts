@@ -13,7 +13,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { newClassCode } from "@/lib/class-code";
 import { isUuid } from "@/lib/ids";
-import { grantFreeAssignmentBooks, grantFreeBookToClass } from "@/lib/assignment-books";
+import { classKidIds, endClassBooks, grantFreeAssignmentBooks, grantFreeBookToClass } from "@/lib/assignment-books";
 import { gutenbergChoiceId, importGutenbergBook } from "@/lib/gutenberg-import";
 import { userImportKey } from "@/lib/import-cap";
 
@@ -121,10 +121,14 @@ export async function removeClass(formData: FormData) {
   if (!classId) fail("/teacher", "Missing class");
   requireUuid(classId, "/teacher", "Class");
   const db = sql();
+  // P238: the class's students lose its class copies (unless their family owns the book).
+  const owned = await db`SELECT 1 FROM classes WHERE id = ${classId}::uuid AND teacher_user_id = ${teacher.user_id}::uuid LIMIT 1`;
+  const kids = owned[0] ? await classKidIds(classId) : [];
   await db`
     DELETE FROM classes
     WHERE id = ${classId}::uuid AND teacher_user_id = ${teacher.user_id}::uuid
   `;
+  await endClassBooks(kids);
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");
@@ -178,6 +182,7 @@ export async function removeEnrollment(formData: FormData) {
       AND e.class_id = cl.id
       AND cl.teacher_user_id = ${teacher.user_id}::uuid
   `;
+  await endClassBooks([childId]);
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");
@@ -282,6 +287,8 @@ export async function updateAssignment(formData: FormData) {
   `;
   if (prior && (prior.book_id !== bookId || gutenbergId)) {
     await grantFreeBookToClass(prior.class_id, bookId);
+    // P238: the old book's class copies leave (unless another assignment or the family still has it).
+    if (prior.book_id !== bookId) await endClassBooks(await classKidIds(prior.class_id));
   }
   revalidatePath("/teacher");
   revalidatePath("/parent");
@@ -295,13 +302,16 @@ export async function removeAssignment(formData: FormData) {
   if (!assignmentId) fail("/teacher", "Missing assignment");
   requireUuid(assignmentId, "/teacher", "Assignment");
   const db = sql();
-  await db`
+  const removed = (await db`
     DELETE FROM assignments a
     USING classes cl
     WHERE a.id = ${assignmentId}::uuid
       AND a.class_id = cl.id
       AND cl.teacher_user_id = ${teacher.user_id}::uuid
-  `;
+    RETURNING a.class_id::text AS class_id
+  `) as { class_id: string }[];
+  // P238: class copies of that book leave the students' shelves (unless still assigned or owned by the family).
+  if (removed[0]) await endClassBooks(await classKidIds(removed[0].class_id));
   revalidatePath("/teacher");
   revalidatePath("/kid");
   redirect("/teacher");

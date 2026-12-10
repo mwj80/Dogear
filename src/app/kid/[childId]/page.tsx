@@ -142,7 +142,8 @@ export default async function KidHomePage({
   const books = await db`
     SELECT b.slug, b.title, b.author,
            COALESCE(b.source, 'gutenberg') AS source,
-           COALESCE(b.drm_required, false) AS drm_required
+           COALESCE(b.drm_required, false) AS drm_required,
+           COALESCE(kb.source, 'legacy') AS shelf_source
     FROM books b JOIN kid_books kb ON kb.book_id = b.id
     WHERE kb.child_id = ${childId}::uuid ORDER BY b.title
   `;
@@ -878,7 +879,7 @@ export default async function KidHomePage({
         ) : (
           <ul className="reward-list">
             {books.map((book) => {
-              const b = book as { slug: string; title: string; author: string; source: string; drm_required: boolean };
+              const b = book as { slug: string; title: string; author: string; source: string; drm_required: boolean; shelf_source: string };
               const bookAssignments = assignments.filter((a) => a.slug === b.slug);
               const badge = sourceBadge(b.source, b.drm_required);
               return (
@@ -887,6 +888,9 @@ export default async function KidHomePage({
                   {b.author ? ` — ${b.author}` : ""}
                   {" · "}
                   <span className="muted" style={{ fontSize: "0.85rem" }}>{badge}</span>
+                  {b.shelf_source === "class" && (
+                    <span className="muted" style={{ fontSize: "0.85rem" }}>{" · From your class"}</span>
+                  )}
                   {bookAssignments.length > 0 && (
                     <span>
                       {" · "}

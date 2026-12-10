@@ -81,6 +81,8 @@ export async function missingBookAlerts(householdId: string, childId?: string): 
         SELECT 1 FROM kid_books kb
         WHERE kb.child_id = c.id AND kb.book_id = a.book_id
       )
+      -- P238: assigned books are given to the students (free), so only a book LitLoot cannot give is an alert.
+      AND (COALESCE(b.drm_required, false) OR COALESCE(b.license_status, 'available') <> 'available')
     ORDER BY c.id, b.id, a.due_date NULLS LAST
   `) as Missing[];
 }
