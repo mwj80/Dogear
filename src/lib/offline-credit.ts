@@ -19,12 +19,15 @@ import { offlineGrantMac } from "./kid-auth";
  * - When the kid's device is back online, its queued save is sent once with the grant. The grant is claimed by one
  *   conditional UPDATE (only one request, from any device, can ever claim it). Then the credit is:
  *     min(claimed advance past the server's spot, perGrant,
- *         floor(server seconds since max(grant issued, end of the kid's last offline credit) / paceSec),
+ *         floor(server seconds since max(grant issued, end of the kid's last offline credit,
+ *                                        the kid's last online credit (P268)) / paceSec),
  *         what is left of the kid's perDay offline allowance for today (America/New_York))
  * - The daily allowance and the kid's offline clock (offline_credit_days) are claimed together with one
  *   compare-and-set, so two devices syncing at once can never both spend the same minutes or the same allowance.
- *   The online clock (children.last_credit_at) is not read or changed here, so the kid's first online save after
- *   reconnecting can't wipe out the offline credit, and the online rules are untouched.
+ *   The online clock (children.last_credit_at) is only READ here (P268: offline time can't overlap time already
+ *   paid online), never changed, so the online rules are untouched. The service worker sends a queued save that
+ *   holds a grant before any live save from the reader (P268), so the first online save after reconnecting can't
+ *   move the online clock ahead of the offline credit.
  * - Opening the book online again refreshes its open grant (new issue time), so the window starts when the kid was
  *   last online in that book, not when the grant was first made.
  * - The credit is applied as "+k on top of the current spot, never past the claimed spot", page_log records it, and
@@ -212,6 +215,8 @@ export async function redeemOfflineCredit(input: {
   // The day's allowance and the kid's OFFLINE clock live on one row per kid per New York day and are claimed together
   // with one compare-and-set, so two devices syncing at once can never both spend the same minutes or allowance.
   // The window starts at the later of the grant's issue time and the end of the last offline credit (any day).
+  // P268: and no earlier than the kid's last ONLINE credit (children.last_credit_at, the online clock that progress.ts
+  // keeps; only read here), so minutes already paid online are never paid again offline.
   let paid = 0;
   if (want > 0) {
     await db`
@@ -226,7 +231,8 @@ export async function redeemOfflineCredit(input: {
           WHERE child_id = ${childId}::uuid AND day = (now() AT TIME ZONE 'America/New_York')::date
         ), w AS (
           SELECT GREATEST(${issuedAt}::timestamptz,
-                          (SELECT max(clock_at) FROM offline_credit_days WHERE child_id = ${childId}::uuid)) AS start
+                          (SELECT max(clock_at) FROM offline_credit_days WHERE child_id = ${childId}::uuid),
+                          (SELECT last_credit_at FROM children WHERE id = ${childId}::uuid)) AS start
         )
         SELECT d.credited, d.clock_at::text AS token, w.start::text AS start,
                GREATEST(0, floor(extract(epoch FROM (now() - w.start)) / ${OFFLINE_CREDIT.paceSec}))::int AS by_time

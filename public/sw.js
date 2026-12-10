@@ -610,8 +610,38 @@ async function queueSave(event, kind, text) {
   await data.put(key, jsonResponse(entry));
 }
 
+// P268: an offline save that carries a grant must reach the server BEFORE the reader's first online save after
+// reconnecting. The server starts a grant's window no earlier than the kid's last online credit, so if the reader's
+// save landed first it would use up the offline minutes. So when this kid has a queued save with a grant, that queue
+// is sent first (at most GRANT_FIRST_MS of waiting; after that the live save goes on as before).
+const GRANT_FIRST_MS = 8000;
+async function grantsFirst(event) {
+  const ctx = await pageOwner(event);
+  if (!ctx || ctx.kind !== "kid") return;
+  const owner = "k:" + ctx.id;
+  const data = await caches.open(DATA);
+  let held = false;
+  for (const k of await data.keys()) {
+    if (ownerOfKey(k, DATA_PREFIX) !== owner || !partOfKey(k).startsWith("queue/")) continue;
+    const e = await readJson(data, k);
+    if (e && e.grant) {
+      held = true;
+      break;
+    }
+  }
+  if (!held) return;
+  const sess = await checkSession();
+  if (!sess || sess.kid !== ctx.id) return;
+  await Promise.race([syncQueue(sess), new Promise((r) => setTimeout(r, GRANT_FIRST_MS))]);
+}
+
 async function handleSavePost(event, kind) {
   const copy = event.request.clone();
+  try {
+    await grantsFirst(event);
+  } catch {
+    // never stops the live save
+  }
   try {
     const res = await fetch(event.request);
     if (res.ok) {
