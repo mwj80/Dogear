@@ -8,7 +8,10 @@ export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Offline reading",
-  robots: { index: false, follow: false }
+  robots: { index: false, follow: false },
+  // P265: the splash overlay never shows on the offline shell (the service worker also serves this page at / and at
+  // a kid's Kid Home or reader address when there is no connection).
+  other: { "litloot-offline-shell": "1" }
 };
 
 export default function OfflinePage() {
