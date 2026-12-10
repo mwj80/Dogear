@@ -102,7 +102,9 @@ export async function creditStripeSession(session: Session) {
     FROM first
   `;
   const cap = capRows[0] as { in_window: boolean; loaded: number; window_hold_hours: number } | undefined;
-  const overCap = Boolean(cap?.in_window) && Number(cap?.loaded ?? 0) + cents > PAYOUT_RULES.newFamilyFundingCapCents;
+  let overCap = Boolean(cap?.in_window) && Number(cap?.loaded ?? 0) + cents > PAYOUT_RULES.newFamilyFundingCapCents;
+  let loadedBefore = Number(cap?.loaded ?? 0);
+  let heldUntil: Date | null = null;
   if (overCap) {
     holdHours = Math.max(holdHours, Number(cap?.window_hold_hours ?? 0), PAYOUT_RULES.holdHoursNewFamily);
     note = `Stripe ${session.id} (over first-week cap, held)`;
@@ -175,6 +177,35 @@ export async function creditStripeSession(session: Session) {
   }
   // P116: a dispute or fraud warning for this payment may have arrived before it was credited.
   await applyEarlyDisputesSafe(session.id);
+  // P283: the cap check above read the other loads BEFORE this one was written. Two payments of a new family credited
+  // at the same moment (both checkouts paid together) each saw $0 and both cleared, so $200 or more could pay for gift
+  // cards in the first week. Re-check now that this load is written: if all the family's loads together are over the
+  // cap, this one is held like any over-cap load. Whichever of two simultaneous credits checks last always sees both
+  // loads, so at least the load that goes over is held (when both check after both are written, both are held).
+  if (!overCap) {
+    const late = (await db`
+      WITH f AS (
+        SELECT MIN(created_at) AS at, COALESCE(SUM(amount_cents), 0)::int AS total
+        FROM ledger
+        WHERE household_id = ${householdId}::uuid AND kind = 'load'
+      )
+      UPDATE ledger l
+      SET available_at = GREATEST(l.available_at, f.at + make_interval(days => ${PAYOUT_RULES.fundingWindowDays}, hours => ${PAYOUT_RULES.holdHoursNewFamily})),
+          note = l.note || ' (over first-week cap, held)'
+      FROM f
+      WHERE l.stripe_session_id = ${session.id} AND l.kind = 'load'
+        AND f.at > now() - make_interval(days => ${PAYOUT_RULES.fundingWindowDays})
+        AND f.total > ${PAYOUT_RULES.newFamilyFundingCapCents}
+        AND l.available_at < f.at + make_interval(days => ${PAYOUT_RULES.fundingWindowDays}, hours => ${PAYOUT_RULES.holdHoursNewFamily})
+      RETURNING l.available_at, f.total
+    `) as { available_at: string | Date; total: number }[];
+    if (late[0]) {
+      overCap = true;
+      heldUntil = new Date(late[0].available_at);
+      loadedBefore = Number(late[0].total) - cents;
+      console.log("load over first-week cap held after a simultaneous credit", session.id);
+    }
+  }
   if (fingerprint) {
     await db`UPDATE ledger SET card_fingerprint = ${fingerprint} WHERE stripe_session_id = ${session.id} AND card_fingerprint IS NULL`;
   }
@@ -196,13 +227,13 @@ export async function creditStripeSession(session: Session) {
 
   if (overCap) {
     const admins = (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
-    const until = new Date(Date.now() + holdHours * 3600 * 1000).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
+    const until = (heldUntil ?? new Date(Date.now() + holdHours * 3600 * 1000)).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
     for (const to of admins) {
       try {
         await sendEmail({
           to,
           subject: "LitLoot: load over the first-week cap held",
-          text: `A $${(cents / 100).toFixed(2)} load went over the $${(PAYOUT_RULES.newFamilyFundingCapCents / 100).toFixed(0)} first-week cap.\nHousehold ${householdId}\nStripe session ${session.id}\nAlready loaded before it: $${(Number(cap?.loaded ?? 0) / 100).toFixed(2)}.\nIt was added to the balance but cannot pay for gift cards until ${until} ET. Refund it in Stripe if it looks wrong.`
+          text: `A $${(cents / 100).toFixed(2)} load went over the $${(PAYOUT_RULES.newFamilyFundingCapCents / 100).toFixed(0)} first-week cap.\nHousehold ${householdId}\nStripe session ${session.id}\nAlready loaded before it: $${(loadedBefore / 100).toFixed(2)}.\nIt was added to the balance but cannot pay for gift cards until ${until} ET. Refund it in Stripe if it looks wrong.`
         });
       } catch (e) {
         console.error("over-cap email failed", e);
