@@ -414,6 +414,85 @@ async function registerBook(d) {
   if (mine.length > MAX_BOOKS * 2) await Promise.all(mine.slice(0, mine.length - MAX_BOOKS * 2).map((k) => data.delete(k)));
   await storeShell(owner);
   await syncQueue(sess);
+  await refreshGrant(owner, sess.kid, entry.bookId);
+}
+
+// ---- P264: offline reading credit ---------------------------------------------------------------------------------
+// While the kid is signed in and online, the server gives this device a signed, single-use grant for each book they
+// open (POST /api/offline-grant). A save made offline is queued with that book's grant and sent once when the device
+// is back online; the server alone decides what it is worth (server time since the grant, 90 per grant, 90 per kid
+// per New York day). The device's clock and the queued numbers can't add anything. If the family turned offline
+// credit off, the server says so and no grant is kept: offline reading then works exactly as in P263.
+
+/** Asks the server for this book's grant and keeps it (or forgets all grants if offline credit is off). */
+async function refreshGrant(owner, kid, bookId) {
+  // A save waiting to be sent holds this book's grant: refreshing would make it stop working, so wait for the send.
+  const held = await readJson(await caches.open(DATA), dataKey(owner, "queue/" + bookId));
+  if (held && held.grant) return;
+  let r;
+  try {
+    r = await fetch("/api/offline-grant", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ childId: kid, bookId })
+    });
+  } catch {
+    return; // offline: keep what we have
+  }
+  if (!r.ok) return;
+  let j = null;
+  try {
+    j = await r.json();
+  } catch {
+    return;
+  }
+  const data = await caches.open(DATA);
+  if (j && j.offlineCredit === false) {
+    for (const k of await data.keys()) {
+      if (ownerOfKey(k, DATA_PREFIX) === owner && partOfKey(k).startsWith("grant/")) await data.delete(k);
+    }
+    await data.put(dataKey(owner, "settings"), jsonResponse({ offlineCredit: false }));
+    return;
+  }
+  if (!j || typeof j.grant !== "string" || !/^[0-9a-f-]{36}\.[0-9a-f]{64}$/.test(j.grant)) return;
+  await data.put(dataKey(owner, "grant/" + bookId), jsonResponse({ grant: j.grant, expiresAt: num(j.expiresAt) }));
+  await data.put(dataKey(owner, "settings"), jsonResponse({ offlineCredit: true }));
+}
+
+// While the kid reads online, the book's grant is refreshed now and then (at most every 2 minutes per book), so an
+// offline window starts close to when the connection was lost, not when the book was first opened.
+const lastRefresh = new Map();
+const REFRESH_MS = 2 * 60 * 1000;
+async function refreshAfterSave(event, kind, text) {
+  const ctx = await pageOwner(event);
+  if (!ctx || ctx.kind !== "kid") return;
+  let p = JSON.parse(text);
+  if (kind === "action") p = Array.isArray(p) && p.length === 1 ? p[0] : null;
+  if (!p || typeof p !== "object" || String(p.childId).toLowerCase() !== ctx.id || !UUID_RE.test(String(p.bookId || ""))) return;
+  const owner = "k:" + ctx.id;
+  if (!(await markerValid(owner)) || !(await creditOn(owner))) return;
+  const bookId = String(p.bookId).toLowerCase();
+  const key = owner + "/" + bookId;
+  if (Date.now() - (lastRefresh.get(key) || 0) < REFRESH_MS) return;
+  lastRefresh.set(key, Date.now());
+  await refreshGrant(owner, ctx.id, bookId);
+}
+
+/** Is offline credit on for this kid (as the server last said)? */
+async function creditOn(owner) {
+  const s = await readJson(await caches.open(DATA), dataKey(owner, "settings"));
+  return !!(s && s.offlineCredit === true);
+}
+
+/** Any page of the signed-in kid asks which offline wording to show. */
+async function handleStatus(event) {
+  const ctx = await pageOwner(event);
+  if (!ctx || ctx.kind !== "kid") return jsonResponse({ offlineCredit: false });
+  const owner = "k:" + ctx.id;
+  if (!(await markerValid(owner))) return jsonResponse({ offlineCredit: false });
+  return jsonResponse({ offlineCredit: await creditOn(owner) });
 }
 
 async function epubStored(owner, epubPath) {
@@ -453,7 +532,7 @@ async function handleShelf(event) {
     books.push(e);
   }
   books.sort((a, b) => b.at - a.at);
-  return jsonResponse({ kid: ctx.id, books, online: !!sess });
+  return jsonResponse({ kid: ctx.id, books, online: !!sess, offlineCredit: await creditOn(owner) });
 }
 
 // ---- reading saves made while offline --------------------------------------------------------------------------
@@ -478,6 +557,12 @@ async function queueSave(event, kind, text) {
   const data = await caches.open(DATA);
   const key = dataKey(owner, "queue/" + bookId);
   const prev = await readJson(data, key);
+  // P264: the queued save carries the book's grant from before it went offline (kept once attached).
+  let grant = (prev && prev.grant) || null;
+  if (!grant) {
+    const g = await readJson(data, dataKey(owner, "grant/" + bookId));
+    if (g && typeof g.grant === "string" && (await creditOn(owner))) grant = g.grant;
+  }
   // One entry per book. The reader always sends its highest counted spot, so the highest one sent supersedes the rest.
   const entry = {
     childId: ctx.id,
@@ -487,13 +572,24 @@ async function queueSave(event, kind, text) {
     currentCfi: cfi || (prev && prev.currentCfi) || null,
     rev: ((prev && prev.rev) || 0) + 1
   };
+  if (grant) entry.grant = grant;
   await data.put(key, jsonResponse(entry));
 }
 
 async function handleSavePost(event, kind) {
   const copy = event.request.clone();
   try {
-    return await fetch(event.request);
+    const res = await fetch(event.request);
+    if (res.ok) {
+      // P264: keep this book's offline grant fresh while reading online (never delays the answer)
+      event.waitUntil(
+        copy
+          .text()
+          .then((t) => refreshAfterSave(event, kind, t))
+          .catch(() => {})
+      );
+    }
+    return res;
   } catch {
     try {
       await queueSave(event, kind, await copy.text());
@@ -521,6 +617,7 @@ function syncQueue(sess) {
       }
       const body = { childId: e.childId, bookId: e.bookId, maxLocation: e.maxLocation, totalLocations: e.totalLocations };
       if (e.currentCfi) body.currentCfi = e.currentCfi;
+      if (typeof e.grant === "string") body.grant = e.grant;
       let r;
       try {
         r = await fetch("/api/progress", {
@@ -536,6 +633,17 @@ function syncQueue(sess) {
       if (r.status === 429 || r.status >= 500) break; // try again later
       const now = await readJson(data, k);
       if (now && now.rev === e.rev) await data.delete(k); // a newer save arrived meanwhile: keep that one
+      else if (now && e.grant && now.grant === e.grant) {
+        // the grant was just spent: the newer save goes without it (it is then an ordinary save)
+        delete now.grant;
+        await data.put(k, jsonResponse(now));
+      }
+      if (e.grant) {
+        const gk = dataKey(owner, "grant/" + e.bookId);
+        const g = await readJson(data, gk);
+        if (g && g.grant === e.grant) await data.delete(gk);
+        await refreshGrant(owner, sess.kid, e.bookId);
+      }
     }
   })().finally(() => {
     syncing = null;
@@ -627,5 +735,6 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === "/api/epub") event.respondWith(handleBook(event));
   else if (url.pathname.endsWith(".epub")) event.respondWith(handlePublic(req));
   else if (url.pathname === "/__lit-offline/shelf") event.respondWith(handleShelf(event));
+  else if (url.pathname === "/__lit-offline/status") event.respondWith(handleStatus(event));
   else if (url.pathname.startsWith("/_next/static/")) event.respondWith(fromApp(req));
 });

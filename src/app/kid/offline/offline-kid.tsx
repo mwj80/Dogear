@@ -17,7 +17,7 @@ type OfflineBook = {
   today: string;
 };
 
-type Shelf = { kid: string | null; books: OfflineBook[]; online?: boolean };
+type Shelf = { kid: string | null; books: OfflineBook[]; online?: boolean; offlineCredit?: boolean };
 
 const KID_PATH = /^\/kid\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/book\/([A-Za-z0-9._-]+))?\/?$/i;
 
@@ -41,10 +41,23 @@ export default function OfflineKid() {
       .catch(() => setShelf({ kid: null, books: [] }));
     const update = () => setOnline(navigator.onLine);
     update();
-    window.addEventListener("online", update);
+    // P264 (retest note): when the connection comes back while the offline shelf is open, go on to the real Kid Home
+    // without waiting for a tap (the worker sends the queued save as that page loads). Only on a real offline -> online
+    // change, once, and never from inside a book, so a kid mid-page isn't moved; there the next tap loads online.
+    let moved = false;
+    const backOnline = () => {
+      update();
+      const now = KID_PATH.exec(window.location.pathname);
+      if (moved || !now || now[2]) return;
+      moved = true;
+      window.setTimeout(() => {
+        if (navigator.onLine) window.location.replace(`/kid/${now[1].toLowerCase()}`);
+      }, 1500);
+    };
+    window.addEventListener("online", backOnline);
     window.addEventListener("offline", update);
     return () => {
-      window.removeEventListener("online", update);
+      window.removeEventListener("online", backOnline);
       window.removeEventListener("offline", update);
     };
   }, []);
@@ -70,7 +83,10 @@ export default function OfflineKid() {
   const home = `/kid/${path.kid}`;
   const note = (
     <p className="muted" data-testid="offline-note">
-      Reading offline saves your place. Only reading online earns rewards, and the shop needs a connection.
+      {/* P264: the wording follows the family's offline credit switch (as the server last told this device). */}
+      {shelf.offlineCredit
+        ? "Reading offline saves your place and counts toward rewards, up to the daily limit, once you’re back online. The shop needs a connection."
+        : "Reading offline saves your place. Only reading online earns rewards, and the shop needs a connection."}
     </p>
   );
 
