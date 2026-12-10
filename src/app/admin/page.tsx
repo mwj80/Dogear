@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { isAdmin } from "@/lib/admin";
+import { unrestoredDisputes, disputeStatus } from "@/lib/dispute-restore";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { updateRates, approveRelease, approveLoad, rejectRelease, sendReleaseNow, unfreezeHousehold } from "./actions";
+import { updateRates, approveRelease, approveLoad, rejectRelease, sendReleaseNow, unfreezeHousehold, restoreWonDisputeAction } from "./actions";
 import { PAYOUT_RULES, GIFT_MULTIPLIER_LIMITS, holdText } from "@/lib/payout-rules";
 import { shownError } from "@/lib/form-error";
 import { addCatalogBook } from "../parent/catalog-actions";
@@ -29,7 +30,7 @@ function updatedLabel(value: string | Date | null) {
   return iso.slice(0, 16).replace("T", " ");
 }
 
-export default async function AdminPage({ searchParams }: { searchParams?: Promise<{ done?: string; r?: string; error?: string; es?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams?: Promise<{ done?: string; r?: string; error?: string; es?: string; dispute?: string }> }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   if (!(await isAdmin())) redirect("/parent");
@@ -103,6 +104,16 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
   } catch (e) {
     console.error("admin review signals failed", e instanceof Error ? e.message : e);
   }
+  // P292: disputes we debited a family for that Stripe now says LitLoot WON (read live, newest 10; a Stripe error hides that row).
+  let wonDisputes: { dispute_id: string; cents: number; email: string; at: string; frozen: boolean }[] = [];
+  let otherDisputes = 0;
+  try {
+    const open = await unrestoredDisputes(10);
+    const states = await Promise.all(open.map((d) => disputeStatus(d.dispute_id)));
+    open.forEach((d, i) => { if (states[i]?.status === "won") wonDisputes.push(d); else otherDisputes += 1; });
+  } catch (e) {
+    console.error("admin won disputes failed", e instanceof Error ? e.message : e);
+  }
   const sp = (await searchParams) ?? {};
   const formError = shownError(sp.error, sp.es);
   let flash: string | null = null;
@@ -126,6 +137,14 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
   } else if (sp.done === "noop") {
     flash = flashMessage("noop", null);
   }
+  const disputeMsg: Record<string, string> = {
+    restored: "Money given back for the won dispute. The family stays frozen until you unfreeze it.",
+    already: "That dispute was already given back. Nothing changed.",
+    not_won: "Stripe does not show that dispute as won, so nothing was given back.",
+    not_found: "That dispute could not be found, so nothing was given back.",
+    stripe_error: "Stripe could not be reached, so nothing was given back. Try again."
+  };
+  if (typeof sp.dispute === "string" && disputeMsg[sp.dispute]) flash = disputeMsg[sp.dispute];
   if (sp.done === "load_approved") flash = "Approved: the load can pay for gift cards once its normal funds hold ends.";
   const usd = (c: number) => `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toFixed(2)}`;
   const day = (v: string | null) => (v ? new Date(v).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET" : "");
@@ -278,6 +297,24 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
               <form action={unfreezeHousehold} style={{ display: "inline", marginLeft: "0.4rem" }}>
                 <input type="hidden" name="household_id" value={h.id} />
                 <button type="submit" className="btn btn-secondary btn-sm">Unfreeze</button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h2 style={{ marginTop: "2rem" }}>Won disputes</h2>
+      <p className="muted">A dispute LitLoot won (Stripe says so right now) took money from a family that is owed it back. Giving it back does not unfreeze the family. {otherDisputes > 0 ? `${otherDisputes} other dispute${otherDisputes === 1 ? "" : "s"} not won (open or lost).` : ""}</p>
+      {wonDisputes.length === 0 ? (
+        <p className="muted">No won disputes waiting.</p>
+      ) : (
+        <ul className="reward-list">
+          {wonDisputes.map((d) => (
+            <li key={d.dispute_id}>
+              {d.email} · taken {day(d.at)} · {usd(Number(d.cents))}{d.frozen ? " · still frozen" : ""}
+              <form action={restoreWonDisputeAction} style={{ display: "inline", marginLeft: "0.4rem" }}>
+                <input type="hidden" name="dispute_id" value={d.dispute_id} />
+                <button type="submit" className="btn btn-secondary btn-sm">Give money back</button>
               </form>
             </li>
           ))}

@@ -12,6 +12,9 @@ import { isUuid } from "@/lib/ids";
 import { fail } from "@/lib/form-error";
 import { GIFT_MULTIPLIER_LIMITS } from "@/lib/payout-rules";
 import { creditBack } from "@/lib/fraud";
+import { restoreWonDispute } from "@/lib/dispute-restore";
+import { headers } from "next/headers";
+import { currentUser } from "@clerk/nextjs/server";
 import { processHeldReleases, tryOrderRelease } from "@/lib/check-unlocks";
 import { USERNAME_CHANGE_MESSAGES, applyUsernameChange, reasonProblem, releaseUsernameHold } from "@/lib/username";
 
@@ -190,6 +193,27 @@ export async function unfreezeHousehold(formData: FormData) {
   revalidatePath("/admin");
   revalidatePath("/parent");
   redirect(`/admin?done=unfrozen&r=${householdId}`);
+}
+
+/** P292: an admin gives a family back the money a dispute took, after LitLoot WON it (checked at Stripe now). Never
+ *  unfreezes. Same-origin only (Next also checks the Origin of every server action). */
+export async function restoreWonDisputeAction(formData: FormData) {
+  await requireAdmin();
+  const h = await headers();
+  const origin = h.get("origin");
+  if (origin) {
+    let same = false;
+    try { same = new URL(origin).host === (h.get("x-forwarded-host") ?? h.get("host")); } catch { same = false; }
+    if (!same) notFound();
+  }
+  const disputeId = String(formData.get("dispute_id") ?? "");
+  const { userId } = await auth();
+  let email: string | null = null;
+  try { email = (await currentUser())?.primaryEmailAddress?.emailAddress ?? null; } catch { email = null; }
+  const result = await restoreWonDispute({ disputeId, admin: { clerkUserId: userId ?? null, email } });
+  revalidatePath("/admin");
+  revalidatePath("/parent");
+  redirect(`/admin?dispute=${result}`);
 }
 
 // P135: one-time PIN reset code for a kid who forgot their PIN. 10 characters from a 32-character
