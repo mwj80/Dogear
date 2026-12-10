@@ -327,6 +327,13 @@ export async function createJoinCode(formData: FormData) {
   if (!classId) fail("/teacher", "Missing class");
   requireUuid(classId, "/teacher", "Class");
   const db = sql();
+  // P257: whether the class had a code before, so the confirmation can say the old one stopped working.
+  const before = (await db`
+    SELECT code IS NOT NULL AS had_code FROM classes
+    WHERE id = ${classId}::uuid AND teacher_user_id = ${teacher.user_id}::uuid
+    LIMIT 1
+  `) as { had_code: boolean }[];
+  let made = false;
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = newClassCode();
     try {
@@ -337,7 +344,7 @@ export async function createJoinCode(formData: FormData) {
           AND teacher_user_id = ${teacher.user_id}::uuid
         RETURNING id
       `;
-      if (rows[0]) break;
+      made = !!rows[0];
       break;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -346,6 +353,8 @@ export async function createJoinCode(formData: FormData) {
   }
   revalidatePath("/teacher");
   revalidatePath(back);
+  // P257: a one-line confirmation on the class page. Only a fixed word travels in the URL, never the code.
+  if (made) redirect(`${back}?joincode=${before[0]?.had_code ? "new" : "made"}`);
 }
 
 /** Parent enters a class code to enroll one of their kids. */

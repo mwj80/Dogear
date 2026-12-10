@@ -14,7 +14,7 @@ export default async function ClassAdminPage({
   searchParams
 }: {
   params: Promise<{ classId: string }>;
-  searchParams: Promise<{ error?: string; es?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; joincode?: string }>;
 }) {
   const errorParams = await searchParams;
   const formError = shownError(errorParams.error, errorParams.es);
@@ -56,6 +56,13 @@ export default async function ClassAdminPage({
     <main>
       <TeacherHeader dual={teacher.dual} />
       {formError && <div className="warning">{formError}</div>}
+      {/* P257: confirmation after "New join code" / "Create join code" (the code itself is only shown below). */}
+      {!formError && klass.code && errorParams.joincode === "new" && (
+        <p className="unlocked" role="status">New join code is ready. The old code no longer works.</p>
+      )}
+      {!formError && klass.code && errorParams.joincode === "made" && (
+        <p className="unlocked" role="status">Join code is ready.</p>
+      )}
       <h1>Class Administration</h1>
       <p className="muted">{klass.name}</p>
 
