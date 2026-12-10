@@ -37,11 +37,27 @@ export async function setKidPin(formData: FormData) {
   const name = String((rows[0] as { display_name: string } | undefined)?.display_name ?? "");
   if (!name) throw new Error("Kid not found");
 
-  await db`
-    UPDATE children
-    SET pin_hash = ${hashPin(pin)}
-    WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
-  `;
+  // P256 (Matt): a new PIN from the parent also lifts this kid's PIN lock (the 1-hour lock and the 24-hour
+  // escalated lock of P254) and resets the wrong-try counter. This kid's lockouts counted today (the P254
+  // `pinlock:<kid>` rows since midnight New York time) are cleared too, so the fresh PIN starts the day's count at
+  // zero: 3 new lockouts are needed before another 24-hour lock. Everything is scoped to the parent's own
+  // household, like the PIN update; the count is cleared only if that scoped update changed this kid.
+  await db.transaction([
+    db`
+      UPDATE children
+      SET pin_hash = ${hashPin(pin)}, failed_signins = 0, locked_until = NULL
+      WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
+    `,
+    db`
+      DELETE FROM kid_sign_in_attempts
+      WHERE key = ${`pinlock:${childId}`}
+        AND EXISTS (
+          SELECT 1 FROM children
+          WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
+        )
+      RETURNING id
+    `
+  ]);
 
   revalidatePath("/parent/kid/new");
   redirect(`/parent/kid/new?pin=set&kid=${childId}`);
