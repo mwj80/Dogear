@@ -6,7 +6,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { sql } from "@/lib/db";
 import { ParentHeader } from "../header";
 import { ChangeName } from "../change-name";
-import { rotateFamilyCode } from "../actions";
+import { rotateFamilyCode, setOfflineCredit } from "../actions";
 import { ConfirmButton } from "../../teacher/confirm-button";
 import { shownError } from "@/lib/form-error";
 
@@ -15,7 +15,7 @@ export const metadata = { title: "Settings" };
 export default async function SettingsPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; es?: string; famcode?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; famcode?: string; offline?: string }>;
 }) {
   const sp = await searchParams;
   const formError = shownError(sp.error, sp.es);
@@ -35,6 +35,17 @@ export default async function SettingsPage({
     SELECT family_code FROM households WHERE id = ${household.household_id}::uuid LIMIT 1
   `;
   const familyCode = (codeRow[0] as { family_code?: string } | undefined)?.family_code ?? "";
+
+  // P264: offline reading credit (on unless turned off). Null when the setting can't be read yet.
+  let offlineCreditOn: boolean | null = null;
+  try {
+    const row = await db`
+      SELECT offline_credit_off FROM households WHERE id = ${household.household_id}::uuid LIMIT 1
+    `;
+    offlineCreditOn = !(row[0] as { offline_credit_off?: boolean } | undefined)?.offline_credit_off;
+  } catch {
+    offlineCreditOn = null;
+  }
 
   return (
     <main className="narrow">
@@ -71,6 +82,30 @@ export default async function SettingsPage({
             >
               New family code
             </ConfirmButton>
+          </form>
+        </div>
+      )}
+
+      {offlineCreditOn !== null && (
+        <div className="card" id="offline-reading">
+          <h2>Offline reading</h2>
+          <p>
+            Offline reading credit is <strong>{offlineCreditOn ? "on" : "off"}</strong> for all your kids.
+          </p>
+          <p className="muted">
+            {offlineCreditOn
+              ? "When it’s on, reading a downloaded book with no internet counts toward rewards once the device is back online, up to about 30 minutes (90 pages) per kid each day. The server times it, so changing the device clock or tapping through pages fast doesn’t add more."
+              : "When it’s off, kids can still read downloaded books with no internet and their place is saved, but only reading online counts toward rewards."}
+          </p>
+          {sp.offline === "unavailable" && <div className="warning">This setting can&apos;t be changed right now. Try again later.</div>}
+          {(sp.offline === "on" || sp.offline === "off") && (
+            <p className="unlocked" role="status">Saved.</p>
+          )}
+          <form action={setOfflineCredit}>
+            <input type="hidden" name="offline_credit" value={offlineCreditOn ? "off" : "on"} />
+            <button type="submit" className="btn secondary">
+              {offlineCreditOn ? "Turn off offline credit" : "Turn on offline credit"}
+            </button>
           </form>
         </div>
       )}

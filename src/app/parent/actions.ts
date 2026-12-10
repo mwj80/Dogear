@@ -586,6 +586,28 @@ export async function rotateFamilyCode() {
   redirect(`${back}?famcode=new`);
 }
 
+/**
+ * P264: turn offline reading credit on or off for the whole family (households.offline_credit_off; on by default).
+ * Only fixed words travel in the URL.
+ */
+export async function setOfflineCredit(formData: FormData) {
+  const household = await householdOfUser();
+  const back = "/parent/settings";
+  const off = String(formData.get("offline_credit") ?? "") === "off";
+  try {
+    await sql()`
+      UPDATE households SET offline_credit_off = ${off}
+      WHERE id = ${household.household_id}::uuid
+        AND parent_user_id = ${household.user_id}::uuid
+    `;
+  } catch {
+    redirect(`${back}?offline=unavailable#offline-reading`);
+  }
+  revalidatePath(back);
+  revalidatePath("/kid", "layout");
+  redirect(`${back}?offline=${off ? "off" : "on"}#offline-reading`);
+}
+
 export async function updateParentName(formData: FormData) {
   const { userId } = await auth();
   if (!userId) return;
