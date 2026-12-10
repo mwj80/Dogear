@@ -4,10 +4,11 @@
  * characters (zero-width, direction marks) go, runs of white space become one space, the curly
  * quotes the sentence is wrapped in become straight single quotes, and it is cut to a cap so the
  * name cannot carry a second sentence or a fake message.
+ * P248: a kid's own display name is cleaned the same way before it goes into a parent notice or email.
  */
 export const NOTICE_NAME_MAX = 40;
 
-export function noticeName(raw: unknown, max = NOTICE_NAME_MAX) {
+export function noticeName(raw: unknown, max = NOTICE_NAME_MAX, fallback = "a class") {
   const s = String(raw ?? "")
     .replace(/[\p{Cc}\p{Cf}\u2028\u2029\u0085]/gu, " ")
     .replace(/[“”]/g, "'")
@@ -15,7 +16,7 @@ export function noticeName(raw: unknown, max = NOTICE_NAME_MAX) {
     .trim();
   const chars = Array.from(s);
   const cut = chars.length > max ? chars.slice(0, max - 1).join("").trimEnd() + "…" : s;
-  return cut || "a class";
+  return cut || fallback;
 }
 
 export function escapeHtml(s: string) {

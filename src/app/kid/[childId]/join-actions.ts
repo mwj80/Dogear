@@ -10,7 +10,7 @@ import { sendEmail } from "@/lib/email";
 import { grantFreeAssignmentBooks } from "@/lib/assignment-books";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
 import { isUuid } from "@/lib/ids";
-import { noticeName, escapeHtml } from "@/lib/notice-text";
+import { NOTICE_NAME_MAX, noticeName, escapeHtml } from "@/lib/notice-text";
 
 export async function joinClassAsKid(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
@@ -63,11 +63,13 @@ export async function joinClassAsKid(formData: FormData) {
   if (kid.household_id && newlyEnrolled) {
     // P184: the class name is the teacher's text; show parents a short plain one-line version.
     const shownClass = noticeName(klass.name);
+    // P248: the kid typed their own display name; it gets the same cleaning before parents see it.
+    const shownKid = noticeName(kid.display_name, NOTICE_NAME_MAX, "Your child");
     await db`
       INSERT INTO parent_notices (household_id, message)
       VALUES (
         ${kid.household_id}::uuid,
-        ${`${kid.display_name} joined the class “${shownClass}” using the class code.`}
+        ${`${shownKid} joined the class “${shownClass}” using the class code.`}
       )
     `;
     try {
@@ -82,8 +84,8 @@ export async function joinClassAsKid(formData: FormData) {
         await sendEmail({
           to,
           subject: "LitLoot: class joined",
-          text: `${kid.display_name} joined the class “${shownClass}”.`,
-          html: `<p>${escapeHtml(kid.display_name)} joined the class “${escapeHtml(shownClass)}”.</p>`
+          text: `${shownKid} joined the class “${shownClass}”.`,
+          html: `<p>${escapeHtml(shownKid)} joined the class “${escapeHtml(shownClass)}”.</p>`
         });
       }
     } catch (e) {

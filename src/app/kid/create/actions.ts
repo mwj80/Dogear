@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createHmac } from "crypto";
 import { sql } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { NOTICE_NAME_MAX, noticeName } from "@/lib/notice-text";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { giveStarterBooks } from "@/lib/starter-books";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
@@ -145,11 +146,12 @@ export async function claimKid(formData: FormData) {
     console.error("family books for linked teen failed", e);
   }
 
+  // P248: the teen chose their display name; the parent's email gets the same cleaning as class names (P184).
   try {
     await sendEmail({
       to: email,
       subject: "LitLoot: teen linked",
-      text: `You linked ${kid.display_name} to your family. They now have rewards access.`
+      text: `You linked ${noticeName(kid.display_name, NOTICE_NAME_MAX, "your teen")} to your family. They now have rewards access.`
     });
   } catch (e) {
     console.error("claim email failed", e);
