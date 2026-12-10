@@ -41,6 +41,8 @@ export default async function KidSignInPage({
         ? "That PIN did not match. Try again."
         : params.error === "locked"
           ? "Too many tries. This account is locked for an hour."
+          : params.error === "locked24"
+            ? "Too many tries today. This account is locked for 24 hours. Ask a grown-up for help."
           : params.error === "missing"
             ? "Enter your PIN."
             : null;
@@ -118,6 +120,8 @@ export default async function KidSignInPage({
         ? "That username and PIN did not match. Check them and try again. (If your parent picked a username for you, the family code no longer works: use the username.)"
         : params.error === "locked"
           ? "Too many tries. This account is locked for an hour."
+          : params.error === "locked24"
+            ? "Too many tries today. This account is locked for 24 hours. Ask a grown-up for help."
           : null;
 
   return (

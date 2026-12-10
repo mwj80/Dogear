@@ -460,6 +460,8 @@ export default async function KidHomePage({
                       ? "That current PIN isn't right."
                       : query.pin === "locked"
                         ? "Too many tries. This account is locked for an hour."
+                        : query.pin === "locked24"
+                        ? "Too many tries today. PIN changes are locked for 24 hours. Ask a grown-up for help."
                         : query.pin === "missing"
                           ? "Enter your current PIN and a new PIN twice."
                           : query.pin === "forbidden"
