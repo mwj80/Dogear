@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { requireTeacher } from "@/lib/teacher-access";
 import { TeacherHeader } from "../header";
 import { deleteTeacherAccount } from "./actions";
+import { DeleteForm } from "@/app/delete-form";
 
 export const metadata = { title: "Delete account" };
 
@@ -53,15 +54,7 @@ export default async function TeacherDeletePage({
           <p className="overdue">This account can't be deleted here. Nothing was deleted. Contact admin@litloot.net.</p>
         </div>
       )}
-      <form action={deleteTeacherAccount}>
-        <label>
-          Type DELETE to confirm
-          <input name="confirm" autoComplete="off" required disabled={isParent} />
-        </label>
-        <button type="submit" className="btn" style={{ background: "#c62828" }} disabled={isParent}>
-          Delete my account
-        </button>
-      </form>
+      <DeleteForm action={deleteTeacherAccount} blocked={isParent} pendingLabel="Deleting…" />
     </main>
   );
 }

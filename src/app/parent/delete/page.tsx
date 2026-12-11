@@ -6,6 +6,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { countUsedCards } from "@/lib/recent-used-cards";
 import { deleteAccount } from "./actions";
+import { DeleteForm } from "@/app/delete-form";
 
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -115,15 +116,7 @@ export default async function DeleteAccountPage({
           </p>
         </div>
       )}
-      <form action={deleteAccount}>
-        <label>
-          Type DELETE to confirm
-          <input name="confirm" autoComplete="off" required disabled={blocked} />
-        </label>
-        <button type="submit" className="btn" style={{ background: "#c62828" }} disabled={blocked}>
-          Delete my account
-        </button>
-      </form>
+      <DeleteForm action={deleteAccount} blocked={blocked} pendingLabel={pot > 0 ? "Refunding and deleting…" : "Deleting…"} />
     </main>
   );
 }

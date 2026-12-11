@@ -23,14 +23,32 @@ async function clerkUserIsGone(userId: string): Promise<boolean> {
  * (only when Clerk confirms that user is gone, so a link to this page never signs out a live account) and says what happened.
  * Public page, reads and changes nothing in the database.
  */
-export default async function AccountDeletedPage() {
+/** P333: the refunded amount from the delete redirect (?refunded=<cents>). Display text only: whole cents from 1 to
+ *  $10,000; anything else shows the page exactly as before. */
+function refundedCentsFromParam(v: string | string[] | undefined): number {
+  const s = Array.isArray(v) ? v[0] : v;
+  if (typeof s !== "string" || !/^\d{1,7}$/.test(s)) return 0;
+  const n = Number(s);
+  return n >= 1 && n <= 1_000_000 ? n : 0;
+}
+
+export default async function AccountDeletedPage(props: {
+  searchParams?: Promise<{ refunded?: string | string[] }>;
+}) {
+  const searchParams = props?.searchParams;
   const { userId } = await auth();
   const stale = userId ? await clerkUserIsGone(userId) : false;
+  const refunded = refundedCentsFromParam((await searchParams)?.refunded);
   return (
     <main className="center">
       <div className="card" style={{ maxWidth: 420, textAlign: "center" }}>
         <h1>Account deleted</h1>
         <p>This LitLoot account has been deleted, and you are signed out.</p>
+        {refunded > 0 && (
+          <p data-account-deleted-refund="">
+            Your leftover balance of ${(refunded / 100).toFixed(2)} is being refunded to your card. It can take 5–10 business days to appear.
+          </p>
+        )}
         <p>
           <Link href="/">Back to LitLoot</Link>
         </p>
