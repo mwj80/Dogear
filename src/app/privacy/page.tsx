@@ -44,7 +44,7 @@ export default function PrivacyPage() {
 
       <h2>Deletion</h2>
       <p>
-        A parent can delete the account and associated data in the app from Settings, then Delete account. This removes the household, kids, progress, and rewards, and deletes the sign-in account at Clerk. A record of payments, refunds, disputes, and gift cards is kept for fraud prevention and accounting.
+        A parent can delete the account and associated data in the app from Settings, then Delete account. This removes the household, kids, progress, and rewards, and deletes the sign-in account at Clerk. A record of payments, refunds, disputes, and gift cards is kept for fraud prevention and accounting. A teacher can delete their account in the app from the Teacher page, then Delete account. This removes the teacher’s classes, join codes and assignments and deletes the sign-in account at Clerk. Students and their families are not deleted and keep their accounts and reading progress.
       </p>
 
       <h2>Contact</h2>
