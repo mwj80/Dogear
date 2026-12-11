@@ -13,7 +13,7 @@ import { shownError } from "@/lib/form-error";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
 import { oneLine } from "@/lib/form-text";
-import { APP_SHOP_NOTE, FILTERED_SHOP_SLUGS, UNDER_13_SHOP_NOTE, kidIsUnder13, shopGenres } from "@/lib/nine-plus";
+import { FILTERED_SHOP_SLUGS, kidIsUnder13, kidShopNote, shopGenres } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
 
 function money(cents: number) {
@@ -102,6 +102,7 @@ export default async function KidShopPage({
   const inApp = await requestFromApp();
   const filtered = inApp || kidIsUnder13(kid.age);
   const allowAdult = filtered ? false : Boolean(kid.can_browse_adult);
+  const shopNote = kidShopNote({ inApp, age: kid.age, canBrowseAdult: Boolean(kid.can_browse_adult) });
 
   const books = (await db`
     SELECT b.id, b.slug, b.title, b.author, COALESCE(b.genre, '') AS genre, b.price_cents,
@@ -178,13 +179,9 @@ export default async function KidShopPage({
         )}
       </form>
 
-      {filtered ? (
+      {shopNote && (
         <div className="card">
-          <p className="muted">{inApp ? APP_SHOP_NOTE : UNDER_13_SHOP_NOTE}</p>
-        </div>
-      ) : !allowAdult && (
-        <div className="card">
-          <p className="muted">Only kids’ classics are listed. A parent can turn on the full catalog for you.</p>
+          <p className="muted">{shopNote}</p>
         </div>
       )}
 

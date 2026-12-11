@@ -39,6 +39,18 @@ export function isNinePlusSafe(book: { slug?: string | null; genre?: string | nu
   return CURATED.has(slug) && !BLOCKED.has(slug);
 }
 
+/** P325: the kid shop's note for a 13+ kid whose parent has not turned on full-catalog search. */
+export const KID_NO_CATALOG_NOTE = "Only the LitLoot classics shelf is listed. A parent can turn on full catalog search for you.";
+
+/** P325: the one note the kid shop shows, or null. Under 13 always gets the under-13 note (also in the iPhone app,
+ *  where the app note would point them to a web search they cannot use); a 13+ kid in the app gets the app note only
+ *  when a parent allowed full-catalog search; a 13+ kid on the web without that permission gets KID_NO_CATALOG_NOTE. */
+export function kidShopNote(o: { inApp: boolean; age: number | string | null | undefined; canBrowseAdult: boolean }): string | null {
+  if (kidIsUnder13(o.age)) return UNDER_13_SHOP_NOTE;
+  if (!o.canBrowseAdult) return KID_NO_CATALOG_NOTE;
+  return o.inApp ? APP_SHOP_NOTE : null;
+}
+
 /** A kid is under 13 unless a stored age of 13 or more says otherwise (no stored age = under 13). */
 export function kidIsUnder13(age: number | string | null | undefined): boolean {
   if (age === null || age === undefined || age === "") return true;
