@@ -6,6 +6,7 @@ import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { countUsedCards } from "@/lib/recent-used-cards";
+import { refundLeftoverForDelete, type LeftoverRefundResult } from "@/lib/delete-refund";
 
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -35,7 +36,9 @@ export async function deleteAccount(formData: FormData) {
       )
   `;
   const open = Number((openRows[0] as { n?: number } | undefined)?.n ?? 0);
-  if (pot > 0 || open > 0) {
+  // P332: a leftover balance no longer blocks (it is refunded below); gift cards still waiting to go out or be
+  // redeemed still do.
+  if (open > 0) {
     redirect(`/parent/delete?error=balance&pot=${pot}&cards=${open}`);
   }
   // Cards marked "Reward used" count for good: a chargeback must always find this family.
@@ -52,6 +55,35 @@ export async function deleteAccount(formData: FormData) {
   `;
   if (frozenRows[0]) {
     redirect("/parent/delete?error=frozen");
+  }
+
+  // P332: refund the leftover balance (read from the database here) to the card before anything is deleted.
+  // Delete only if it is fully refunded and settled; otherwise nothing is deleted, refunds that went through stay
+  // recorded, and the page tells the parent to email support.
+  let refund: LeftoverRefundResult;
+  try {
+    refund = await refundLeftoverForDelete(household.household_id);
+  } catch (err) {
+    console.error("delete refund error", err instanceof Error ? err.message : err);
+    refund = { ok: false, refundedCents: 0, remainingCents: pot, reason: "failed" };
+  }
+  if (!refund.ok) {
+    redirect(`/parent/delete?error=${refund.reason === "pending" ? "refund_pending" : "refund"}&refunded=${refund.refundedCents}`);
+  }
+  // Re-check after the refunds (a gift card or a freeze can land while Stripe answered).
+  const lateRows = await db`
+    SELECT
+      (h.frozen_at IS NOT NULL OR h.pot_available_cents <> 0) AS blocked,
+      (SELECT count(*)::int FROM reward_releases rr JOIN children c ON c.id = rr.child_id
+        WHERE c.household_id = h.id
+          AND (rr.status IN ('pending', 'awaiting_funds', 'ordering', 'held')
+               OR (rr.status = 'unmatched' AND rr.code IS NOT NULL AND rr.code <> ''))) AS open
+    FROM households h
+    WHERE h.id = ${household.household_id}::uuid
+  `;
+  const late = lateRows[0] as { blocked?: boolean; open?: number } | undefined;
+  if (late && (late.blocked || Number(late.open ?? 0) > 0)) {
+    redirect(`/parent/delete?error=refund&refunded=${refund.refundedCents}`);
   }
 
   const user = await db`
