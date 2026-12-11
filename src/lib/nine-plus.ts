@@ -1,40 +1,42 @@
 /**
- * P321: one 9+-safe catalog rule (Matt, Dec 11 2026: "filter the shop for kids under 13 everywhere, filter the iPhone
- * app's shop for everyone, and file 9+").
+ * P321/P324: one catalog rule for the "filtered" shop.
  *
- * The shop only lists the curated titles below (an allow-list, so anything new or imported from Project Gutenberg is
- * out until someone decides it is fine), and never the Horror genre. Reasons per title are in
- * prompts/274-p321-nine-plus.md. A title is out when its text or story has realistic violence, alcohol/tobacco/drug use,
- * horror or fear themes, mature themes, or slurs/profanity, and when we are unsure. Fantasy violence and weapons at
- * the "infrequent" level are fine for 9+.
+ * P321 (Matt, Dec 11 2026 morning) limited the filtered shop to ten 9+-safe titles. P324 (Matt, Dec 11 2026, 9:07 AM:
+ * "Please loosen your filter. If they complain about a title, we can filter it. A library has adult books in it and is
+ * still an appropriate place for a child.") turned that into a BLOCK-list, SHOP_BLOCKED_SLUGS, which starts empty: the
+ * filtered shop lists every curated classic (the ensureClassics set). To pull a title later, add its slug to the
+ * block-list.
  *
- * Where it applies (the "filtered" shop):
- *  - the LitLoot iPhone app (user agent contains LitLootApp/<n>), for everyone, parents included;
- *  - kids under 13 on the web and in the app. A kid is under 13 unless a stored age of 13 or more says otherwise
- *    (teen self sign-ups store an age; for kids a parent adds, the age is optional (P322): blank counts as under 13).
- * A parent or a teen on the regular web keeps the full shop. Books already in a family's library are never touched.
+ * What "filtered" still restricts:
+ *  - full Project Gutenberg catalog search and import stay OFF in the iPhone app (user agent contains LitLootApp/<n>)
+ *    and for kids under 13 on the web and in the app; 13+ kids and parents on the regular web keep it;
+ *  - books imported from the full catalog (slug gutenberg-N) are not listed or addable there; only curated books are.
+ * A kid is under 13 unless a stored age of 13 or more says otherwise (teen self sign-ups store an age; for kids a parent
+ * adds, the age is optional (P323): blank counts as under 13).
+ * Books already in a family's library are never touched.
  * Safe to import from server and client code.
  */
 import { GUTENBERG_CLASSICS } from "./gutenberg-classics";
 
-export const NINE_PLUS_SLUGS = [
-  "alice",
-  "looking-glass",
-  "oz",
-  "little-women",
-  "pride",
-  "secret-garden",
-  "nancy-old-clock",
-  "nancy-lilac-inn",
-  "bobbsey-home",
-  "bobbsey-keeping-house"
-] as const;
+/**
+ * P324: curated titles pulled from the filtered shop (the iPhone app, and kids under 13). Starts EMPTY, so every curated
+ * classic shows. Add a slug here (for example "dracula") if a title has to come out after a complaint.
+ */
+export const SHOP_BLOCKED_SLUGS: readonly string[] = [];
 
-const SAFE = new Set<string>(NINE_PLUS_SLUGS);
+const CURATED = new Set<string>(GUTENBERG_CLASSICS.map((b) => b.slug));
+const BLOCKED = new Set<string>(SHOP_BLOCKED_SLUGS);
 
-/** True for a curated title that is fine for 9+ (never an imported Gutenberg book, never Horror). */
+/** The curated slugs the filtered shop lists: every curated classic except the blocked ones. */
+export const FILTERED_SHOP_SLUGS: readonly string[] = GUTENBERG_CLASSICS.map((b) => b.slug).filter((slug) => !BLOCKED.has(slug));
+
+/** Kept for compatibility with the P321 name: the curated slugs the filtered shop lists. */
+export const NINE_PLUS_SLUGS: readonly string[] = FILTERED_SHOP_SLUGS;
+
+/** True for a curated classic that is not on the block-list (never an imported Gutenberg book). */
 export function isNinePlusSafe(book: { slug?: string | null; genre?: string | null }): boolean {
-  return SAFE.has(String(book.slug ?? "")) && String(book.genre ?? "").trim().toLowerCase() !== "horror";
+  const slug = String(book.slug ?? "");
+  return CURATED.has(slug) && !BLOCKED.has(slug);
 }
 
 /** A kid is under 13 unless a stored age of 13 or more says otherwise (no stored age = under 13). */
@@ -50,14 +52,15 @@ export function isAppUserAgent(ua: string | null | undefined): boolean {
   return typeof ua === "string" && APP_UA_PATTERN.test(ua);
 }
 
-/** The genres that at least one 9+-safe title has (P322: the filtered shop's genre box lists only these, so no choice is empty). */
+/** The genres that at least one listed curated title has (P322: the filtered shop's genre box lists only these, so no
+ *  choice is empty; since P324 every curated title is listed unless blocked, so this hides nothing by default). */
 export const NINE_PLUS_GENRES: readonly string[] = [
-  ...new Set(GUTENBERG_CLASSICS.filter((b) => (NINE_PLUS_SLUGS as readonly string[]).includes(b.slug)).map((b) => b.genre))
+  ...new Set(GUTENBERG_CLASSICS.filter((b) => FILTERED_SHOP_SLUGS.includes(b.slug)).map((b) => b.genre))
 ];
 
-/** Genres a filtered shop offers in its genre box: only those with a 9+-safe title (never Horror). */
+/** Genres a filtered shop offers in its genre box: only those with a listed curated title. */
 export function shopGenres(all: readonly string[], filtered: boolean): string[] {
-  return filtered ? all.filter((g) => NINE_PLUS_GENRES.includes(g) && g !== "Horror") : [...all];
+  return filtered ? all.filter((g) => NINE_PLUS_GENRES.includes(g)) : [...all];
 }
 
 /** P322: a kid's age, as a parent may enter it. Whole number 3 to 17; blank means unknown (counts as under 13). */
@@ -73,6 +76,6 @@ export function parseKidAge(raw: unknown): { ok: true; age: number | null } | { 
 }
 
 /** Plain, neutral note for the iPhone app (no link, no price, no buying words: App Store 3.1). */
-export const APP_SHOP_NOTE = "More classics for older readers are available at app.litloot.us.";
+export const APP_SHOP_NOTE = "Search the full Gutenberg catalog at app.litloot.us.";
 /** Note on a kid's shop for kids under 13 on the web. */
-export const UNDER_13_SHOP_NOTE = "This shop shows books chosen for readers under 13.";
+export const UNDER_13_SHOP_NOTE = "Full Gutenberg catalog search is for readers 13 and older.";
