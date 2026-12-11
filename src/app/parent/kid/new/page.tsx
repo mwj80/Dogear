@@ -7,9 +7,9 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { createChild } from "../../actions";
-import { removeKid, addGameAccount, removeGameAccount, approveGameRequest, rejectGameRequest, toggleShowRewardCodes, renameKid, setDailyGoal } from "../actions";
+import { removeKid, addGameAccount, removeGameAccount, approveGameRequest, rejectGameRequest, toggleShowRewardCodes, renameKid, setDailyGoal, setKidAge } from "../actions";
 import { toggleSelfPurchase, toggleFullCatalog } from "../../purchase-actions";
-import { kidIsUnder13 } from "@/lib/nine-plus";
+import { MAX_KID_AGE, MIN_KID_AGE, kidIsUnder13 } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
 import { setKidPin, setKidUsername, changeKidUsername, setKidAvatarByParent } from "../pin-actions";
 import { Avatar, AvatarPicker } from "@/app/avatar";
@@ -28,7 +28,7 @@ export const metadata = { title: "Kids" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string }>;
+  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -111,7 +111,9 @@ export default async function FamilyAdminPage({
   `) as { id: string; child_id: string; provider: string; identifier: string }[];
 
   const banner =
-    params.avatar === "set"
+    params.age === "saved"
+      ? `Saved ${changedName || "kid"}'s age.`
+      : params.avatar === "set"
       ? `Saved ${changedName || "kid"}'s avatar.`
       : params.uname === "changed"
       ? `Changed ${changedName || "kid"}'s username. Their old username is held for 30 days. They'll see a note on their page.`
@@ -242,6 +244,14 @@ export default async function FamilyAdminPage({
             They sign in with this and a PIN. Make up a nickname, not their real name (like bookfox_27).
           </p>
           <label>
+            Age (optional)
+            <input name="age" type="number" inputMode="numeric" min={MIN_KID_AGE} max={MAX_KID_AGE} step={1} />
+          </label>
+          <p className="muted" style={{ margin: 0 }}>
+            Kids under 13 see a shop of books chosen for younger readers. Leave this blank if you'd rather not say; the shop then
+            treats the kid as under 13. You can change it any time.
+          </p>
+          <label>
             PIN (4 digits)
             <input name="pin" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
           </label>
@@ -319,6 +329,23 @@ export default async function FamilyAdminPage({
                 </SubmitButton>
               </form>
 
+              <p className="section-head">Age</p>
+              <p className="muted">
+                {kid.age != null ? `Age ${kid.age}. ` : "No age saved. "}
+                Kids under 13 (or with no age) see a shop of books chosen for younger readers. Kids 13 and older get the full
+                shop on the web. The iPhone app always shows the selection.
+              </p>
+              <form action={setKidAge} className="inline-form">
+                <input type="hidden" name="child_id" value={kid.id} />
+                <label>
+                  Age (blank = not saved)
+                  <input name="age" type="number" inputMode="numeric" min={MIN_KID_AGE} max={MAX_KID_AGE} step={1} defaultValue={kid.age ?? ""} />
+                </label>
+                <SubmitButton pendingLabel="Saving…">
+                  Save age
+                </SubmitButton>
+              </form>
+
               <p className="section-head">Daily reading goal</p>
               <form action={setDailyGoal} className="inline-form">
                 <input type="hidden" name="child_id" value={kid.id} />
@@ -351,7 +378,7 @@ export default async function FamilyAdminPage({
                 <p className="muted" style={{ margin: "0 0 0.35rem" }}>
                   {inApp
                     ? "The app shows a selection of classics. The full catalog is not offered here."
-                    : "Full-catalog search is only for teens 13 and older. This kid sees books chosen for readers under 13."}
+                    : "Full-catalog search is only for kids 13 and older. This kid sees books chosen for readers under 13. Save an age of 13 or more under Age (above) to change that."}
                 </p>
               ) : (
                 <form action={toggleFullCatalog} className="stack">

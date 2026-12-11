@@ -25,6 +25,7 @@ import { TIME_ZONE_CHANGE_DAYS, householdTimeZone, timeZoneChangeDateLabel } fro
 import { DEFAULT_TIME_ZONE, safeTimeZone } from "@/lib/today";
 import { USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, claimUsernameProbe, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 import { oneLine } from "@/lib/form-text";
+import { KID_AGE_MESSAGE, parseKidAge } from "@/lib/nine-plus";
 
 const FROZEN_MESSAGE = "Rewards are paused on this account while a payment issue is reviewed. Contact support.";
 
@@ -43,6 +44,10 @@ export async function createChild(formData: FormData) {
 
   const name = oneLine(formData.get("display_name")).slice(0, 40);
   if (!name) fail("/parent/kid/new", "Name is required");
+  // P322: the age is optional (3 to 17); blank means unknown, which the shop treats as under 13.
+  const kidAge = parseKidAge(formData.get("age"));
+  if (!kidAge.ok) fail("/parent/kid/new", KID_AGE_MESSAGE);
+  const age = kidAge.ok ? kidAge.age : null;
   // P136: every new kid gets a username the parent picks (they sign in with username + PIN).
   const usernameRaw = String(formData.get("username") ?? "");
   const uProblem = usernameProblem(usernameRaw, name);
@@ -75,8 +80,8 @@ export async function createChild(formData: FormData) {
   let created: Record<string, unknown>[];
   try {
     created = await sql()`
-      INSERT INTO children (household_id, display_name, username, pin_hash, timezone)
-      VALUES (${household.household_id}::uuid, ${name}, ${username}, ${hashPin(pin)}, ${familyZone})
+      INSERT INTO children (household_id, display_name, username, pin_hash, timezone, age)
+      VALUES (${household.household_id}::uuid, ${name}, ${username}, ${hashPin(pin)}, ${familyZone}, ${age})
       RETURNING id::text AS id
     `;
   } catch (e) {
