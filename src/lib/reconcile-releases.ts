@@ -2,6 +2,7 @@ import { sql } from "./db";
 import { findTremendousOrder } from "./tremendous";
 import { cancelIfFrozen } from "./fraud";
 import { sendEmail } from "./email";
+import { sendCardReadyEmail } from "./card-ready-email";
 
 /** P336: a card left in 'ordering' this long after its order attempt was stamped (ordered_at) is stuck: the process
  *  died during or after the Tremendous call. */
@@ -102,7 +103,11 @@ export async function reconcileHouseholdReleases(householdId: string) {
         RETURNING id
       `;
       // P192: a card stuck in 'ordering' during a freeze is now pending; cancel it like the freeze would.
-      if (linked[0]) await cancelIfFrozen(householdId);
+      if (linked[0]) {
+        await cancelIfFrozen(householdId);
+        // P338: tell the parent the card is ready (once per card; nothing if the freeze just cancelled it).
+        await sendCardReadyEmail(row.id);
+      }
     } catch (err) {
       console.error(
         "reconcile release failed",

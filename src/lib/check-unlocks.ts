@@ -4,6 +4,7 @@ import { ensurePageLog } from "./page-log";
 import { bookIsFinishedWithTolerance, ensureBookLocationCount } from "./book-locations";
 import { createTremendousLink, getTremendousOrderLink } from "./tremendous";
 import { sendEmail } from "./email";
+import { PARENT_DASHBOARD_URL, sendCardReadyEmail } from "./card-ready-email";
 import { dayIn, dayOfIn, shiftDay } from "./today";
 import { childTimeZone } from "./family-time-zone";
 import { cancelIfFrozen, isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
@@ -575,6 +576,8 @@ async function tryOrderReleaseOnce(releaseId: string, opts: OrderOpts = {}): Pro
   if (!link) link = await getTremendousOrderLink(`reward-${row.reward_id}`);
   if (link) {
     await db`UPDATE reward_releases SET status = 'pending', code = ${link} WHERE id = ${row.id}::uuid`;
+    // P338: tell the parent the card is ready (once per card).
+    await sendCardReadyEmail(row.id);
     return "ordered" as const;
   }
   if (outcomeUnknown) {
@@ -790,17 +793,25 @@ export async function checkUnlocks(
     if (claimed) {
       try {
         const parent = await db`
-          SELECT u.email FROM users u
+          SELECT u.email, (SELECT c.display_name FROM children c WHERE c.id = ${childId}::uuid) AS kid_name
+          FROM users u
           JOIN households h ON h.parent_user_id = u.id
           WHERE h.id = ${reward.household_id}::uuid
           LIMIT 1
         `;
-        const to = (parent[0] as { email?: string } | undefined)?.email;
+        const p0 = parent[0] as { email?: string; kid_name?: string | null } | undefined;
+        const to = p0?.email;
         if (to) {
+          // P338: name the kid and link the dashboard. The card itself is ordered next; a second email says when it
+          // is ready.
+          const kid = String(p0?.kid_name || "").trim() || "Your kid";
           await sendEmail({
             to,
-            subject: "LitLoot: a reward unlocked",
-            text: "A reward unlocked for one of your kids.\n\n" + claimed.face_value + "\n\nOpen LitLoot to see the code."
+            subject: `LitLoot: ${kid} unlocked a reward`,
+            text:
+              `${kid} unlocked a reward: ${claimed.face_value}\n\n` +
+              "We're getting the gift card ready now. It will be ready soon, and we'll email you again when it is.\n\n" +
+              `See it on your dashboard:\n${PARENT_DASHBOARD_URL}`
           });
         }
       } catch (e) {

@@ -8,6 +8,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { revalidatePath } from "next/cache";
 import { cancelIfFrozen, isHouseholdFrozen } from "@/lib/fraud";
+import { sendCardReadyEmail } from "@/lib/card-ready-email";
 
 /**
  * Retry a failed gift card. P107: a retry is a fresh order, so it goes through the same
@@ -45,6 +46,8 @@ export async function retryRelease(releaseId: string) {
     await db`UPDATE reward_releases SET status = 'pending', code = ${existing} WHERE id = ${releaseId}::uuid`;
     // P192: if a freeze landed while this card was 'ordering', cancel it now like the freeze would.
     await cancelIfFrozen(household.household_id);
+    // P338: tell the parent the card is ready (once per card).
+    await sendCardReadyEmail(releaseId);
     revalidatePath("/parent");
     return;
   }
