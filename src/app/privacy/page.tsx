@@ -9,7 +9,7 @@ export default function PrivacyPage() {
         <Link href="/">LitLoot</Link>
       </header>
       <h1>Privacy Policy</h1>
-      <p style={{ color: "#333" }}>Last updated: November 28, 2026</p>
+      <p style={{ color: "#333" }}>Last updated: December 10, 2026</p>
 
       <h2>What we collect</h2>
       <ul>
@@ -41,7 +41,7 @@ export default function PrivacyPage() {
 
       <h2>Deletion</h2>
       <p>
-        You can delete your account and associated data from Family Administration. This removes the household, kids, progress, and rewards. A record of payments, refunds, disputes, and gift cards is kept for fraud prevention and accounting. Clerk account deletion can be requested separately by contacting us.
+        A parent can delete the account and associated data in the app from Settings, then Delete account. This removes the household, kids, progress, and rewards, and deletes the sign-in account at Clerk. A record of payments, refunds, disputes, and gift cards is kept for fraud prevention and accounting.
       </p>
 
       <h2>Contact</h2>

@@ -9,7 +9,7 @@ export default function TermsPage() {
         <Link href="/">LitLoot</Link>
       </header>
       <h1>Terms of Use</h1>
-      <p>Last updated: November 28, 2026</p>
+      <p>Last updated: December 10, 2026</p>
 
       <h2>The service</h2>
       <p>
@@ -33,7 +33,7 @@ export default function TermsPage() {
 
       <h2>Changes and termination</h2>
       <p>
-        We may update these terms. You can delete your account at any time from Family Administration.
+        We may update these terms. You can delete your account at any time from Settings, then Delete account.
       </p>
 
       <h2>Contact</h2>
