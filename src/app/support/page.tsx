@@ -30,7 +30,7 @@ export default function SupportPage() {
         <h2>Why can't I set a small goal for a paid reward?</h2>
         <p>Paid rewards need a minimum reading goal. A kid can also have only a limited number of paid rewards waiting at once, and can unlock a limited number of paid rewards a day.</p>
         <h2>What if a gift card couldn't be created?</h2>
-        <p>Press Retry on your dashboard. If it asks you to pick a card, choose one that costs what was already charged, then press Retry. If a gift card can never be issued, what you paid for it goes back to your balance. If it still doesn't work, email <a href="mailto:admin@litloot.net">admin@litloot.net</a>.</p>
+        <p>Press Retry on your dashboard, or Return to balance to cancel the card and put what you paid back in your balance. If it asks you to pick a card, choose one that costs what was already charged, then press Retry. If it still doesn't work, email <a href="mailto:admin@litloot.net">admin@litloot.net</a>.</p>
         <h2>Can I get unused balance back?</h2>
         <p>Yes. Email <a href="mailto:admin@litloot.net">admin@litloot.net</a> to ask for your unused balance back without deleting your account. We refund it by hand to the card you used to add funds. When you delete your account, any leftover balance is refunded to that card automatically. Refunds take 5–10 business days to show up.</p>
         <h2>What happens to gift cards when I delete my account?</h2>
