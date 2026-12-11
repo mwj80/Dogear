@@ -5,8 +5,6 @@ import { RegisterSW } from "./register-sw";
 import OfflineBanner from "./offline-banner";
 import { Splash } from "./splash";
 import { SPLASH_IMAGES } from "./splash-images";
-import { AppGate } from "./app-gate";
-import { APP_MARK_SCRIPT } from "@/lib/app-shell";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://app.litloot.us"),
@@ -48,11 +46,9 @@ export default function RootLayout({
 }) {
   const clerkKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   const body = (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en">
       {/* P265: iOS home-screen apps open standalone (Next writes only the generic mobile-web-app-capable). */}
       <meta name="apple-mobile-web-app-capable" content="yes" />
-      {/* M6 Batch 2: marks the page as running in the LitLoot iPhone app before first paint (no-op in browsers). */}
-      <script dangerouslySetInnerHTML={{ __html: APP_MARK_SCRIPT }} />
       <body>
         <Splash />
         <OfflineBanner />
@@ -63,7 +59,6 @@ export default function RootLayout({
           <a href="/support" style={{ marginRight: "1rem" }}>Support</a>
         </footer>
         <RegisterSW />
-        <AppGate />
       </body>
     </html>
   );

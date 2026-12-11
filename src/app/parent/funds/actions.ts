@@ -12,8 +12,6 @@ import { PAYOUT_RULES } from "@/lib/payout-rules";
 import { checkoutReturnOrigin } from "@/lib/checkout-origin";
 import { claimAttempts } from "@/lib/rate-limit";
 import { fail } from "@/lib/form-error";
-import { requestFromApp } from "@/lib/app-shell-server";
-import { APP_NOTE_PATH } from "@/lib/app-shell";
 
 const CHECKOUT_EXPIRES_SECONDS = 32 * 60;
 /** P190: checkouts a family may start (Stripe session created) per hour and per day. A cancel and
@@ -82,8 +80,6 @@ async function unlandedCheckoutCents(householdId: string): Promise<number | null
 }
 
 export async function createCheckoutSession(formData: FormData) {
-  // M6 Batch 2 (D2): never from the LitLoot iPhone app, whatever page the request came from. Nothing is written.
-  if (await requestFromApp()) redirect(APP_NOTE_PATH);
   if (!hasStripe()) {
     redirect("/parent/funds?error=stripe");
   }
