@@ -1,10 +1,11 @@
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { isUuid } from "./ids";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "./db";
+import { kidSignInUrl } from "./kid-path";
 
 const COOKIE = "kid_session";
 const MAX_AGE = 60 * 60 * 24 * 30;
@@ -135,5 +136,12 @@ export async function assertKidAccess(childId: string) {
     if (rows[0]) return;
   }
 
-  redirect(`/kid/sign-in?next=${encodeURIComponent(`/kid/${childId}`)}`);
+  // P316: middleware tells us which book page was asked for (only /kid/<id>/book/<slug>), so sign-in can return there.
+  let requested = "";
+  try {
+    requested = (await headers()).get("x-lit-kid-path") ?? "";
+  } catch {
+    requested = "";
+  }
+  redirect(kidSignInUrl(childId, requested));
 }

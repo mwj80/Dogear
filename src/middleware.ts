@@ -1,13 +1,28 @@
 import { NextResponse } from "next/server";
 import type { NextFetchEvent, NextRequest } from "next/server";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { carriedBookPath } from "@/lib/kid-path";
 
 const isProtectedRoute = createRouteMatcher(["/parent(.*)", "/teacher(.*)", "/role(.*)", "/admin(.*)"]);
+
+/** P316: for /kid/... requests only, hand the pages one request header, x-lit-kid-path, holding the path when (and only
+ *  when) it is a kid's book page. A header sent by the browser is dropped first. kid-auth uses it to send a signed-out
+ *  kid back to the book after sign-in. Any other request is passed on exactly as before. */
+function kidPathResponse(req: NextRequest) {
+  const path = req.nextUrl.pathname;
+  if (!path.startsWith("/kid/")) return undefined;
+  const headers = new Headers(req.headers);
+  headers.delete("x-lit-kid-path");
+  const book = carriedBookPath(path);
+  if (book) headers.set("x-lit-kid-path", book);
+  return NextResponse.next({ request: { headers } });
+}
 
 const clerk = clerkMiddleware(async (auth, req) => {
   if (isProtectedRoute(req)) {
     await auth.protect();
   }
+  return kidPathResponse(req);
 });
 
 /**
