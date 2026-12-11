@@ -323,11 +323,17 @@ export async function toggleFullCatalog(formData: FormData) {
   await ensureSchema();
 
   const kidNameRows = await db`
-    SELECT display_name FROM children
+    SELECT display_name, age FROM children
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
     LIMIT 1
   `;
-  const kidName = String((kidNameRows[0] as { display_name: string } | undefined)?.display_name ?? "kid");
+  const kidRow = kidNameRows[0] as { display_name: string; age: number | null } | undefined;
+  const kidName = String(kidRow?.display_name ?? "kid");
+  // P326: full-catalog search is only for kids 13 and older (a blank age counts as under 13). Turning it OFF is always allowed;
+  // turning it ON is refused here too, so a direct call cannot store the flag for a younger kid.
+  if (can && kidRow && kidIsUnder13(kidRow.age)) {
+    fail("/parent/kid/new", "Full-catalog search is only for kids 13 and older. Save an age of 13 or more first.");
+  }
 
   await db`
     UPDATE children

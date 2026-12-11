@@ -12,7 +12,7 @@ import { markRewardUsed, restoreReward, REWARD_USED_FROZEN_MESSAGE } from "@/lib
 import { isUuid } from "@/lib/ids";
 import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES } from "@/lib/goal-pages";
 import { oneLine } from "@/lib/form-text";
-import { KID_AGE_MESSAGE, parseKidAge } from "@/lib/nine-plus";
+import { KID_AGE_MESSAGE, kidIsUnder13, parseKidAge } from "@/lib/nine-plus";
 
 const KID_HAS_GIFT_CARDS_MESSAGE =
   "This kid can't be removed because they have gift card history. Contact support if you need help.";
@@ -49,7 +49,8 @@ export async function renameKid(formData: FormData) {
   revalidatePath(`/kid/${childId}`);
 }
 
-/** P322: set (or clear) the age of a kid in this family. 3 to 17, or blank = unknown (the shop treats that as under 13). */
+/** P322: set (or clear) the age of a kid in this family. 3 to 17, or blank = unknown (the shop treats that as under 13).
+ *  P326: an age below 13 (or a cleared age) also turns the kid's full-catalog switch off, so it cannot come back on by itself at 13. */
 export async function setKidAge(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
@@ -60,7 +61,8 @@ export async function setKidAge(formData: FormData) {
   const db = sql();
   const updated = await db`
     UPDATE children
-    SET age = ${age}
+    SET age = ${age},
+        can_browse_adult = CASE WHEN ${kidIsUnder13(age)}::boolean THEN false ELSE can_browse_adult END
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
     RETURNING id
   `;
