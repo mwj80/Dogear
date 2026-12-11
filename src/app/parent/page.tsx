@@ -1,19 +1,5 @@
-import { auth, currentUser } from "@clerk/nextjs/server";
-import { redirect, unstable_rethrow } from "next/navigation";
-import Link from "next/link";
-import { dismissNotice } from "@/app/kid/[childId]/join-actions";
-import { ensureHousehold } from "@/lib/ensure-household";
-import { clerkIdentity } from "@/lib/clerk-identity";
-import { sql } from "@/lib/db";
-import { ensurePageLog } from "@/lib/page-log";
-import { updateParentName } from "./actions";
-import { ensureSchema } from "@/lib/ensure-schema";
-import { reconcileHouseholdReleases } from "@/lib/reconcile-releases";
-import { activePaidRewardsPassingCheck, processHeldReleases } from "@/lib/check-unlocks";
-import { isHouseholdFrozen } from "@/lib/fraud";
-import { PAYOUT_RULES } from "@/lib/payout-rules";
-import CopyCode from "@/app/copy-code";
-import { retryRelease } from "./retry-release";
+[... earlier output omitted: 18 lines, 977 characters dropped from the start ...]
+import { isUuid } from "@/lib/ids";
 import { chooseFailedCard } from "./choose-failed-card";
 import { failedCardChoices } from "@/lib/failed-card-choice";
 import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
@@ -114,13 +100,14 @@ function criteriaLabel(
 export default async function ParentPage({
   searchParams
 }: {
-  searchParams: Promise<{ funds?: string; error?: string; es?: string; updated?: string }>;
+  searchParams: Promise<{ funds?: string; error?: string; es?: string; updated?: string; returned?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
   void params.updated;
   let fundsAdded = 0; // P207: set below from this family's own recorded load; never read from the URL
+  let returnedCents: number | null = null; // P342: from this family's own ledger row for the returned card; never from the URL
   const formError = shownError(params.error, params.es);
 
   const { email, verified } = await clerkIdentity();
@@ -196,6 +183,7 @@ export default async function ParentPage({
     spent_cents?: number | null;
     adjusted_cents?: number | null;
     gift_multiplier?: string | number | null;
+    return_cents?: number | null;
   }[] = [];
 
   try {
@@ -330,6 +318,23 @@ export default async function ParentPage({
         AND (r.used_at IS NOT NULL OR rr.status = 'sent')
       ORDER BY COALESCE(r.used_at, rr.sent_at, r.unlocked_at) DESC
     `) as typeof usedRewards;
+    // P342: "$X returned to your balance" after Return to balance. The amount is this family's own credit row for that card.
+    const returnedRelease = String(params.returned ?? "");
+    if (isUuid(returnedRelease)) {
+      try {
+        const back = (await db`
+          SELECT COALESCE(SUM(l.amount_cents), 0)::int AS cents, count(l.id)::int AS n
+          FROM reward_releases rr
+          JOIN children c ON c.id = rr.child_id
+          JOIN ledger l ON l.reward_id = rr.reward_id AND l.kind = 'adjust' AND l.note = ${RETURN_CREDIT_NOTE}
+          WHERE rr.id = ${returnedRelease}::uuid AND c.household_id = ${household.household_id}::uuid
+            AND rr.status = 'canceled' AND rr.review_result = 'returned'
+        `) as { cents: number; n: number }[];
+        returnedCents = back[0] && Number(back[0].n) > 0 ? Math.max(0, Number(back[0].cents)) : null;
+      } catch {
+        returnedCents = null;
+      }
+    }
     releases = (await db`
       SELECT rr.id::text AS id, c.display_name, rr.provider, rr.identifier,
              rr.face_value, rr.status, rr.code, rr.held_until::text AS held_until,
@@ -340,7 +345,12 @@ export default async function ParentPage({
                (SELECT COALESCE(SUM(l.amount_cents), 0)::int FROM ledger l WHERE l.reward_id = r.id AND l.kind = 'spend') END AS spent_cents,
              CASE WHEN rr.status = 'failed' AND rr.identifier = 'needs_product' THEN
                (SELECT COALESCE(SUM(l.amount_cents), 0)::int FROM ledger l WHERE l.reward_id = r.id AND l.kind = 'adjust') END AS adjusted_cents,
-             CASE WHEN rr.status = 'failed' AND rr.identifier = 'needs_product' THEN (SELECT gift_multiplier FROM admin_rates LIMIT 1) END AS gift_multiplier
+             CASE WHEN rr.status = 'failed' AND rr.identifier = 'needs_product' THEN (SELECT gift_multiplier FROM admin_rates LIMIT 1) END AS gift_multiplier,
+             -- P342: what "Return to balance" would give back (creditBack's sum: spends net of shortfall covers already returned).
+             CASE WHEN rr.status = 'failed' AND (rr.code IS NULL OR rr.code = '') AND rr.identifier IS DISTINCT FROM 'needs_product' THEN
+               (SELECT (COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'spend'), 0)
+                        - COALESCE(SUM(l.amount_cents) FILTER (WHERE l.kind = 'adjust' AND l.note = 'Refund shortfall after order failure'), 0))::int
+                FROM ledger l WHERE l.reward_id = rr.reward_id) END AS return_cents
       FROM reward_releases rr
       JOIN children c ON c.id = rr.child_id
       LEFT JOIN rewards r ON r.id = rr.reward_id
@@ -409,7 +419,7 @@ export default async function ParentPage({
             ? "gift card chosen; press Retry to create it"
           : release.identifier === "needs_email"
             ? "needs a parent email"
-            : "couldn't be created";
+            : "couldn't be created; retry it or return it to your balance";
       alerts.push({
         id: `failed-${release.id}`,
         text: `${release.display_name}'s ${decodeEscapes(release.face_value)} reward: ${reason}.`,
@@ -452,6 +462,11 @@ export default async function ParentPage({
         </div>
       )}
       <FundsBanner cents={fundsAdded} held={frozen} />
+      {returnedCents != null && (
+        <div className="card" style={{ borderColor: "#2e7d32" }}>
+          <p className="unlocked" style={{ margin: 0 }}>{money(returnedCents)} returned to your balance. The gift card was canceled.</p>
+        </div>
+      )}
       <TimeZoneNotice zones={familyZones} changeAllowedOn={zoneChangeDate} />
       {formError && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
@@ -568,9 +583,24 @@ export default async function ParentPage({
                             </form>
                           ) : null
                         ) : (
-                          <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
-                            <button type="submit" className="btn btn-sm">Retry</button>
-                          </form>
+                          <>
+                            <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
+                              <button type="submit" className="btn btn-sm">Retry</button>
+                            </form>
+                            {/* P342: give up on this card and get its cost back; a confirm step first. */}
+                            {!release.code && release.return_cents != null && (
+                              <details style={{ display: "inline-block", marginLeft: "0.4rem", verticalAlign: "top" }}>
+                                <summary className="btn btn-secondary btn-sm">Return to balance</summary>
+                                <form action={returnReleaseToBalance.bind(null, release.id)} style={{ marginTop: "0.35rem" }}>
+                                  <span className="muted">
+                                    Cancel this gift card and put {money(Math.max(0, Number(release.return_cents)))} back in your balance? This can&apos;t be undone.
+                                  </span>
+                                  {" "}
+                                  <button type="submit" className="btn btn-sm">Yes, return {money(Math.max(0, Number(release.return_cents)))}</button>
+                                </form>
+                              </details>
+                            )}
+                          </>
                         )}
                       </>
                     ) : release.code ? (
