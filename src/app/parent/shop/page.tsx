@@ -15,6 +15,7 @@ import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
+import { oneLine } from "@/lib/form-text";
 
 export const metadata = { title: "Shop" };
 
@@ -28,7 +29,7 @@ export default async function ParentShopPage({
   const params = await searchParams;
   // Cap the search at 100 characters, and make % and _ match themselves in the title/author
   // search instead of acting as wildcards.
-  const q = String(params.q ?? "").trim().slice(0, 100);
+  const q = oneLine(params.q).slice(0, 100);
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const terms = localSearchTerms(q).join(" ");
   const genre = String(params.genre ?? "").trim();

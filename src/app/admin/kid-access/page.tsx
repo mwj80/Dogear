@@ -7,6 +7,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { changeUsernameAsAdmin, makePinResetCode, releaseHoldAsAdmin } from "../actions";
 import { ResetForm } from "./reset-form";
 import { USERNAME_CHANGE_MESSAGES, type UsernameChangeError } from "@/lib/username";
+import { oneLine } from "@/lib/form-text";
 
 export const metadata = { title: "Kid sign-in help" };
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ export default async function AdminKidAccessPage({
   await ensureSchema();
 
   const params = await searchParams;
-  const q = String(params.q ?? "").trim().slice(0, 40);
+  const q = oneLine(params.q).slice(0, 40);
   const flash =
     params.done === "changed"
       ? "Username changed. The old name is held for 30 days unless you release it."

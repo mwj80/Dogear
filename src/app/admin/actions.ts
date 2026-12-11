@@ -18,6 +18,7 @@ import { headers } from "next/headers";
 import { currentUser } from "@clerk/nextjs/server";
 import { processHeldReleases, tryOrderRelease } from "@/lib/check-unlocks";
 import { USERNAME_CHANGE_MESSAGES, applyUsernameChange, reasonProblem, releaseUsernameHold } from "@/lib/username";
+import { oneLine } from "@/lib/form-text";
 
 export async function updateRates(formData: FormData) {
   const { userId } = await auth();
@@ -284,7 +285,7 @@ export async function changeUsernameAsAdmin(formData: FormData) {
   if (!userId || !(await isAdmin())) notFound();
   const childId = String(formData.get("child_id") ?? "");
   const raw = String(formData.get("username") ?? "");
-  const q = String(formData.get("q") ?? "").trim().slice(0, 40);
+  const q = oneLine(formData.get("q")).slice(0, 40);
   const reasonRaw = String(formData.get("reason") ?? "");
   if (!isUuid(childId)) redirect(adminKidAccessUrl(q, "error=notfound"));
   const why = reasonProblem(reasonRaw);
@@ -321,7 +322,7 @@ export async function releaseHoldAsAdmin(formData: FormData) {
   const { userId } = await auth();
   if (!userId || !(await isAdmin())) notFound();
   const holdId = String(formData.get("hold_id") ?? "");
-  const q = String(formData.get("q") ?? "").trim().slice(0, 40);
+  const q = oneLine(formData.get("q")).slice(0, 40);
   const reasonRaw = String(formData.get("reason") ?? "");
   if (!isUuid(holdId)) redirect(adminKidAccessUrl(q, "error=holdgone"));
   const why = reasonProblem(reasonRaw);

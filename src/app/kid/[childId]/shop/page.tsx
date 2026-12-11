@@ -12,6 +12,7 @@ import { addOrBuyBook, addCatalogBook } from "@/app/parent/purchase-actions";
 import { shownError } from "@/lib/form-error";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
+import { oneLine } from "@/lib/form-text";
 
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -30,7 +31,7 @@ export default async function KidShopPage({
   const filters = await searchParams;
   // Cap the search at 100 characters, and make % and _ match themselves in the title/author
   // search instead of acting as wildcards.
-  const q = String(filters.q ?? "").trim().slice(0, 100);
+  const q = oneLine(filters.q).slice(0, 100);
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const terms = localSearchTerms(q).join(" ");
   const genre = String(filters.genre ?? "").trim();
