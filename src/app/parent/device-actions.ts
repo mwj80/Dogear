@@ -11,6 +11,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { isUuid } from "@/lib/ids";
 import { DEVICE_COOKIE, DEVICE_MAX_AGE, MAX_DEVICES_PER_FAMILY, deviceTokenHash, newDeviceToken, pruneRevokedDevices, readFamilyDevice } from "@/lib/family-device";
+import { oneLine } from "@/lib/form-text";
 
 async function householdId() {
   const { userId } = await auth();
@@ -26,7 +27,7 @@ export async function rememberDevice(formData: FormData) {
   await ensureSchema();
   await pruneRevokedDevices();
   const db = sql();
-  const label = String(formData.get("label") ?? "").trim().slice(0, 40) || "Family device";
+  const label = oneLine(formData.get("label")).slice(0, 40) || "Family device";
 
   const current = await readFamilyDevice();
   if (current && current.householdId === hid) redirect("/parent/kid/new?device=on");

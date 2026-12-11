@@ -24,6 +24,7 @@ import { PIN_MESSAGES, pinProblem } from "@/lib/pin";
 import { TIME_ZONE_CHANGE_DAYS, householdTimeZone, timeZoneChangeDateLabel } from "@/lib/family-time-zone";
 import { DEFAULT_TIME_ZONE, safeTimeZone } from "@/lib/today";
 import { USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, claimUsernameProbe, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
+import { oneLine } from "@/lib/form-text";
 
 const FROZEN_MESSAGE = "Rewards are paused on this account while a payment issue is reviewed. Contact support.";
 
@@ -40,7 +41,7 @@ export async function createChild(formData: FormData) {
     throw new Error("Not signed in");
   }
 
-  const name = String(formData.get("display_name") ?? "").trim().slice(0, 40);
+  const name = oneLine(formData.get("display_name")).slice(0, 40);
   if (!name) fail("/parent/kid/new", "Name is required");
   // P136: every new kid gets a username the parent picks (they sign in with username + PIN).
   const usernameRaw = String(formData.get("username") ?? "");
@@ -164,7 +165,7 @@ export async function createFinishReward(formData: FormData) {
   const curatedId = String(formData.get("curated_id") ?? "amazon-5");
   const curated = curatedById(curatedId);
   const rewardType = curated && curated.productId ? "gift_card" : "custom";
-  const faceValue = String(formData.get("face_value") ?? "").trim().slice(0, 60) || curated?.label || "Reward";
+  const faceValue = oneLine(formData.get("face_value")).slice(0, 60) || curated?.label || "Reward";
   const scope = String(formData.get("scope") ?? "book") === "any" ? "any" : "book";
   let goal = String(formData.get("goal") ?? "reach");
   const pages = Number(formData.get("pages") ?? 0);
@@ -402,7 +403,7 @@ export async function updateReward(formData: FormData) {
     ));
   };
   if (await isHouseholdFrozen(household.household_id)) failEdit(FROZEN_MESSAGE);
-  const faceValue = String(formData.get("face_value") ?? "").trim().slice(0, 60);
+  const faceValue = oneLine(formData.get("face_value")).slice(0, 60);
   const pages = Number(formData.get("pages") ?? 0);
   const days = Number(formData.get("days") ?? 0);
   if (!rewardId || !faceValue) failEdit("Reward and value are required");
@@ -611,7 +612,7 @@ export async function setOfflineCredit(formData: FormData) {
 export async function updateParentName(formData: FormData) {
   const { userId } = await auth();
   if (!userId) return;
-  const name = String(formData.get("display_name") ?? "").trim().slice(0, 60);
+  const name = oneLine(formData.get("display_name")).slice(0, 60);
   if (!name) return;
 
   await ensureSchema();

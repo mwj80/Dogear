@@ -11,6 +11,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { markRewardUsed, restoreReward, REWARD_USED_FROZEN_MESSAGE } from "@/lib/reward-used";
 import { isUuid } from "@/lib/ids";
 import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES } from "@/lib/goal-pages";
+import { oneLine } from "@/lib/form-text";
 
 const KID_HAS_GIFT_CARDS_MESSAGE =
   "This kid can't be removed because they have gift card history. Contact support if you need help.";
@@ -31,7 +32,7 @@ async function householdOfUser() {
 export async function renameKid(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
-  const name = String(formData.get("display_name") ?? "").trim().slice(0, 40);
+  const name = oneLine(formData.get("display_name")).slice(0, 40);
   if (!childId || !name) fail("/parent/kid/new", "Name is required");
   // P213: an id that is not a uuid is "not found" (it used to reach the database and end in an error page).
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
@@ -123,7 +124,7 @@ export async function addGameAccount(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
   const providerSelect = String(formData.get("provider") ?? "").trim();
   const otherLabel = String(formData.get("other_label") ?? "").trim().slice(0, GAME_PROVIDER_MAX);
-  const identifier = String(formData.get("identifier") ?? "").trim().slice(0, GAME_IDENTIFIER_MAX);
+  const identifier = oneLine(formData.get("identifier")).slice(0, GAME_IDENTIFIER_MAX);
   const provider = (providerSelect === "other" ? otherLabel : providerSelect).slice(0, GAME_PROVIDER_MAX);
   if (!childId || !provider || !identifier) throw new Error("Game and identifier are required");
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
@@ -198,7 +199,7 @@ export async function requestGameAccount(formData: FormData) {
   await assertKidAccess(childId);
   const providerSelect = String(formData.get("provider") ?? "").trim();
   const otherLabel = String(formData.get("other_label") ?? "").trim().slice(0, GAME_PROVIDER_MAX);
-  const identifier = String(formData.get("identifier") ?? "").trim().slice(0, GAME_IDENTIFIER_MAX);
+  const identifier = oneLine(formData.get("identifier")).slice(0, GAME_IDENTIFIER_MAX);
   const provider = (providerSelect === "other" ? otherLabel : providerSelect).slice(0, GAME_PROVIDER_MAX);
   if (!childId || !provider || !identifier) throw new Error("Game and identifier are required");
 
