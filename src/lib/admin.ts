@@ -1,4 +1,5 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
+import { isClerkUserMissing } from "./clerk-identity";
 
 // P174: fail closed. With ADMIN_EMAILS unset or empty, nobody is an admin (no default address).
 function adminEmails() {
@@ -15,7 +16,14 @@ export async function isAdmin(): Promise<boolean> {
   const { userId } = await auth();
   if (!userId) return false;
 
-  const user = await currentUser();
+  // P331: a deleted account's leftover session (Clerk answers 404 for the user) is simply not an admin.
+  let user: Awaited<ReturnType<typeof currentUser>> = null;
+  try {
+    user = await currentUser();
+  } catch (e) {
+    if (isClerkUserMissing(e)) return false;
+    throw e;
+  }
   const primary = user?.primaryEmailAddress;
   const email = primary?.emailAddress?.toLowerCase() ?? "";
   // The address must be verified. Someone who signs up with an admin address but never
