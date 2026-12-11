@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
-import { countUsedCards } from "@/lib/recent-used-cards";
 import { accountEmail, countUndeliveredCards, emailCardsBeforeDelete, listDeliveredCards } from "@/lib/delete-cards";
 import { refundLeftoverForDelete, type LeftoverRefundResult } from "@/lib/delete-refund";
 
@@ -32,10 +31,9 @@ export async function deleteAccount(formData: FormData) {
   if (undelivered.processing + undelivered.waiting > 0) {
     redirect(`/parent/delete?error=issuing&p=${undelivered.processing}&w=${undelivered.waiting}`);
   }
-  // Cards marked "Reward used" count for good: a chargeback must always find this family.
-  if ((await countUsedCards(household.household_id)) > 0) {
-    redirect("/parent/delete?error=used_cards");
-  }
+  // P341: cards marked "Reward used" ('sent') no longer block deleting (Apple requires in-app deletion). Their release
+  // rows, like every gift card and ledger row, are archived into money_records_archive below before anything is
+  // removed, so chargeback and fraud lookups on the deleted family (lib/deleted-family.ts) still find them.
   // A frozen household or one that owes money (negative pot after a dispute or
   // refund) cannot delete itself; support has to settle it first.
   const frozenRows = await db`

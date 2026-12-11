@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
-import { countUsedCards } from "@/lib/recent-used-cards";
 import { accountEmail, countUndeliveredCards, listDeliveredCards } from "@/lib/delete-cards";
 import { deleteAccount } from "./actions";
 import { DeleteForm } from "@/app/delete-form";
@@ -34,9 +33,9 @@ export default async function DeleteAccountPage({
   const inFlight = undelivered.processing + undelivered.waiting;
   const cards = await listDeliveredCards(household.household_id, false);
   const toEmail = cards.length > 0 ? await accountEmail(household.household_id) : null;
-  const usedCards = await countUsedCards(household.household_id);
   // P332: a leftover balance no longer blocks deleting: it is refunded to the card first.
-  const blocked = inFlight > 0 || usedCards > 0;
+  // P341: gift cards already marked used no longer block either (their records are archived).
+  const blocked = inFlight > 0;
 
   return (
     <main style={{ maxWidth: 480, margin: "2rem auto", padding: "0 1rem" }}>
@@ -50,13 +49,6 @@ export default async function DeleteAccountPage({
       <p>
         Available balance: {money(pot)}. Unredeemed gift cards: {cards.length}.
       </p>
-      {usedCards > 0 && (
-        <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-used-cards="">
-          <p className="overdue">
-            {usedCards === 1 ? "A gift card was" : `${usedCards} gift cards were`} sent from this account. To protect against payment fraud, accounts that have sent gift cards can't be deleted here. Contact support at admin@litloot.net if you need help.
-          </p>
-        </div>
-      )}
       {inFlight > 0 && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-issuing="">
           <p className="overdue">
