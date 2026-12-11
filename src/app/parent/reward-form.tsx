@@ -102,10 +102,15 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
       {(() => {
         const option = GIFT_OPTIONS.find((item) => item.id === curatedId);
         const cost = curatedId === "custom" ? 0 : Math.round((option?.amount ?? 0) * markup * 100);
-        const over = cost > 0 && availableCents - allocatedCents - cost < 0;
+        const left = availableCents - allocatedCents;
+        const over = cost > 0 && left - cost < 0;
+        // P318: say the numbers, so the note is not mistaken for a warning about the reward just saved (the form comes
+        // back after "Reward added" with its first gift card pre-selected, and the saved reward is already set aside).
+        const dollars = (cents: number) => `$${(Math.max(0, cents) / 100).toFixed(2)}`;
         return over ? (
           <p className="muted" style={{ color: "#b45309" }}>
-            This costs more than the remaining balance. You can still save it; add funds before it unlocks.{" "}
+            This costs more than the remaining balance. You can still save it; add funds before it unlocks. (This one: {dollars(cost)}.
+            Balance not yet set aside for your other active rewards: {dollars(left)}.){" "}
             <Link href="/parent/funds">Add funds</Link>
           </p>
         ) : null;
