@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { countUsedCards } from "@/lib/recent-used-cards";
+import { accountEmail, countUndeliveredCards, listDeliveredCards } from "@/lib/delete-cards";
 import { deleteAccount } from "./actions";
 import { DeleteForm } from "@/app/delete-form";
 
@@ -15,7 +16,7 @@ function money(cents: number) {
 export default async function DeleteAccountPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; refunded?: string }>;
+  searchParams: Promise<{ error?: string; refunded?: string; p?: string; w?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -28,20 +29,14 @@ export default async function DeleteAccountPage({
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   const pot = Number(household.pot_available_cents ?? 0);
-  const openRows = await db`
-    SELECT count(*)::int AS n
-    FROM reward_releases rr
-    JOIN children c ON c.id = rr.child_id
-    WHERE c.household_id = ${household.household_id}::uuid
-      AND (
-        rr.status IN ('pending', 'awaiting_funds', 'ordering', 'held')
-        OR (rr.status = 'unmatched' AND rr.code IS NOT NULL AND rr.code <> '')
-      )
-  `;
-  const open = Number((openRows[0] as { n?: number } | undefined)?.n ?? 0);
+  // P334: created-but-unredeemed cards are listed and emailed (they do not block); cards still being issued do.
+  const undelivered = await countUndeliveredCards(household.household_id);
+  const inFlight = undelivered.processing + undelivered.waiting;
+  const cards = await listDeliveredCards(household.household_id, false);
+  const toEmail = cards.length > 0 ? await accountEmail(household.household_id) : null;
   const usedCards = await countUsedCards(household.household_id);
   // P332: a leftover balance no longer blocks deleting: it is refunded to the card first.
-  const blocked = open > 0 || usedCards > 0;
+  const blocked = inFlight > 0 || usedCards > 0;
 
   return (
     <main style={{ maxWidth: 480, margin: "2rem auto", padding: "0 1rem" }}>
@@ -53,7 +48,7 @@ export default async function DeleteAccountPage({
         Deleting permanently removes your household, kids, reading progress, and rewards. It is final and cannot be undone. A record of payments, refunds, and gift cards is kept for fraud prevention and accounting.
       </p>
       <p>
-        Available balance: {money(pot)}. Unredeemed gift cards: {open}.
+        Available balance: {money(pot)}. Unredeemed gift cards: {cards.length}.
       </p>
       {usedCards > 0 && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-used-cards="">
@@ -62,10 +57,31 @@ export default async function DeleteAccountPage({
           </p>
         </div>
       )}
-      {open > 0 && (
-        <div className="card" style={{ borderColor: "#d32f2f" }}>
+      {inFlight > 0 && (
+        <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-issuing="">
           <p className="overdue">
-            You still have {open} unredeemed gift card{open === 1 ? "" : "s"}{pot > 0 ? ` and ${money(pot)} available` : ""}. Wait for or redeem the cards, or email support at admin@litloot.net, before you can delete.
+            {undelivered.processing > 0
+              ? "Your reward is still being issued, try again in a few minutes."
+              : "A gift card is still waiting to be sent (on hold, or waiting for funds)."}
+            {undelivered.processing > 0 && undelivered.waiting > 0 ? " Another is waiting to be sent (on hold, or waiting for funds)." : ""}
+            {" "}You can delete your account once {inFlight === 1 ? "it has" : "they have"} been issued. Questions: admin@litloot.net.
+          </p>
+        </div>
+      )}
+      {cards.length > 0 && !blocked && (
+        <div className="card" data-delete-cards="">
+          <p>
+            You have {cards.length} gift card{cards.length === 1 ? "" : "s"} that {cards.length === 1 ? "hasn't" : "haven't"} been redeemed yet:
+          </p>
+          <ul className="reward-list">
+            {cards.map((c) => (
+              <li key={c.id}>
+                {c.kid} · {c.face_value} gift card{c.when ? ` · ${c.when}` : ""}
+              </li>
+            ))}
+          </ul>
+          <p>
+            When you delete, we email {cards.length === 1 ? "its link or code" : "their links or codes"} to {toEmail ?? "your account email"} first, so you can still use {cards.length === 1 ? "it" : "them"}. If that email can&apos;t be sent, nothing is deleted. Deleting is final.
           </p>
         </div>
       )}
@@ -81,11 +97,21 @@ export default async function DeleteAccountPage({
           <p className="overdue">Type DELETE exactly to confirm.</p>
         </div>
       )}
-      {error === "balance" && (
+      {error === "issuing" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p className="overdue">A reward is still being issued, so nothing was deleted. Try again in a few minutes.</p>
+        </div>
+      )}
+      {error === "cards_email" && (
+        <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-cards-email-error="">
           <p className="overdue">
-            Still outstanding: {money(pot)} balance, {open} unredeemed gift card{open === 1 ? "" : "s"}. Nothing was deleted.
+            We couldn&apos;t email your gift cards, so nothing was deleted{refunded > 0 ? ` (${money(refunded)} was already refunded to your card; it takes 5–10 business days to show up)` : ""}. Try again, or email admin@litloot.net.
           </p>
+        </div>
+      )}
+      {error === "cards_changed" && (
+        <div className="card" style={{ borderColor: "#d32f2f" }}>
+          <p className="overdue">Your gift cards changed while we were emailing them, so nothing was deleted. Try again.</p>
         </div>
       )}
       {error === "refund" && (

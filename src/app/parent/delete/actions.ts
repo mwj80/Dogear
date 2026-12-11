@@ -6,6 +6,7 @@ import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { countUsedCards } from "@/lib/recent-used-cards";
+import { accountEmail, countUndeliveredCards, emailCardsBeforeDelete, listDeliveredCards } from "@/lib/delete-cards";
 import { refundLeftoverForDelete, type LeftoverRefundResult } from "@/lib/delete-refund";
 
 function money(cents: number) {
@@ -25,21 +26,11 @@ export async function deleteAccount(formData: FormData) {
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const db = sql();
   const pot = Number(household.pot_available_cents ?? 0);
-  const openRows = await db`
-    SELECT count(*)::int AS n
-    FROM reward_releases rr
-    JOIN children c ON c.id = rr.child_id
-    WHERE c.household_id = ${household.household_id}::uuid
-      AND (
-        rr.status IN ('pending', 'awaiting_funds', 'ordering', 'held')
-        OR (rr.status = 'unmatched' AND rr.code IS NOT NULL AND rr.code <> '')
-      )
-  `;
-  const open = Number((openRows[0] as { n?: number } | undefined)?.n ?? 0);
-  // P332: a leftover balance no longer blocks (it is refunded below); gift cards still waiting to go out or be
-  // redeemed still do.
-  if (open > 0) {
-    redirect(`/parent/delete?error=balance&pot=${pot}&cards=${open}`);
+  // P334: gift cards that were created and not redeemed no longer block (they are emailed below); orders still being
+  // created, on hold or waiting for funds do. No Tremendous cancel calls.
+  const undelivered = await countUndeliveredCards(household.household_id);
+  if (undelivered.processing + undelivered.waiting > 0) {
+    redirect(`/parent/delete?error=issuing&p=${undelivered.processing}&w=${undelivered.waiting}`);
   }
   // Cards marked "Reward used" count for good: a chargeback must always find this family.
   if ((await countUsedCards(household.household_id)) > 0) {
@@ -72,18 +63,34 @@ export async function deleteAccount(formData: FormData) {
   }
   // Re-check after the refunds (a gift card or a freeze can land while Stripe answered).
   const lateRows = await db`
-    SELECT
-      (h.frozen_at IS NOT NULL OR h.pot_available_cents <> 0) AS blocked,
-      (SELECT count(*)::int FROM reward_releases rr JOIN children c ON c.id = rr.child_id
-        WHERE c.household_id = h.id
-          AND (rr.status IN ('pending', 'awaiting_funds', 'ordering', 'held')
-               OR (rr.status = 'unmatched' AND rr.code IS NOT NULL AND rr.code <> ''))) AS open
+    SELECT (h.frozen_at IS NOT NULL OR h.pot_available_cents <> 0) AS blocked
     FROM households h
     WHERE h.id = ${household.household_id}::uuid
   `;
-  const late = lateRows[0] as { blocked?: boolean; open?: number } | undefined;
-  if (late && (late.blocked || Number(late.open ?? 0) > 0)) {
+  const late = lateRows[0] as { blocked?: boolean } | undefined;
+  const lateUndelivered = await countUndeliveredCards(household.household_id);
+  if ((late && late.blocked) || lateUndelivered.processing + lateUndelivered.waiting > 0) {
     redirect(`/parent/delete?error=refund&refunded=${refund.refundedCents}`);
+  }
+
+  // P334: the delivered, unredeemed gift cards go to the parent's account email (and only there) before anything is
+  // deleted. If the email is not accepted, nothing is deleted (the refund above stays recorded, and a retry refunds
+  // nothing more: the balance is $0 now). The cards are read once, emailed, and checked again just before deleting.
+  const cards = await listDeliveredCards(household.household_id, true);
+  if (cards.length > 0) {
+    const to = await accountEmail(household.household_id);
+    let sent = false;
+    if (to) {
+      try {
+        sent = await emailCardsBeforeDelete(to, cards);
+      } catch (err) {
+        console.error("delete cards email error", err instanceof Error ? err.name : "error");
+      }
+    }
+    if (!sent) redirect(`/parent/delete?error=cards_email&refunded=${refund.refundedCents}`);
+    const again = await listDeliveredCards(household.household_id, false);
+    const sentIds = cards.map((c) => c.id).sort().join(",");
+    if (again.map((c) => c.id).sort().join(",") !== sentIds) redirect(`/parent/delete?error=cards_changed&refunded=${refund.refundedCents}`);
   }
 
   // P333: how much this delete refunded to the card, for the line on /account-deleted. Read before the ledger rows are
