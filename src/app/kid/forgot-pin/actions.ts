@@ -7,13 +7,14 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { hashPin, setKidSession } from "@/lib/kid-auth";
 import { pinProblem } from "@/lib/pin";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
+import { oneLine } from "@/lib/form-text";
 
 /** P135: a kid uses a one-time reset code (made by an admin) with their username to pick a new PIN.
  *  The code is used up in one atomic statement (only if unused, not replaced and unexpired, and only for
  *  that username's account). Tries are limited per IP and per username with the claim-then-verify limiter,
  *  and every wrong answer looks the same, so the form doesn't tell whether a username exists. */
 export async function resetPinWithCode(formData: FormData) {
-  const uname = String(formData.get("username") ?? "").trim().toLowerCase().slice(0, 40);
+  const uname = oneLine(formData.get("username")).toLowerCase().slice(0, 40);
   const code = String(formData.get("code") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const pin = String(formData.get("pin") ?? "").trim();
   const pin2 = String(formData.get("pin2") ?? "").trim();

@@ -13,6 +13,7 @@ import { pinProblem } from "@/lib/pin";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
 import { MAX_KIDS_PER_HOUSEHOLD } from "@/lib/payout-rules";
 import { isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
+import { oneLine } from "@/lib/form-text";
 
 const KID_CREATE_PER_IP_PER_DAY = 30;
 
@@ -22,7 +23,7 @@ const KID_CREATE_PER_IP_PER_DAY = 30;
 const MAX_SIGN_UP_AGE = 120;
 
 export async function createKidAccount(formData: FormData) {
-  const name = String(formData.get("name") ?? "").trim().slice(0, 40);
+  const name = oneLine(formData.get("name")).slice(0, 40);
   const pin = String(formData.get("pin") ?? "").trim();
   const pin2 = String(formData.get("pin2") ?? "").trim();
   const ageRaw = String(formData.get("age") ?? "").trim();

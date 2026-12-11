@@ -10,11 +10,13 @@ const BLOCKED_USERNAME_PARTS = ["fuck", "shit", "bitch", "cunt", "nigg", "fag", 
 
 import { sql } from "./db";
 import { claimAttempts, clientIp } from "./rate-limit";
+import { oneLine } from "./form-text";
 
 export type UsernameProblem = "missing" | "uformat" | "ublocked" | "urealname";
 
 export function normalizeUsername(raw: string) {
-  return raw.trim().toLowerCase();
+  // P314: control characters (a NUL makes Postgres refuse the text) are dropped before any lookup or check.
+  return oneLine(raw).toLowerCase();
 }
 
 export function usernameProblem(raw: string, displayName = ""): UsernameProblem | null {

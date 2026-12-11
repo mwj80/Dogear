@@ -9,6 +9,7 @@ import { readFamilyDevice } from "@/lib/family-device";
 import { isUuid } from "@/lib/ids";
 import { safeKidPath } from "@/lib/kid-path";
 import { ipGate, fail, checkCap, clearLockAlways, reserveAttempt, wrongPin, clearLockOnSuccess, type PinLockBack } from "@/lib/pin-lock";
+import { oneLine } from "@/lib/form-text";
 
 async function clientIp() {
   const h = await headers();
@@ -47,9 +48,9 @@ function deviceForHousehold(
 
 
 export async function signInKid(formData: FormData) {
-  const name = String(formData.get("name") ?? "").trim();
+  const name = oneLine(formData.get("name"));
   const pin = String(formData.get("pin") ?? "").trim();
-  const familyCode = String(formData.get("family_code") ?? "").trim().toUpperCase();
+  const familyCode = oneLine(formData.get("family_code")).toUpperCase();
   const next = String(formData.get("next") ?? "");
   if (!name || !pin) redirect("/kid/sign-in?error=missing");
 
