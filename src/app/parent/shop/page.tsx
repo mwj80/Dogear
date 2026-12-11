@@ -16,7 +16,7 @@ import { isUuid } from "@/lib/ids";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
 import { oneLine } from "@/lib/form-text";
-import { APP_SHOP_NOTE, NINE_PLUS_SLUGS, shopGenres } from "@/lib/nine-plus";
+import { APP_SHOP_NOTE, FILTERED_SHOP_SLUGS, shopGenres } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
 
 export const metadata = { title: "Shop" };
@@ -35,7 +35,8 @@ export default async function ParentShopPage({
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const terms = localSearchTerms(q).join(" ");
   const genre = String(params.genre ?? "").trim();
-  // P321: in the iPhone app the shop lists only the 9+-safe titles, has no full-catalog search, and no Horror genre.
+  // P321/P324: in the iPhone app the shop lists the curated classics except blocked ones, has no full-catalog search,
+  // and does not show books imported from the full catalog.
   const inApp = await requestFromApp();
   const error = shownError(params.error, params.es);
 
@@ -62,7 +63,7 @@ export default async function ParentShopPage({
                  SELECT 1 FROM unnest(string_to_array(${terms}::text, ' ')) AS t(term)
                  WHERE title NOT ILIKE '%' || t.term || '%' AND author NOT ILIKE '%' || t.term || '%')))
       AND (${genre} = '' OR genre = ${genre})
-      AND (${inApp}::boolean = false OR (books.slug = ANY(${[...NINE_PLUS_SLUGS]}::text[]) AND COALESCE(genre, '') <> 'Horror'))
+      AND (${inApp}::boolean = false OR books.slug = ANY(${[...FILTERED_SHOP_SLUGS]}::text[]))
       -- Books imported from Project Gutenberg (slug gutenberg-N) are private to the family whose
       -- kids hold them; curated books (any other slug) stay visible to every family.
       AND (books.slug NOT LIKE 'gutenberg-%'

@@ -13,7 +13,7 @@ import { shownError } from "@/lib/form-error";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
 import { oneLine } from "@/lib/form-text";
-import { APP_SHOP_NOTE, NINE_PLUS_SLUGS, UNDER_13_SHOP_NOTE, kidIsUnder13, shopGenres } from "@/lib/nine-plus";
+import { APP_SHOP_NOTE, FILTERED_SHOP_SLUGS, UNDER_13_SHOP_NOTE, kidIsUnder13, shopGenres } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
 
 function money(cents: number) {
@@ -97,8 +97,8 @@ export default async function KidShopPage({
   const balance = status.balanceCents;
   const freeNow = status.freeLeft > 0;
   const priceText = centsText(SHOP_BOOK_PRICE_CENTS);
-  // P321: kids under 13 (no stored age counts as under 13) and anyone in the iPhone app get only the 9+-safe titles and
-  // no full-catalog search, whatever the parent's full-catalog switch says. A teen on the web keeps the full shop.
+  // P321/P324: kids under 13 (no stored age counts as under 13) and anyone in the iPhone app get the curated classics
+  // (except blocked ones) and no full-catalog search, whatever the parent's full-catalog switch says.
   const inApp = await requestFromApp();
   const filtered = inApp || kidIsUnder13(kid.age);
   const allowAdult = filtered ? false : Boolean(kid.can_browse_adult);
@@ -116,7 +116,7 @@ export default async function KidShopPage({
                  SELECT 1 FROM unnest(string_to_array(${terms}::text, ' ')) AS t(term)
                  WHERE b.title NOT ILIKE '%' || t.term || '%' AND b.author NOT ILIKE '%' || t.term || '%')))
       AND (${genre} = '' OR b.genre = ${genre})
-      AND (${filtered}::boolean = false OR (b.slug = ANY(${[...NINE_PLUS_SLUGS]}::text[]) AND COALESCE(b.genre, '') <> 'Horror'))
+      AND (${filtered}::boolean = false OR b.slug = ANY(${[...FILTERED_SHOP_SLUGS]}::text[]))
       -- Full catalog off: only the curated kids classics, not books imported from Project Gutenberg.
       AND (${allowAdult} OR b.slug NOT LIKE 'gutenberg-%')
       -- Imported books are private to the family whose kids hold them (curated books are public).

@@ -67,7 +67,7 @@ type Buyer = {
   householdId: string;
   canSelfPurchase: boolean;
   canBrowseAdult: boolean;
-  /** P321: true in the iPhone app, and for a kid under 13: only 9+-safe titles, no full-catalog add. */
+  /** P321: true in the iPhone app, and for a kid under 13: only curated classics (except blocked ones), no full-catalog add. */
   filtered: boolean;
 };
 
@@ -150,7 +150,8 @@ export async function addOrBuyBook(formData: FormData) {
     if (!book) fail(back, "Book not found.");
     // P247: same rule as addCatalogBook (P233) and class copies (P238): a DRM or unavailable book is never added.
     if (book.drm || book.license !== "available") fail(back, "That book is not available in LitLoot.");
-    // P321: in the iPhone app, and for a kid under 13, only the 9+-safe titles can be added (the shop lists only those).
+    // P321/P324: in the iPhone app, and for a kid under 13, only curated classics that are not blocked can be added
+    // (the shop lists only those; imported full-catalog books are refused).
     if (buyer.filtered && !isNinePlusSafe({ slug: book.slug, genre: book.genre })) {
       fail(back, "That book is not available here.");
     }

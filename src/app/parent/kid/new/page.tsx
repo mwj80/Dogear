@@ -248,7 +248,7 @@ export default async function FamilyAdminPage({
             <input name="age" type="number" inputMode="numeric" min={MIN_KID_AGE} max={MAX_KID_AGE} step={1} />
           </label>
           <p className="muted" style={{ margin: 0 }}>
-            Kids under 13 see a shop of books chosen for younger readers. Leave this blank if you'd rather not say; the shop then
+            Kids under 13 see the curated classics, without full-catalog search. Leave this blank if you'd rather not say; the shop then
             treats the kid as under 13. You can change it any time.
           </p>
           <label>
@@ -332,8 +332,8 @@ export default async function FamilyAdminPage({
               <p className="section-head">Age</p>
               <p className="muted">
                 {kid.age != null ? `Age ${kid.age}. ` : "No age saved. "}
-                Kids under 13 (or with no age) see a shop of books chosen for younger readers. Kids 13 and older get the full
-                shop on the web. The iPhone app always shows the selection.
+                Kids under 13 (or with no age) see the curated classics, without full-catalog search. Kids 13 and older can get
+                full-catalog search on the web. The iPhone app never offers full-catalog search.
               </p>
               <form action={setKidAge} className="inline-form">
                 <input type="hidden" name="child_id" value={kid.id} />
@@ -377,8 +377,8 @@ export default async function FamilyAdminPage({
               {inApp || kidIsUnder13(kid.age) ? (
                 <p className="muted" style={{ margin: "0 0 0.35rem" }}>
                   {inApp
-                    ? "The app shows a selection of classics. The full catalog is not offered here."
-                    : "Full-catalog search is only for kids 13 and older. This kid sees books chosen for readers under 13. Save an age of 13 or more under Age (above) to change that."}
+                    ? "The app shows the curated classics. Full-catalog search is not offered here."
+                    : "Full-catalog search is only for kids 13 and older. This kid sees the curated classics. Save an age of 13 or more under Age (above) to change that."}
                 </p>
               ) : (
                 <form action={toggleFullCatalog} className="stack">
