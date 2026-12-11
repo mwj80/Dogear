@@ -104,6 +104,12 @@ export default async function KidHomePage({
   const session = await readKidSession();
   const isOwnSession = session === childId;
   const requested = query.requested === "1";
+  // P337: a game request that could not be saved comes back here with a short reason (was an error page).
+  const requestProblem = query.requested === "toomany"
+    ? "Too many requests are waiting for a grown-up. Ask a grown-up to look at them first."
+    : query.requested === "missing"
+      ? "Pick a game and type the account name, then send it again."
+      : "";
   const join = query.join;
   const db = sql();
   await ensurePageLog();
@@ -549,6 +555,11 @@ export default async function KidHomePage({
           )}
           {linkCode && <p className="muted">The parent enters it under Classes → "Link a teen account". This code is shown here for 15 minutes; make a new one any time.</p>}
           {linkLimited && <p className="overdue">Too many codes today. Try again tomorrow.</p>}
+        </div>
+      )}
+      {requestProblem && (
+        <div className="card" style={{ borderColor: "#d32f2f" }} data-request-problem="">
+          <p className="overdue">{requestProblem}</p>
         </div>
       )}
       {requested && (

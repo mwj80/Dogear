@@ -10,10 +10,11 @@ import { isLegacyDual } from "@/lib/teacher-access";
 
 export async function setRole(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const { email, verified } = await clerkIdentity();
   const role = String(formData.get("role") ?? "");
-  if (role !== "parent" && role !== "teacher") throw new Error("Choose parent or teacher");
+  // P337: no choice (or a made-up one) shows the choice page again instead of an error page.
+  if (role !== "parent" && role !== "teacher") redirect("/role");
 
   const u = await ensureUser({ clerkUserId: userId, email, verified });
   if (await isLegacyDual(u.id)) redirect("/parent");

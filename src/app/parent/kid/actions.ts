@@ -25,7 +25,7 @@ const GAME_ACCOUNTS_MAX = 20;
 
 async function householdOfUser() {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const { email, verified } = await clerkIdentity();
   return ensureHousehold({ clerkUserId: userId, email, verified });
 }
@@ -74,7 +74,7 @@ export async function setKidAge(formData: FormData) {
 
 export async function setDailyGoal(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const childId = String(formData.get("child_id") ?? "");
   const pages = Number(formData.get("pages") ?? 0);
   // P159: a missing, malformed or other-family kid id shows "Kid not found" (like the avatar form).
@@ -103,7 +103,7 @@ export async function setDailyGoal(formData: FormData) {
 export async function removeKid(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
-  if (!childId) throw new Error("Missing kid");
+  if (!childId) fail("/parent/kid/new", "Kid not found");
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
   const db = sql();
 
@@ -112,7 +112,8 @@ export async function removeKid(formData: FormData) {
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
     LIMIT 1
   `;
-  if (!kids[0]) throw new Error("Kid not in this household");
+  // P337: a kid already removed (another tab, a double tap) is a message on the form, not an error page.
+  if (!kids[0]) fail("/parent/kid/new", "That kid was already removed or is not in your family.");
 
   // Gift card history (any status) feeds the daily cap, the funds hold and the
   // first-payout review. Deleting the kid would cascade it away, so keep the kid.
@@ -150,7 +151,7 @@ export async function addGameAccount(formData: FormData) {
   const otherLabel = String(formData.get("other_label") ?? "").trim().slice(0, GAME_PROVIDER_MAX);
   const identifier = oneLine(formData.get("identifier")).slice(0, GAME_IDENTIFIER_MAX);
   const provider = (providerSelect === "other" ? otherLabel : providerSelect).slice(0, GAME_PROVIDER_MAX);
-  if (!childId || !provider || !identifier) throw new Error("Game and identifier are required");
+  if (!childId || !provider || !identifier) fail("/parent/kid/new", "Pick a game and enter the account name.");
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
 
   const db = sql();
@@ -159,7 +160,7 @@ export async function addGameAccount(formData: FormData) {
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
     LIMIT 1
   `;
-  if (!kids[0]) throw new Error("Kid not in this household");
+  if (!kids[0]) fail("/parent/kid/new", "Kid not found");
   const name = String((kids[0] as { display_name: string }).display_name);
   const have = await db`
     SELECT count(*)::int AS n,
@@ -167,7 +168,7 @@ export async function addGameAccount(formData: FormData) {
     FROM kid_game_accounts WHERE child_id = ${childId}::uuid
   `;
   if (!(have[0] as { same?: boolean } | undefined)?.same && Number((have[0] as { n: number } | undefined)?.n ?? 0) >= GAME_ACCOUNTS_MAX) {
-    throw new Error(`A kid can have up to ${GAME_ACCOUNTS_MAX} game accounts. Remove one first.`);
+    fail("/parent/kid/new", `A kid can have up to ${GAME_ACCOUNTS_MAX} game accounts. Remove one first.`);
   }
 
   // P219: the limit is checked inside the insert, under the kid's row lock, so simultaneous saves cannot pass it.
@@ -192,7 +193,7 @@ export async function addGameAccount(formData: FormData) {
       RETURNING id::text AS id
     `
   ]);
-  if (!(saved as unknown[])[0]) throw new Error(`A kid can have up to ${GAME_ACCOUNTS_MAX} game accounts. Remove one first.`);
+  if (!(saved as unknown[])[0]) fail("/parent/kid/new", `A kid can have up to ${GAME_ACCOUNTS_MAX} game accounts. Remove one first.`);
 
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
@@ -203,7 +204,7 @@ export async function addGameAccount(formData: FormData) {
 export async function removeGameAccount(formData: FormData) {
   const household = await householdOfUser();
   const accountId = String(formData.get("account_id") ?? "");
-  if (!accountId) throw new Error("Missing account");
+  if (!accountId) fail("/parent/kid/new", "Account not found");
   if (!isUuid(accountId)) fail("/parent/kid/new", "Account not found");
   const db = sql();
   await db`
@@ -225,13 +226,14 @@ export async function requestGameAccount(formData: FormData) {
   const otherLabel = String(formData.get("other_label") ?? "").trim().slice(0, GAME_PROVIDER_MAX);
   const identifier = oneLine(formData.get("identifier")).slice(0, GAME_IDENTIFIER_MAX);
   const provider = (providerSelect === "other" ? otherLabel : providerSelect).slice(0, GAME_PROVIDER_MAX);
-  if (!childId || !provider || !identifier) throw new Error("Game and identifier are required");
+  // P337: the kid's own form: problems go back to the kid page as a short message (no error page).
+  if (!provider || !identifier) redirect(`/kid/${childId}?requested=missing`);
 
   const db = sql();
   const kids = await db`
     SELECT id FROM children WHERE id = ${childId}::uuid LIMIT 1
   `;
-  if (!kids[0]) throw new Error("Kid not found");
+  if (!kids[0]) redirect(`/kid/${childId}?requested=missing`);
 
   // P148: a kid can have only a few requests waiting for a parent (a new request for the same game
   // replaces the old one, so asking again is never blocked).
@@ -241,7 +243,7 @@ export async function requestGameAccount(formData: FormData) {
     FROM kid_game_requests WHERE child_id = ${childId}::uuid AND status = 'pending'
   `;
   if (!(waiting[0] as { same?: boolean } | undefined)?.same && Number((waiting[0] as { n: number } | undefined)?.n ?? 0) >= GAME_REQUESTS_PENDING_MAX) {
-    throw new Error(`Too many requests are waiting for a grown-up (up to ${GAME_REQUESTS_PENDING_MAX}). Ask a grown-up to look at them first.`);
+    redirect(`/kid/${childId}?requested=toomany`);
   }
 
   // P219: replace the same game's waiting request and add this one in one step, under the kid's row lock; the
@@ -261,7 +263,7 @@ export async function requestGameAccount(formData: FormData) {
       RETURNING id
     `
   ]);
-  if (!(added as unknown[])[0]) throw new Error(`Too many requests are waiting for a grown-up (up to ${GAME_REQUESTS_PENDING_MAX}). Ask a grown-up to look at them first.`);
+  if (!(added as unknown[])[0]) redirect(`/kid/${childId}?requested=toomany`);
 
   revalidatePath(`/kid/${childId}`);
   revalidatePath("/parent/kid/new");
@@ -271,7 +273,7 @@ export async function requestGameAccount(formData: FormData) {
 export async function approveGameRequest(formData: FormData) {
   const household = await householdOfUser();
   const requestId = String(formData.get("request_id") ?? "");
-  if (!requestId) throw new Error("Missing request");
+  if (!requestId) fail("/parent/kid/new", "Request not found");
   if (!isUuid(requestId)) fail("/parent/kid/new", "Request not found");
   const db = sql();
 
@@ -287,7 +289,8 @@ export async function approveGameRequest(formData: FormData) {
   const request = rows[0] as
     | { child_id: string; provider: string; identifier: string; display_name: string }
     | undefined;
-  if (!request) throw new Error("Request not found");
+  // P337: already approved or turned down (a double tap, another tab): a message, not an error page.
+  if (!request) fail("/parent/kid/new", "That request was already handled.");
 
   // P246: same game in other capital letters updates the existing account (see addGameAccount).
   // P223: approving counts against the same 20-account limit as adding one by hand (it had no limit). Checked inside
@@ -329,7 +332,7 @@ export async function approveGameRequest(formData: FormData) {
 export async function rejectGameRequest(formData: FormData) {
   const household = await householdOfUser();
   const requestId = String(formData.get("request_id") ?? "");
-  if (!requestId) throw new Error("Missing request");
+  if (!requestId) fail("/parent/kid/new", "Request not found");
   if (!isUuid(requestId)) fail("/parent/kid/new", "Request not found");
   const db = sql();
   await db`
@@ -362,7 +365,7 @@ export async function markReleaseSent(formData: FormData) {
     `;
     rewardId = String((rows[0] as { reward_id?: string } | undefined)?.reward_id ?? "");
   }
-  if (!rewardId) throw new Error("Missing reward");
+  if (!rewardId) fail("/parent", "Reward not found");
   const kids = await db`
     SELECT child_id::text AS child_id FROM rewards
     WHERE id = ${rewardId}::uuid AND household_id = ${household.household_id}::uuid
@@ -386,7 +389,7 @@ export async function markReleaseSent(formData: FormData) {
 export async function restoreRewardUsed(formData: FormData) {
   const household = await householdOfUser();
   const rewardId = String(formData.get("reward_id") ?? "");
-  if (!rewardId) throw new Error("Missing reward");
+  if (!rewardId) fail("/parent", "Reward not found");
   if (!isUuid(rewardId)) fail("/parent", "Reward not found");
   const db = sql();
   const kids = await db`
@@ -409,7 +412,7 @@ export async function toggleShowRewardCodes(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
   const on = formData.get("show_reward_codes") === "on";
-  if (!childId) throw new Error("Missing kid");
+  if (!childId) fail("/parent/kid/new", "Kid not found");
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
   const db = sql();
   const kids = await db`
@@ -417,7 +420,7 @@ export async function toggleShowRewardCodes(formData: FormData) {
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
     LIMIT 1
   `;
-  if (!kids[0]) throw new Error("Kid not in this household");
+  if (!kids[0]) fail("/parent/kid/new", "Kid not found");
   const name = String((kids[0] as { display_name: string }).display_name);
   await db`
     UPDATE children

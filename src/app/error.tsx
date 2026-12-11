@@ -16,9 +16,9 @@ export default function ErrorBoundary({
     <main className="center">
       <div className="card" style={{ maxWidth: 420, textAlign: "center" }}>
         <h1>Something went wrong</h1>
-        <p>We hit a snag loading this page. Nothing was lost.</p>
+        <p>We hit a snag on this page. Try again, or go back and reload the page you were on.</p>
         <p className="muted" style={{ fontSize: "0.85rem" }}>
-          {error.message || "Unexpected error"}
+          If it keeps happening, email admin@litloot.net{error.digest ? ` and mention code ${error.digest}` : ""}.
         </p>
         <div style={{ display: "flex", gap: "0.5rem", justifyContent: "center", marginTop: "1rem" }}>
           <button type="button" className="btn" onClick={() => reset()}>
