@@ -45,7 +45,7 @@ export default function PrivacyPage() {
       </p>
 
       <h2>Contact</h2>
-      <p>Questions: info@litloot.net</p>
+      <p>Questions: admin@litloot.net</p>
     </main>
   );
 }

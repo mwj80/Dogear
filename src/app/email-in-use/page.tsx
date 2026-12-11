@@ -21,7 +21,7 @@ export default function EmailInUsePage() {
           <li>Otherwise, sign out and sign up with a different email address.</li>
         </ul>
         <p className="muted">
-          Need help? Email <a href="mailto:info@litloot.net">info@litloot.net</a>.
+          Need help? Email <a href="mailto:admin@litloot.net">admin@litloot.net</a>.
         </p>
         <p style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
           <UserButton />

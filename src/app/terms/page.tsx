@@ -37,7 +37,7 @@ export default function TermsPage() {
       </p>
 
       <h2>Contact</h2>
-      <p>info@litloot.net</p>
+      <p>admin@litloot.net</p>
     </main>
   );
 }

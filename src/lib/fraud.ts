@@ -5,7 +5,7 @@ import { cancelTremendousReward } from "./tremendous";
 /** Shown on the parent dashboard and Add funds page when the household is frozen.
  *  Never include frozen_reason or Stripe ids: those are for admins only. */
 export const FROZEN_PARENT_NOTICE =
-  "Your account is paused while a payment issue is reviewed. Rewards and gift cards are on hold. Contact info@litloot.net.";
+  "Your account is paused while a payment issue is reviewed. Rewards and gift cards are on hold. Contact admin@litloot.net.";
 
 /** True when a household is frozen after a dispute or an early fraud warning. */
 export async function isHouseholdFrozen(householdId: string | null | undefined) {
