@@ -1,15 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { openOutside, requestGrownUpCheck } from "@/app/app-gate";
 
 export default function CopyCode({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
   const isLink = /^https?:\/\//i.test(code);
 
-  // M6 Batch 2: in the iPhone app a grown-up check comes first (requestGrownUpCheck is a no-op in browsers).
   async function copy() {
-    if (!(await requestGrownUpCheck())) return;
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
@@ -21,9 +18,17 @@ export default function CopyCode({ code }: { code: string }) {
 
   async function open() {
     if (!isLink) return;
-    if (!(await requestGrownUpCheck())) return;
-    // In the native shell: Safari view (Capacitor Browser); otherwise a new tab, as before.
-    await openOutside(code);
+    try {
+      const { Capacitor } = await import("@capacitor/core");
+      if (Capacitor.isNativePlatform()) {
+        const { Browser } = await import("@capacitor/browser");
+        await Browser.open({ url: code });
+        return;
+      }
+    } catch {
+      // Not running in the native shell, or plugin unavailable
+    }
+    window.open(code, "_blank", "noopener,noreferrer");
   }
 
   return (
