@@ -9,12 +9,12 @@ export default function PrivacyPage() {
         <Link href="/">LitLoot</Link>
       </header>
       <h1>Privacy Policy</h1>
-      <p style={{ color: "#333" }}>Last updated: December 10, 2026</p>
+      <p style={{ color: "#333" }}>Last updated: December 11, 2026</p>
 
       <h2>What we collect</h2>
       <ul>
         <li>Account info: email address and optional display name (via Clerk).</li>
-        <li>Household data: kids’ names, daily reading goals, and permissions you set.</li>
+        <li>Household data: kids’ names, an optional age for each kid (3 to 17), daily reading goals, and permissions you set. A teen who signs up on their own enters their age (13 or older) at sign-up.</li>
         <li>Reading progress: pages read, current position in each book, and assignment status.</li>
         <li>Rewards and payments: reward goals you create, balance loads via Stripe, and gift-card redemption links from Tremendous.</li>
         <li>Class membership: class codes entered to join a teacher’s class.</li>
@@ -29,7 +29,7 @@ export default function PrivacyPage() {
       <ul>
         <li>Clerk — authentication and account management.</li>
         <li>Stripe — payment processing for balance loads.</li>
-        <li>Tremendous — gift-card fulfillment when a reward unlocks.</li>
+        <li>Tremendous — gift-card fulfillment when a reward unlocks. It receives the parent’s name (as saved in Settings) and email address, and our order number. LitLoot does not send it any information about a child.</li>
         <li>Resend — transactional emails (reward unlocked, funds added).</li>
         <li>Vercel and Neon — hosting and database.</li>
       </ul>
@@ -37,6 +37,9 @@ export default function PrivacyPage() {
       <h2>Kids</h2>
       <p>
         Independent kid accounts require age 13 or older. Younger children use the app only under a parent account. Parents control book-purchase permission and catalog access.
+      </p>
+      <p>
+        A parent can enter an optional age for each kid. We use it only to decide which books show in the web shop: kids 13 and older can be allowed to search the full Project Gutenberg catalog, and only when a parent turns that on. Full catalog search is available on the web only, not in the iPhone app, and not for kids under 13. If no age is saved, we treat the kid as under 13. A parent can change or clear the age at any time on the Kids page, and clearing it also turns full catalog search off for that kid.
       </p>
 
       <h2>Deletion</h2>
