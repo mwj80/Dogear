@@ -14,6 +14,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { newClassCode } from "@/lib/class-code";
 import { isUuid } from "@/lib/ids";
 import { classKidIds, endClassBooks, grantFreeAssignmentBooks, grantFreeBookToClass } from "@/lib/assignment-books";
+import { requestFromApp } from "@/lib/nine-plus-server";
 import { gutenbergChoiceId, importGutenbergBook } from "@/lib/gutenberg-import";
 import { userImportKey } from "@/lib/import-cap";
 import { oneLine } from "@/lib/form-text";
@@ -43,6 +44,8 @@ async function teacherOfUser() {
  *  there) and return its id. Called only after the teacher has been shown to own the class or assignment. */
 async function importGutenbergChoice(gutenbergId: number, back: string, teacherUserId: string) {
   await ensureSchema();
+  // P321: no full-catalog books in the iPhone app (the search is off there too).
+  if (await requestFromApp()) fail(back, "That book is not available here.");
   const result = await importGutenbergBook(gutenbergId, userImportKey(teacherUserId));
   if (!result.ok) fail(back, result.message);
   return result.bookId;
