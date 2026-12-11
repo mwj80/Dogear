@@ -8,6 +8,7 @@ import { readFamilyDevice } from "@/lib/family-device";
 import { Avatar } from "@/app/avatar";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { PurgeStoredBooks } from "@/app/clear-offline-books";
+import { carriedBookPath, carriedNextQuery } from "@/lib/kid-path";
 
 export const metadata = { title: "Kid sign in" };
 
@@ -25,6 +26,9 @@ export default async function KidSignInPage({
     redirect("/kid/sign-in/clear");
   }
   const params = await searchParams;
+  // P316: the book page a signed-out kid asked for, carried through the picker and the forms (only a plain /kid/<id>/book/<slug>).
+  const nextBook = carriedBookPath(params.next);
+  const nextQ = carriedNextQuery(params.next);
 
   // P138: on a device a parent chose to remember, kids tap their picture and enter their PIN.
   const device = params.manual ? null : await readFamilyDevice();
@@ -67,6 +71,7 @@ export default async function KidSignInPage({
                 <Avatar id={picked.id} name={picked.display_name} avatar={picked.avatar} size={96} />
                 <form action={signInDeviceKid} className="stack" style={{ marginTop: "0.75rem" }}>
                   <input type="hidden" name="kid_id" value={picked.id} />
+                  <input type="hidden" name="next" value={nextBook} />
                   <label>
                     Your PIN
                     <input
@@ -87,7 +92,7 @@ export default async function KidSignInPage({
                 </form>
               </div>
               <p>
-                <Link href="/kid/sign-in">Not you? Pick again</Link>
+                <Link href={nextBook ? `/kid/sign-in?next=${encodeURIComponent(nextBook)}` : "/kid/sign-in"}>Not you? Pick again</Link>
               </p>
             </>
           ) : (
@@ -98,7 +103,7 @@ export default async function KidSignInPage({
                 {kids.map((k) => (
                   <Link
                     key={k.id}
-                    href={`/kid/sign-in?kid=${k.id}`}
+                    href={`/kid/sign-in?kid=${k.id}${nextQ}`}
                     style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.35rem", minWidth: "96px", textDecoration: "none", color: "inherit" }}
                   >
                     <Avatar id={k.id} name={k.display_name} avatar={k.avatar} size={80} />
@@ -109,7 +114,7 @@ export default async function KidSignInPage({
             </>
           )}
           <p className="muted">
-            <Link className="tap-link" href="/kid/sign-in?manual=1">Sign in with a username instead</Link>
+            <Link className="tap-link" href={`/kid/sign-in?manual=1${nextQ}`}>Sign in with a username instead</Link>
           </p>
         </main>
       );

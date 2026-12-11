@@ -7,7 +7,7 @@ import { pinsMatch, setKidSession, clearKidSession } from "@/lib/kid-auth";
 import { pruneOldAttempts, claimAttempts } from "@/lib/rate-limit";
 import { readFamilyDevice } from "@/lib/family-device";
 import { isUuid } from "@/lib/ids";
-import { safeKidPath } from "@/lib/kid-path";
+import { safeKidPath, carriedNextQuery } from "@/lib/kid-path";
 import { ipGate, fail, checkCap, clearLockAlways, reserveAttempt, wrongPin, clearLockOnSuccess, type PinLockBack } from "@/lib/pin-lock";
 import { oneLine } from "@/lib/form-text";
 
@@ -55,7 +55,9 @@ export async function signInKid(formData: FormData) {
   if (!name || !pin) redirect("/kid/sign-in?error=missing");
 
   const db = sql();
-  const back = plainBack;
+  // P316: a wrong PIN keeps the book link (if any) on the way back to the form.
+  const nextQ = carriedNextQuery(next);
+  const back: PinLockBack = nextQ ? (code) => `${plainBack(code)}${nextQ}` : plainBack;
   const ipKey = `ip:${await clientIp()}`;
   await pruneOldAttempts();
   await ipGate(db, ipKey, back);
@@ -164,10 +166,12 @@ export async function signInKid(formData: FormData) {
 export async function signInDeviceKid(formData: FormData) {
   const childId = String(formData.get("kid_id") ?? "");
   const pin = String(formData.get("pin") ?? "").trim();
+  const next = String(formData.get("next") ?? "");
   const device = await readFamilyDevice();
   if (!device) redirect("/kid/sign-in?error=device");
   if (!isUuid(childId)) redirect("/kid/sign-in");
-  const back: PinLockBack = (code) => `/kid/sign-in?kid=${childId}&error=${code}`;
+  const nextQ = carriedNextQuery(next); // P316
+  const back: PinLockBack = (code) => `/kid/sign-in?kid=${childId}&error=${code}${nextQ}`;
   if (!pin) redirect(back("missing"));
 
   const db = sql();
@@ -195,7 +199,7 @@ export async function signInDeviceKid(formData: FormData) {
   await clearLockAlways(db, kid.id);
   await db`UPDATE family_devices SET last_used_at = now() WHERE id = ${device.deviceId}::uuid`;
   await setKidSession(kid.id);
-  redirect(`/kid/${kid.id}`);
+  redirect(safeKidPath(kid.id, next));
 }
 
 export async function signOutKid() {
