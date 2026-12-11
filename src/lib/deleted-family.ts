@@ -2,6 +2,7 @@ import { sql } from "./db";
 import { sendEmail } from "./email";
 import { freezeHousehold } from "./fraud";
 import { cancelTremendousReward } from "./tremendous";
+import { stripe } from "./stripe";
 
 /**
  * P105 (H2): a Stripe dispute or early fraud warning arrived for a payment whose family can no
@@ -169,4 +170,93 @@ export async function handleUnknownFamilyPayment(o: {
     await sendEmail({ to, subject, text });
   }
   return { emailed: true, found: Boolean(archived), frozenLive };
+}
+
+/**
+ * P335: a Checkout payment completed for a household that no longer exists (the parent deleted the account while a
+ * checkout was still open, then paid). Before this the credit's ledger insert failed on the household foreign key, the
+ * webhook answered 500, and Stripe retried for days with nobody told. Now nothing is written to the ledger: the whole
+ * payment is refunded to the card (one Stripe idempotency key per Checkout session, so a redelivery gets the SAME
+ * refund back, never a second one), and the admins get one email per session (a 'deleted_family_load' marker row in
+ * money_records_archive, the same once-only pattern as 'payment_alert'; no schema change). If the refund can't be
+ * made, the email says to refund it by hand. Never throws: the caller answers Stripe 200.
+ */
+export async function handlePaymentForDeletedHousehold(o: {
+  sessionId: string;
+  householdId: string;
+  amountCents: number;
+  paymentIntent?: string | null;
+}): Promise<{ refunded: boolean; refundId: string | null; emailed: boolean }> {
+  let refundId: string | null = null;
+  let refundStatus = "";
+  let refundError = "";
+  try {
+    let pi = o.paymentIntent ?? null;
+    if (!pi) {
+      const s = (await stripe().checkout.sessions.retrieve(o.sessionId)) as { payment_intent?: unknown };
+      const raw = s.payment_intent;
+      pi = typeof raw === "string" ? raw : raw && typeof raw === "object" ? String((raw as { id?: unknown }).id ?? "") || null : null;
+    }
+    if (!pi) {
+      refundError = "no payment intent on the Checkout session";
+    } else {
+      const refund = (await stripe().refunds.create(
+        {
+          payment_intent: pi,
+          reason: "requested_by_customer",
+          metadata: { purpose: "deleted_family_payment", household_id: o.householdId, session_id: o.sessionId }
+        },
+        { idempotencyKey: `deleted-family-load-${o.sessionId}` }
+      )) as { id?: string; status?: string | null };
+      refundId = refund.id ?? null;
+      refundStatus = String(refund.status ?? "");
+      if (refundStatus === "failed" || refundStatus === "canceled") refundError = `refund ${refundStatus}`;
+    }
+  } catch (e) {
+    refundError = e instanceof Error ? e.message : String(e);
+  }
+  const refunded = Boolean(refundId) && !refundError;
+  console.log("payment for deleted household", o.sessionId, refunded ? `refunded ${refundId} ${refundStatus}` : `not refunded: ${refundError}`);
+
+  let emailed = false;
+  try {
+    const db = sql();
+    const claimed = await db`
+      INSERT INTO money_records_archive (household_id, source, record)
+      SELECT ${o.householdId}::uuid, 'deleted_family_load',
+             jsonb_build_object('session_id', ${o.sessionId}::text, 'amount_cents', ${o.amountCents}::int,
+                                'refund_id', ${refundId}::text, 'refunded', ${refunded}::boolean)
+      WHERE NOT EXISTS (
+        SELECT 1 FROM money_records_archive WHERE source = 'deleted_family_load' AND record->>'session_id' = ${o.sessionId}
+          AND (record->>'refunded')::boolean = ${refunded}::boolean
+      )
+      RETURNING id
+    `;
+    if (claimed[0]) {
+      const archived = await archivedLoadForSession(o.sessionId).catch(() => null);
+      const parentEmail = (await sql()`
+        SELECT user_email FROM money_records_archive
+        WHERE household_id = ${o.householdId}::uuid AND user_email IS NOT NULL
+        ORDER BY archived_at LIMIT 1
+      `.catch(() => [])) as { user_email?: string | null }[];
+      const text = [
+        `A Stripe payment completed for a household that no longer exists (the account was deleted while a checkout was open). Nothing was added to any balance.`,
+        "",
+        `Checkout session: ${o.sessionId}`,
+        `Amount: ${usd(o.amountCents)}`,
+        `Deleted household: ${o.householdId}`,
+        `Parent email (from the deleted-account archive): ${parentEmail[0]?.user_email ?? "not found"}`,
+        archived ? "This session was already credited before the delete (see the archive)." : "",
+        refunded
+          ? `Refunded in full to the card automatically: ${refundId} (${refundStatus}).`
+          : `The automatic refund did NOT go through (${refundError || "unknown"}). Refund this payment by hand in Stripe.`,
+        `Time: ${new Date().toISOString()}`
+      ].filter(Boolean).join("\n");
+      for (const to of adminEmails()) await sendEmail({ to, subject: refunded ? "LitLoot: payment for a deleted account refunded" : "LitLoot: payment for a deleted account needs a refund", text });
+      emailed = true;
+    }
+  } catch (e) {
+    console.error("deleted household payment alert failed", o.sessionId, e instanceof Error ? e.message : e);
+  }
+  return { refunded, refundId, emailed };
 }

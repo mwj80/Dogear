@@ -118,6 +118,7 @@ export async function POST(req: NextRequest) {
         currency?: string | null;
         payment_status?: string;
         metadata?: { household_id?: string; cents?: string };
+        payment_intent?: string | { id?: string } | null;
       };
       await creditStripeSession(session);
     } else if (event.type === "charge.refunded") {

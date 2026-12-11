@@ -4,6 +4,7 @@ import { processHeldReleases, releaseAwaitingFunds, recheckHousehold } from "./c
 import { PAYOUT_RULES } from "./payout-rules";
 import { stripe } from "./stripe";
 import { freezeHousehold, isHouseholdPotNegative, refundFreezeReason } from "./fraud";
+import { handlePaymentForDeletedHousehold } from "./deleted-family";
 
 /** The payment card's Stripe fingerprint for a Checkout session, or null if Stripe can't tell us. */
 async function sessionCardFingerprint(sessionId: string): Promise<string | null> {
@@ -51,7 +52,10 @@ type Session = {
   currency?: string | null;
   payment_status?: string | null;
   metadata?: { household_id?: string; cents?: string } | null;
+  payment_intent?: string | { id?: string } | null;
 };
+
+const HOUSEHOLD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function creditStripeSession(session: Session) {
   if (session.payment_status !== "paid") return false;
@@ -62,6 +66,19 @@ export async function creditStripeSession(session: Session) {
   if (!cents || cents <= 0 || cents > 50000 || !householdId) return false;
 
   const db = sql();
+  // P335: a payment for a household that no longer exists (deleted while its checkout was open) used to fail the
+  // ledger insert on the household foreign key, so the webhook answered 500 and Stripe retried for days with nobody
+  // told. Now: no ledger row; the payment is refunded to the card and the admins are emailed once (deleted-family.ts).
+  if (!HOUSEHOLD_UUID.test(householdId)) {
+    console.error("checkout credit skipped: household id in the session metadata is not a uuid", session.id);
+    return false;
+  }
+  const liveHousehold = await db`SELECT 1 FROM households WHERE id = ${householdId}::uuid LIMIT 1`;
+  if (!liveHousehold[0]) {
+    const pi = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
+    await handlePaymentForDeletedHousehold({ sessionId: session.id, householdId, amountCents: cents, paymentIntent: pi });
+    return false;
+  }
   // P91 funds hold: the load is in the pot at once, but it can only pay for gift
   // cards after available_at. Established family (first load older than
   // PAYOUT_RULES.newFamilyDays, and an earlier load already cleared):
