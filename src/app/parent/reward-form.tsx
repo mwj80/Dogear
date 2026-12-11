@@ -105,7 +105,7 @@ export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, av
         const over = cost > 0 && availableCents - allocatedCents - cost < 0;
         return over ? (
           <p className="muted" style={{ color: "#b45309" }}>
-            This costs more than the remaining balance. You can still save it<span className="web-only" style={{ display: "inline" }}>; add funds before it unlocks</span>.{" "}
+            This costs more than the remaining balance. You can still save it; add funds before it unlocks.{" "}
             <Link href="/parent/funds">Add funds</Link>
           </p>
         ) : null;

@@ -65,7 +65,7 @@ export async function ensureFamilyBooksSchema(db: Db) {
   `;
 }
 
-export type AcquireOutcome = "free" | "paid" | "owned" | "short" | "frozen" | "missing" | "kid_daily_cap" | "paid_blocked";
+export type AcquireOutcome = "free" | "paid" | "owned" | "short" | "frozen" | "missing" | "kid_daily_cap";
 
 /** P255 (Matt): paid books a kid may buy for themself (kid is the buyer) per New York day. Parents are not capped;
  *  the family's free books don't count. */
@@ -103,10 +103,6 @@ export async function acquireFamilyBook(opts: {
   childId: string | null;
   by: "parent" | "self";
   title: string;
-  /** M6 Batch 2 (Matt Dec 10 2026): iPhone app requests may only take one of the family's FREE books. The same
-   *  locked statement that decides free vs paid adds the condition, so a paid add can never happen from the app
-   *  (no charge, no ledger row, no counter change); the outcome is then "paid_blocked". Default false: unchanged. */
-  freeOnly?: boolean;
 }): Promise<AcquireResult> {
   const db = sql();
   const price = SHOP_BOOK_PRICE_CENTS;
@@ -114,7 +110,6 @@ export async function acquireFamilyBook(opts: {
   const note = `Purchase: ${opts.title}`;
   const kidBuyer = opts.by === "self" && !!opts.childId;
   const kidCap = KID_PAID_BOOKS_PER_DAY;
-  const freeOnly = opts.freeOnly === true;
   const acquire = db`
     WITH h AS (
       SELECT id, pot_available_cents, frozen_at, free_books_used
@@ -131,7 +126,6 @@ export async function acquireFamilyBook(opts: {
       FROM h
       WHERE h.frozen_at IS NULL
         AND (h.free_books_used < ${free} OR h.pot_available_cents >= ${price})
-        AND (${freeOnly} = false OR h.free_books_used < ${free})
         AND (
           ${kidBuyer} = false
           OR h.free_books_used < ${free}
@@ -213,8 +207,6 @@ export async function acquireFamilyBook(opts: {
     return { outcome: "owned", balanceCents, freeLeft };
   }
   if (s.frozen) return { outcome: "frozen", balanceCents, freeLeft };
-  // M6 Batch 2: from the app, no free book left means nothing can be added (paid adds are web-only).
-  if (freeOnly && freeLeft === 0) return { outcome: "paid_blocked", balanceCents, freeLeft };
   // P255: money was there but the kid already bought today's paid books.
   if (kidBuyer && freeLeft === 0 && balanceCents >= price && (await kidPaidBooksToday(opts.householdId, String(opts.childId))) >= kidCap) {
     return { outcome: "kid_daily_cap", balanceCents, freeLeft };

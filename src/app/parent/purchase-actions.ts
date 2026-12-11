@@ -16,8 +16,6 @@ import { isUuid } from "@/lib/ids";
 import { errorQuery } from "@/lib/form-error";
 import { KID_DAILY_CAP_MESSAGE, KID_PAID_BOOKS_PER_DAY, acquireFamilyBook, familyBookStatus, kidPaidBooksToday, type AcquireResult } from "@/lib/family-books";
 import { SHOP_BOOK_PRICE_CENTS, centsText } from "@/lib/book-pricing";
-import { requestFromApp } from "@/lib/app-shell-server";
-import { APP_STORE_NOTE } from "@/lib/app-shell";
 
 // P191: a frozen household cannot buy books. P237: that includes the family's free books. Nothing is written.
 const BOOK_BUY_FROZEN_MESSAGE =
@@ -41,8 +39,6 @@ function refusal(r: AcquireResult, by: "parent" | "self"): string | null {
       : `Books are ${centsText(SHOP_BOOK_PRICE_CENTS)}. Your balance is $${(r.balanceCents / 100).toFixed(2)}. Add money to buy more books.`;
   }
   if (r.outcome === "missing") return "Could not add that book.";
-  // M6 Batch 2: an app request when no free book is left (paid adds are web-only). Neutral note, no price.
-  if (r.outcome === "paid_blocked") return APP_STORE_NOTE;
   // P255: only a kid buying for themself can reach the daily cap.
   if (r.outcome === "kid_daily_cap") return KID_DAILY_CAP_MESSAGE;
   return null;
@@ -63,13 +59,6 @@ const SHOP_FAILURE_MESSAGE = "Could not add that book. Try again in a minute.";
 function shopFailure(back: string, err: unknown, where: string): never {
   console.error(`shop ${where} failed`, err instanceof Error ? err.message : err);
   fail(back, SHOP_FAILURE_MESSAGE);
-}
-
-/** M6 Batch 2: an app request is refused (neutral note) unless the family still has a free book. The locked add
- * re-checks this (acquireFamilyBook freeOnly), so two requests at once can't turn the last free book into a paid one. */
-async function appFreeOnlyCheck(householdId: string, back: string) {
-  const status = await familyBookStatus(householdId);
-  if (status.freeLeft <= 0) fail(back, APP_STORE_NOTE);
 }
 
 type Buyer = {
@@ -125,9 +114,6 @@ async function resolveBuyer(childId: string, by: "parent" | "self", back: string
 }
 
 export async function addOrBuyBook(formData: FormData) {
-  // M6 Batch 2 (D2, Matt Dec 10 2026): from the LitLoot iPhone app only FREE family books can be added; paid adds
-  // are web-only. Checked before anything is written, and again inside the locked add (freeOnly).
-  const inApp = await requestFromApp();
   const childId = String(formData.get("child_id") ?? "");
   const by = String(formData.get("by") ?? "parent") === "self" ? "self" : "parent";
   const returnTo = String(formData.get("return_to") ?? "");
@@ -143,7 +129,6 @@ export async function addOrBuyBook(formData: FormData) {
   try {
     await ensureSchema();
     const buyer = await resolveBuyer(childId, by, back);
-    if (inApp) await appFreeOnlyCheck(buyer.householdId, back);
     const db = sql();
 
     const bookRows = await db`
@@ -166,7 +151,6 @@ export async function addOrBuyBook(formData: FormData) {
     // P237: every shop book is the family's: one of its free books while any are left, then 49 cents from the
     // family balance, in one locked statement (see acquireFamilyBook). Every kid in the family gets it.
     const result = await acquireFamilyBook({
-      freeOnly: inApp,
       householdId: buyer.householdId,
       bookId,
       childId,
@@ -193,9 +177,6 @@ export async function addOrBuyBook(formData: FormData) {
 }
 
 export async function addCatalogBook(formData: FormData) {
-  // M6 Batch 2 (D2, Matt Dec 10 2026): from the LitLoot iPhone app only FREE family books can be added; paid adds
-  // are web-only. Checked before anything is written, and again inside the locked add (freeOnly).
-  const inApp = await requestFromApp();
   const childId = String(formData.get("child_id") ?? "");
   const by = String(formData.get("by") ?? "parent") === "self" ? "self" : "parent";
   const back = shopPath(childId, by);
@@ -211,7 +192,6 @@ export async function addCatalogBook(formData: FormData) {
   try {
     await ensureSchema();
     const buyer = await resolveBuyer(childId, by, back);
-    if (inApp) await appFreeOnlyCheck(buyer.householdId, back);
     if (by === "self" && !buyer.canBrowseAdult) {
       fail(back, "This kid is not allowed to search the full catalog.");
     }
@@ -291,7 +271,6 @@ export async function addCatalogBook(formData: FormData) {
     const t = terms[0] as { title: string; drm: boolean; license: string } | undefined;
     if (!t || t.drm || t.license !== "available") fail(back, "That book is not available in LitLoot.");
     const result = await acquireFamilyBook({
-      freeOnly: inApp,
       householdId: buyer.householdId,
       bookId,
       childId,

@@ -15,8 +15,6 @@ import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
-import { requestFromApp } from "@/lib/app-shell-server";
-import { APP_STORE_NOTE } from "@/lib/app-shell";
 
 export const metadata = { title: "Shop" };
 
@@ -113,41 +111,14 @@ export default async function ParentShopPage({
   const priceText = centsText(SHOP_BOOK_PRICE_CENTS);
   const buyer = kids[0]?.id ?? "";
 
-  // M6 Batch 2 (D2, Matt Dec 10 2026): in the LitLoot iPhone app this page only offers the family's FREE books (no
-  // price, balance or paid button). With no free book left it shows the neutral note only. The server actions
-  // re-check (free only) before anything is written.
-  const inApp = await requestFromApp();
-  if (inApp && !freeNow) {
-    return (
-      <main>
-        <ParentHeader back />
-        <h1>Books</h1>
-        {added && (
-          <div className="warning" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>
-            {added.title
-              ? <>Added {added.title} to your family library. All your kids can read it.</>
-              : <>Book added to your family library.</>}
-          </div>
-        )}
-        <div className="card">
-          <p>{APP_STORE_NOTE}</p>
-        </div>
-      </main>
-    );
-  }
-
   return (
     <main>
       <ParentHeader back />
       <h1>Shop for Books</h1>
-      {inApp ? (
-        <p className="muted">Pick a free book for your family. Books you add are shared by all your kids.</p>
-      ) : (
-        <p className="muted">
-          Every book is {priceText} from your LitLoot balance and is shared by all your kids. Your family&apos;s
-          first 2 books are free. Kids you allow can buy for the family themselves.
-        </p>
-      )}
+      <p className="muted">
+        Every book is {priceText} from your LitLoot balance and is shared by all your kids. Your family&apos;s
+        first 2 books are free. Kids you allow can buy for the family themselves.
+      </p>
 
       <p>
         <strong>{freeNow ? `You have ${freeLeftText(status.freeLeft)}.` : `Balance: $${(status.balanceCents / 100).toFixed(2)}`}</strong>
