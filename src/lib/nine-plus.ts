@@ -11,16 +11,19 @@
  * Where it applies (the "filtered" shop):
  *  - the LitLoot iPhone app (user agent contains LitLootApp/<n>), for everyone, parents included;
  *  - kids under 13 on the web and in the app. A kid is under 13 unless a stored age of 13 or more says otherwise
- *    (only teen self sign-ups store an age; kids a parent adds have none, so they count as under 13).
+ *    (teen self sign-ups store an age; for kids a parent adds, the age is optional (P322): blank counts as under 13).
  * A parent or a teen on the regular web keeps the full shop. Books already in a family's library are never touched.
  * Safe to import from server and client code.
  */
+import { GUTENBERG_CLASSICS } from "./gutenberg-classics";
+
 export const NINE_PLUS_SLUGS = [
   "alice",
   "looking-glass",
   "oz",
   "little-women",
   "pride",
+  "secret-garden",
   "nancy-old-clock",
   "nancy-lilac-inn",
   "bobbsey-home",
@@ -47,9 +50,26 @@ export function isAppUserAgent(ua: string | null | undefined): boolean {
   return typeof ua === "string" && APP_UA_PATTERN.test(ua);
 }
 
-/** Genres a filtered shop offers in its genre box: everything except Horror. */
+/** The genres that at least one 9+-safe title has (P322: the filtered shop's genre box lists only these, so no choice is empty). */
+export const NINE_PLUS_GENRES: readonly string[] = [
+  ...new Set(GUTENBERG_CLASSICS.filter((b) => (NINE_PLUS_SLUGS as readonly string[]).includes(b.slug)).map((b) => b.genre))
+];
+
+/** Genres a filtered shop offers in its genre box: only those with a 9+-safe title (never Horror). */
 export function shopGenres(all: readonly string[], filtered: boolean): string[] {
-  return filtered ? all.filter((g) => g !== "Horror") : [...all];
+  return filtered ? all.filter((g) => NINE_PLUS_GENRES.includes(g) && g !== "Horror") : [...all];
+}
+
+/** P322: a kid's age, as a parent may enter it. Whole number 3 to 17; blank means unknown (counts as under 13). */
+export const MIN_KID_AGE = 3;
+export const MAX_KID_AGE = 17;
+export const KID_AGE_MESSAGE = `Enter a whole number from ${MIN_KID_AGE} to ${MAX_KID_AGE}, or leave age blank.`;
+export function parseKidAge(raw: unknown): { ok: true; age: number | null } | { ok: false } {
+  const t = String(raw ?? "").trim();
+  if (t === "") return { ok: true, age: null };
+  if (!/^\d{1,2}$/.test(t)) return { ok: false };
+  const n = Number(t);
+  return n >= MIN_KID_AGE && n <= MAX_KID_AGE ? { ok: true, age: n } : { ok: false };
 }
 
 /** Plain, neutral note for the iPhone app (no link, no price, no buying words: App Store 3.1). */
