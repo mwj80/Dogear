@@ -67,9 +67,9 @@ export async function createClass(formData: FormData) {
   // P148: a teacher account can have up to MAX_CLASSES_PER_TEACHER classes (each one takes a join code).
   const have = await db`SELECT count(*)::int AS n FROM classes WHERE teacher_user_id = ${teacher.user_id}::uuid`;
   if (Number((have[0] as { n: number } | undefined)?.n ?? 0) >= MAX_CLASSES_PER_TEACHER) {
-    fail("/teacher/class/new", `You can have up to ${MAX_CLASSES_PER_TEACHER} classes. Remove one you no longer use, or contact support at info@litloot.net.`);
+    fail("/teacher/class/new", `You can have up to ${MAX_CLASSES_PER_TEACHER} classes. Remove one you no longer use, or contact support at admin@litloot.net.`);
   }
-  const classCap = `You can have up to ${MAX_CLASSES_PER_TEACHER} classes. Remove one you no longer use, or contact support at info@litloot.net.`;
+  const classCap = `You can have up to ${MAX_CLASSES_PER_TEACHER} classes. Remove one you no longer use, or contact support at admin@litloot.net.`;
   let inserted = false;
   let capped = false;
   for (let attempt = 0; attempt < 5 && !inserted; attempt++) {
