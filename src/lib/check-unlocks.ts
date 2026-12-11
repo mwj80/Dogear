@@ -9,6 +9,7 @@ import { childTimeZone } from "./family-time-zone";
 import { cancelIfFrozen, isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
 import { PAYOUT_RULES, REWARD_LIMITS, PAID_REWARD_TYPES } from "./payout-rules";
 import { brandOfProduct } from "./curated-rewards";
+import { oneLine } from "./form-text";
 
 type RewardRow = {
   id: string;
@@ -163,18 +164,23 @@ function providerFor(rewardType: string) {
   return null;
 }
 
+/** P319: who Tremendous is told the gift card is for: the PARENT's name (Settings > your name) and email, never the
+ *  child's. With no parent name saved the neutral "LitLoot family" is used. No child name or id leaves the app in a
+ *  Tremendous order (the only other field is our external_id, reward-<reward id>). */
+export const NEUTRAL_RECIPIENT_NAME = "LitLoot family";
+
 export async function recipientForChild(childId: string) {
   const db = sql();
   const rows = await db`
-    SELECT c.display_name, u.email
+    SELECT u.display_name AS parent_name, u.email
     FROM children c
     JOIN households h ON h.id = c.household_id
     JOIN users u ON u.id = h.parent_user_id
     WHERE c.id = ${childId}::uuid
     LIMIT 1
   `;
-  const row = rows[0] as { display_name?: string; email?: string } | undefined;
-  return { name: row?.display_name || "LitLoot", email: row?.email || "" };
+  const row = rows[0] as { parent_name?: string | null; email?: string } | undefined;
+  return { name: oneLine(row?.parent_name).slice(0, 60) || NEUTRAL_RECIPIENT_NAME, email: row?.email || "" };
 }
 
 function emailOk(email: string) {
