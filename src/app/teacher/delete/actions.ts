@@ -61,5 +61,7 @@ export async function deleteTeacherAccount(formData: FormData) {
   revalidatePath("/kid");
   // The LitLoot data is gone already, so a Clerk failure goes to the public page (no sign-in needed), not back here.
   if (!clerkOk) redirect("/delete-account?error=clerk");
-  redirect("/sign-in");
+  // P331: the browser still holds the deleted account's sign-in for a moment, and /sign-in would bounce it into /parent (an
+  // error page). /account-deleted ends that sign-in and says the account is gone.
+  redirect("/account-deleted");
 }

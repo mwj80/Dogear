@@ -113,5 +113,6 @@ export async function deleteAccount(formData: FormData) {
   if (!clerkOk) {
     redirect("/parent/delete?error=clerk");
   }
-  redirect("/sign-in");
+  // P331: /account-deleted ends the deleted account's leftover sign-in and says it is gone (/sign-in bounced it into /parent).
+  redirect("/account-deleted");
 }
