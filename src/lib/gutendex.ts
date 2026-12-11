@@ -258,32 +258,36 @@ function upstreamSearchText(text: string): string {
   return text.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
-/** P232: Gutendex sometimes answers with a Cloudflare challenge (403) or hangs. Each such search waited up to 8 s
- *  before falling back to Project Gutenberg's own OPDS search. Now Gutendex gets 2.5 s (the same limit as the
- *  genre lookup), and after a failure this server instance goes straight to the OPDS search for 10 minutes. */
+/** P232: Gutendex sometimes answers with a Cloudflare challenge (403) or hangs. Gutendex gets 2.5 s, and after a
+ *  failure this server instance skips it for 10 minutes.
+ *  P339: every new server instance paid that 403 wait again on its first search, because the skip lived in memory.
+ *  Project Gutenberg's own OPDS search is now asked first and Gutendex is only the fallback when OPDS is down, so a
+ *  Gutendex outage costs nothing while OPDS works. The OPDS retry (after a 502/503/504) only happens while there is
+ *  time left in one 8 s budget, so a search never waits more than about 8 s for OPDS. Good results are kept for 5
+ *  minutes per instance, so the same search again (paging back, a second kid) is instant and sends nothing out. */
 const GUTENDEX_TIMEOUT_MS = 2500;
 const GUTENDEX_SKIP_MS = 10 * 60 * 1000;
 let gutendexSkipUntil = 0;
+const OPDS_BUDGET_MS = 8000;
+const OPDS_MIN_RETRY_MS = 2500;
+const SEARCH_CACHE_MS = 5 * 60 * 1000;
+const SEARCH_CACHE_MAX = 200;
+const searchCache = new Map<string, { at: number; result: CatalogResult }>();
+const CATALOG_DOWN = "The online book catalog is not answering right now. Books already in LitLoot still show here. Try again in a few minutes.";
 
-/** Search the public-domain catalog. Gutendex first (fast when cached); OPDS fallback. */
-export async function searchGutendex(opts: {
-  q: string;
-  allowAdult: boolean;
-}): Promise<CatalogResult> {
-  const q = upstreamSearchText(opts.q);
-  if (!q) return { hits: [] };
-  // P147: a limit on how many catalog searches one account or address can make us send each hour.
-  if (!(await allowOutbound("search"))) {
-    return { hits: [], error: "Too many catalog searches just now. Wait a little while and try again." };
-  }
+/** P339: test hook. Clears the per-instance search cache and the Gutendex skip. */
+export function resetCatalogSearchState() {
+  searchCache.clear();
+  gutendexSkipUntil = 0;
+}
 
-  const useGutendex = Date.now() >= gutendexSkipUntil;
+async function gutendexApiSearch(q: string): Promise<CatalogResult | null> {
+  if (Date.now() < gutendexSkipUntil) return null;
   const skipGutendex = (why: string) => {
     gutendexSkipUntil = Date.now() + GUTENDEX_SKIP_MS;
-    console.error("Gutendex search failed", why, "- using Project Gutenberg's own search for 10 minutes");
+    console.error("Gutendex search failed", why, "- skipping Gutendex for 10 minutes");
   };
-
-  if (useGutendex) try {
+  try {
     // Simple ?search= only — copyright/languages filters timed out past 20s.
     const res = await fetch(
       `https://gutendex.com/books/?search=${encodeURIComponent(q)}`,
@@ -323,39 +327,46 @@ export async function searchGutendex(opts: {
   } catch (err) {
     skipGutendex(err instanceof Error ? err.message : String(err));
   }
+  return null;
+}
 
-  // Fallback: Project Gutenberg OPDS (also under maintenance today).
-  const opdsController = new AbortController();
-  const opdsTimer = setTimeout(() => opdsController.abort(), 8000);
+/** Project Gutenberg's own OPDS search. null = outage (not "no results"). */
+async function opdsSearch(q: string): Promise<CatalogResult | null> {
+  const started = Date.now();
+  const left = () => OPDS_BUDGET_MS - (Date.now() - started);
   try {
     const params = new URLSearchParams({ query: q });
-    const opdsFetch = (signal: AbortSignal) =>
+    const opdsFetch = (ms: number) =>
       fetch(`https://www.gutenberg.org/ebooks/search.opds/?${params}`, {
-        signal,
+        signal: AbortSignal.timeout(ms),
         cache: "no-store",
         headers: {
           "User-Agent": "LitLoot/1.0 (https://app.litloot.us)",
           Accept: "application/atom+xml, application/xml, text/xml, */*"
         }
       });
-    let res = await opdsFetch(opdsController.signal);
+    let res = await opdsFetch(OPDS_BUDGET_MS);
     if (res.status === 502 || res.status === 503 || res.status === 504) {
-      // About 1 search in 30 gets a 504 after 5 s and works on the next try: try once more.
-      console.error("OPDS search retry", res.status);
       await res.text().catch(() => "");
-      res = await opdsFetch(AbortSignal.timeout(6000));
+      // About 1 search in 30 gets a 504 and works on the next try: try once more, only while time is left.
+      if (left() < OPDS_MIN_RETRY_MS) {
+        console.error("OPDS search failed", res.status, "no time left to retry");
+        return null;
+      }
+      console.error("OPDS search retry", res.status);
+      res = await opdsFetch(left());
     }
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       console.error("OPDS search failed", res.status, body.slice(0, 120));
-      return { hits: [], error: "The online book catalog is not answering right now. Books already in LitLoot still show here. Try again in a few minutes." };
+      return null;
     }
     const xml = await res.text();
     // A 200 that is not an Atom feed (a maintenance page, an empty body) is an outage, not "no results".
     // A real search with no matches still comes back as a feed, just without book entries.
     if (!/<feed[\s>]/i.test(xml)) {
       console.error("OPDS search failed", res.status, "not a feed", xml.slice(0, 120));
-      return { hits: [], error: "The online book catalog is not answering right now. Books already in LitLoot still show here. Try again in a few minutes." };
+      return null;
     }
     const entries = xml.match(/<entry>[\s\S]*?<\/entry>/g) ?? [];
 
@@ -383,8 +394,30 @@ export async function searchGutendex(opts: {
     return { hits };
   } catch (err) {
     console.error("OPDS search error", err instanceof Error ? err.message : err);
-    return { hits: [], error: "The online book catalog is not answering right now. Books already in LitLoot still show here. Try again in a few minutes." };
-  } finally {
-    clearTimeout(opdsTimer);
+    return null;
   }
+}
+
+/** Search the public-domain catalog. P339: Project Gutenberg's OPDS search first; Gutendex fallback; 5 min cache. */
+export async function searchGutendex(opts: {
+  q: string;
+  allowAdult: boolean;
+}): Promise<CatalogResult> {
+  const q = upstreamSearchText(opts.q);
+  if (!q) return { hits: [] };
+  const key = q.toLowerCase();
+  const cached = searchCache.get(key);
+  if (cached && Date.now() - cached.at < SEARCH_CACHE_MS) return cached.result;
+  // P147: a limit on how many catalog searches one account or address can make us send each hour.
+  if (!(await allowOutbound("search"))) {
+    return { hits: [], error: "Too many catalog searches just now. Wait a little while and try again." };
+  }
+  const result = (await opdsSearch(q)) ?? (await gutendexApiSearch(q));
+  if (!result) return { hits: [], error: CATALOG_DOWN };
+  if (searchCache.size >= SEARCH_CACHE_MAX) {
+    const oldest = searchCache.keys().next().value;
+    if (oldest !== undefined) searchCache.delete(oldest);
+  }
+  searchCache.set(key, { at: Date.now(), result });
+  return result;
 }
