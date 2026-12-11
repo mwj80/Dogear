@@ -777,3 +777,12 @@ main:has(> .reader-shell:not(.reader-focus)) > p {
     padding: 0.4rem 1rem;
   }
 }
+
+/* M6 Batch 2 (iOS v1, D2): <html data-litloot-app> is set only inside the LitLoot iPhone app (user agent
+   "LitLootApp/<n>", see lib/app-shell.ts). Regular browsers never match these rules. */
+.app-only { display: none; }
+html[data-litloot-app] .app-only { display: block; }
+html[data-litloot-app] .web-only,
+html[data-litloot-app] a[href^="/parent/funds"],
+html[data-litloot-app] a[href^="/parent/shop"],
+html[data-litloot-app] a[href^="/kid/"][href*="/shop"] { display: none !important; }
