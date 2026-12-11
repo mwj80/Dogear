@@ -36,11 +36,12 @@ export function AlertBookButton({
   const label = priceCents > 0 ? `Add for $${price}` : "Add for free";
   return (
     <>
-    {/* M6 Batch 2 (D2): book buying is web-only; the iPhone app shows the neutral note instead. */}
-    <span className="app-only muted">{APP_STORE_NOTE}</span>
+    {/* M6 Batch 2 (D2): paid book adds are web-only; in the iPhone app a paid button becomes the neutral note.
+        A free add ("Add for free") stays in the app; the server re-checks it is free. */}
+    {priceCents > 0 && <span className="app-only muted">{APP_STORE_NOTE}</span>}
     <form
       action={addOrBuyBook}
-      className="web-only"
+      className={priceCents > 0 ? "web-only" : undefined}
       style={{ display: "inline" }}
       onSubmit={(event) => {
         if (priceCents <= 0) return;

@@ -784,5 +784,4 @@ main:has(> .reader-shell:not(.reader-focus)) > p {
 html[data-litloot-app] .app-only { display: block; }
 html[data-litloot-app] .web-only,
 html[data-litloot-app] a[href^="/parent/funds"],
-html[data-litloot-app] a[href^="/parent/shop"],
 html[data-litloot-app] a[href^="/kid/"][href*="/shop"] { display: none !important; }

@@ -21,9 +21,10 @@ export function inAppClient(): boolean {
   return typeof navigator !== "undefined" && isAppUserAgent(navigator.userAgent);
 }
 
-/** Pages the app may not open (funding and book buying). Paths only; checked in middleware. */
+/** Pages the app may not open (funding, and the kids' book shop). Paths only; checked in middleware.
+ *  The parent shop stays open in the app: it shows only free family books there (or the note when none are left). */
 export function isAppBlockedPath(pathname: string): boolean {
-  return /^\/parent\/(funds|shop)(\/|$)/.test(pathname) || /^\/kid\/[^/]+\/shop(\/|$)/.test(pathname);
+  return /^\/parent\/funds(\/|$)/.test(pathname) || /^\/kid\/[^/]+\/shop(\/|$)/.test(pathname);
 }
 
 /** Pages that need a grown-up check before the app opens them (account deletion). */
