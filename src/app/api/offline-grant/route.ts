@@ -19,6 +19,10 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ ok: false }, { status: 400, headers: NO_STORE });
   }
+  // P313: a body of JSON `null` (or any non-object) parsed fine but then crashed below with a 500; refuse it as bad input.
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ ok: false }, { status: 400, headers: NO_STORE });
+  }
   const childId = String(body.childId ?? "").toLowerCase();
   const bookId = String(body.bookId ?? "").toLowerCase();
   if (!UUID.test(childId) || !UUID.test(bookId)) return NextResponse.json({ ok: false }, { status: 400, headers: NO_STORE });
