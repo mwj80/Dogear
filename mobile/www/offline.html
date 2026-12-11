@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>LitLoot</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex; align-items: center; justify-content: center; text-align: center;
+        background: #d91c22; color: #fff8e7;
+        font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+      }
+      main { padding: 2rem; max-width: 22rem; }
+      h1 { margin: 0 0 0.5rem; font-size: 1.6rem; }
+      p { margin: 0 0 1.5rem; line-height: 1.4; }
+      button {
+        font: inherit; font-weight: 600; color: #d91c22; background: #fff8e7;
+        border: 0; border-radius: 999px; padding: 0.75rem 2rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>LitLoot can&rsquo;t connect</h1>
+      <p>Check your internet connection, then try again.</p>
+      <button type="button" id="retry">Try again</button>
+    </main>
+    <script>
+      var APP = "https://app.litloot.us/";
+      document.getElementById("retry").addEventListener("click", function () {
+        window.location.href = APP;
+      });
+      // Reconnect automatically when the connection comes back.
+      window.addEventListener("online", function () {
+        window.location.href = APP;
+      });
+    </script>
+  </body>
+</html>

@@ -2,22 +2,28 @@
   "name": "litloot-mobile",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "cap:sync": "npx cap sync",
+    "cap:sync:ios": "npx cap sync ios",
     "cap:open:ios": "npx cap open ios",
     "cap:open:android": "npx cap open android",
     "cap:run:ios": "npx cap run ios",
-    "cap:run:android": "npx cap run android"
+    "cap:run:android": "npx cap run android",
+    "assets": "node scripts/prepare-assets.mjs && capacitor-assets generate --ios --android --iosProject ios/App --androidProject android --assetPath .assets-build --iconBackgroundColor '#d91c22' --iconBackgroundColorDark '#d91c22' --splashBackgroundColor '#d91c22' --splashBackgroundColorDark '#d91c22'"
   },
   "dependencies": {
-    "@capacitor/android": "^6.2.0",
-    "@capacitor/browser": "^6.0.4",
-    "@capacitor/core": "^6.2.0",
-    "@capacitor/ios": "^6.2.0"
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/browser": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/ios": "^8.0.0"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",
-    "@capacitor/cli": "^6.2.0",
+    "@capacitor/cli": "^8.0.0",
+    "sharp": "^0.35.5",
     "typescript": "^5.6.0"
   }
 }
