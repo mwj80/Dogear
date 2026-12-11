@@ -8,6 +8,7 @@ import { EditForm } from "./form";
 import { TeacherGutenbergSearch } from "../../../gutenberg-search";
 import { searchNewGutenbergBooks } from "@/lib/gutenberg-import";
 import { shownError } from "@/lib/form-error";
+import { oneLine } from "@/lib/form-text";
 
 export default async function EditAssignmentPage({
   params,
@@ -19,7 +20,7 @@ export default async function EditAssignmentPage({
   const query = await searchParams;
   const formError = shownError(query.error, query.es);
   const saved = query.saved === "1";
-  const q = String(query.q ?? "").trim().slice(0, 100);
+  const q = oneLine(query.q).slice(0, 100);
   const { assignmentId } = await params;
   if (!isUuid(assignmentId)) notFound();
   const teacher = await requireTeacher();
