@@ -2,6 +2,7 @@
 
 import { useFormStatus } from "react-dom";
 import { addOrBuyBook } from "./purchase-actions";
+import { APP_STORE_NOTE } from "@/lib/app-shell";
 
 function Submit({ label }: { label: string }) {
   const { pending } = useFormStatus();
@@ -34,8 +35,12 @@ export function AlertBookButton({
   const price = (priceCents / 100).toFixed(2);
   const label = priceCents > 0 ? `Add for $${price}` : "Add for free";
   return (
+    <>
+    {/* M6 Batch 2 (D2): book buying is web-only; the iPhone app shows the neutral note instead. */}
+    <span className="app-only muted">{APP_STORE_NOTE}</span>
     <form
       action={addOrBuyBook}
+      className="web-only"
       style={{ display: "inline" }}
       onSubmit={(event) => {
         if (priceCents <= 0) return;
@@ -51,5 +56,6 @@ export function AlertBookButton({
       <input type="hidden" name="return_to" value={returnTo} />
       <Submit label={label} />
     </form>
+    </>
   );
 }

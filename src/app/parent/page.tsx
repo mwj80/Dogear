@@ -29,6 +29,7 @@ import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 import { shownError } from "@/lib/form-error";
+import { APP_STORE_NOTE } from "@/lib/app-shell";
 
 export const metadata = { title: "Parent" };
 
@@ -478,7 +479,11 @@ export default async function ParentPage({
           {(availableCents > 0 || allocatedCents > 0) ? (
             <p className="unlocked">Done — Add funds</p>
           ) : (
-            <p><Link href="/parent/funds" className={kids.length === 0 ? "btn btn-secondary" : "btn btn-lg"}>Add funds</Link></p>
+            <>
+              <p className="web-only"><Link href="/parent/funds" className={kids.length === 0 ? "btn btn-secondary" : "btn btn-lg"}>Add funds</Link></p>
+              {/* M6 Batch 2 (D2): funding is web-only; the iPhone app shows the neutral note. */}
+              <p className="app-only muted">{APP_STORE_NOTE}</p>
+            </>
           )}
           {rewards.length > 0 ? (
             <p className="unlocked">Done — Set a reward</p>
@@ -538,7 +543,7 @@ export default async function ParentPage({
                     ) : release.status === "awaiting_funds" ? (
                       <>
                         {" · "}
-                        <span className="muted">Reward unlocked — needs more funds. Add funds to release the gift card.</span>
+                        <span className="muted">Reward unlocked — needs more funds.<span className="web-only" style={{ display: "inline" }}> Add funds to release the gift card.</span></span>
                       </>
                     ) : release.status === "failed" ? (
                       <>
@@ -659,12 +664,13 @@ export default async function ParentPage({
             </div>
             {overdrawn && (
               <div className="warning">
-                Active rewards are allocated {money(Math.abs(remainingCents))} more than the available balance. Add funds, or a reward may unlock short.
+                Active rewards are allocated {money(Math.abs(remainingCents))} more than the available balance.<span className="web-only" style={{ display: "inline" }}> Add funds, or a reward may unlock short.</span>
               </div>
             )}
-            <p style={{ margin: "0.6rem 0 0" }}>
+            <p className="web-only" style={{ margin: "0.6rem 0 0" }}>
               <Link href="/parent/funds" className="btn btn-sm">Add Funds</Link>
             </p>
+            <p className="app-only muted" style={{ margin: "0.6rem 0 0" }}>{APP_STORE_NOTE}</p>
           </>
         )}
       </div>

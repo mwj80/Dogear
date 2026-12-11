@@ -16,6 +16,8 @@ import { isUuid } from "@/lib/ids";
 import { errorQuery } from "@/lib/form-error";
 import { KID_DAILY_CAP_MESSAGE, KID_PAID_BOOKS_PER_DAY, acquireFamilyBook, familyBookStatus, kidPaidBooksToday, type AcquireResult } from "@/lib/family-books";
 import { SHOP_BOOK_PRICE_CENTS, centsText } from "@/lib/book-pricing";
+import { requestFromApp } from "@/lib/app-shell-server";
+import { APP_NOTE_PATH } from "@/lib/app-shell";
 
 // P191: a frozen household cannot buy books. P237: that includes the family's free books. Nothing is written.
 const BOOK_BUY_FROZEN_MESSAGE =
@@ -114,6 +116,8 @@ async function resolveBuyer(childId: string, by: "parent" | "self", back: string
 }
 
 export async function addOrBuyBook(formData: FormData) {
+  // M6 Batch 2 (D2): never from the LitLoot iPhone app, whatever page the request came from. Nothing is written.
+  if (await requestFromApp()) redirect(APP_NOTE_PATH);
   const childId = String(formData.get("child_id") ?? "");
   const by = String(formData.get("by") ?? "parent") === "self" ? "self" : "parent";
   const returnTo = String(formData.get("return_to") ?? "");
@@ -177,6 +181,8 @@ export async function addOrBuyBook(formData: FormData) {
 }
 
 export async function addCatalogBook(formData: FormData) {
+  // M6 Batch 2 (D2): never from the LitLoot iPhone app, whatever page the request came from. Nothing is written.
+  if (await requestFromApp()) redirect(APP_NOTE_PATH);
   const childId = String(formData.get("child_id") ?? "");
   const by = String(formData.get("by") ?? "parent") === "self" ? "self" : "parent";
   const back = shopPath(childId, by);
