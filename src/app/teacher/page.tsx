@@ -393,6 +393,9 @@ export default async function TeacherPage({
           );
         })
       )}
+      <p className="muted" style={{ marginTop: "2rem" }}>
+        <Link href="/teacher/delete">Delete account</Link>
+      </p>
     </main>
   );
 }

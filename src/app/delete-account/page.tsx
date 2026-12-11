@@ -3,8 +3,13 @@ import { auth } from "@clerk/nextjs/server";
 
 export const metadata = { title: "Delete account" };
 
-export default async function DeleteAccountPage() {
+export default async function DeleteAccountPage({
+  searchParams
+}: {
+  searchParams?: Promise<{ error?: string }>;
+}) {
   const { userId } = await auth();
+  const error = String((await searchParams)?.error ?? "");
   return (
     <main>
       <header className="top">
@@ -12,12 +17,15 @@ export default async function DeleteAccountPage() {
       </header>
       <h1>Delete account</h1>
       <div className="card">
-        <p>To delete your account, sign in as the parent and open Settings, then Delete account.</p>
-        <p>Deleting an account removes the household, the kids, reading progress, and rewards. A record of payments and gift cards is kept for fraud prevention and accounting.</p>
-        <p>A remaining pot balance is refunded on request. For help, or to have us delete it for you, email <a href="mailto:admin@litloot.net">admin@litloot.net</a> and we will confirm before anything is removed.</p>
+        {error === "clerk" && (
+          <p className="overdue">Your teacher data was removed, but the sign-in account may still exist. Email <a href="mailto:admin@litloot.net">admin@litloot.net</a> and we will finish removing it.</p>
+        )}
+        <p>Parents: sign in and open Settings, then Delete account. Teachers: sign in, open the Teacher page, and choose Delete account at the bottom. Both are in the app, and you confirm by typing DELETE.</p>
+        <p>Deleting a parent account removes the household, the kids, reading progress, and rewards. A record of payments and gift cards is kept for fraud prevention and accounting. Deleting a teacher account removes the teacher’s classes, join codes and assignments; students and their families are not deleted and keep their reading progress.</p>
+        <p>A remaining parent balance is refunded on request. For help, or to have us delete it for you, email <a href="mailto:admin@litloot.net">admin@litloot.net</a> and we will confirm before anything is removed.</p>
         {userId && (
           <p>
-            Signed in? You can also review the in-app delete page: <Link href="/parent/delete">Delete my account</Link>.
+            Signed in? Open the in-app delete page: <Link href="/parent/delete">Parent: delete my account</Link> or <Link href="/teacher/delete">Teacher: delete my account</Link>.
           </p>
         )}
         <p className="muted">This page does not delete anything.</p>
