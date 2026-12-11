@@ -66,7 +66,7 @@ export default async function HomePage() {
         </span>
       </header>
       <h1>Read pages. Earn loot.</h1>
-      <p>Parents fund rewards. Kids read real books and unlock gift cards and more.</p>
+      <p>Parents fund rewards. Kids read real books and earn loot.</p>
       <SignedOut>
         <div className="hero-actions">
           <Link className="btn btn-lg" href="/sign-up">I'm a parent</Link>
