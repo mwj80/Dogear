@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextFetchEvent, NextRequest } from "next/server";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { APP_NOTE_PATH, isAppBlockedPath, isAppUserAgent } from "@/lib/app-shell";
 
 const isProtectedRoute = createRouteMatcher(["/parent(.*)", "/teacher(.*)", "/role(.*)", "/admin(.*)"]);
 
@@ -20,6 +21,15 @@ const clerk = clerkMiddleware(async (auth, req) => {
  * (fail closed: a protected page is never served because the check failed, and there is no redirect loop).
  */
 export default async function middleware(req: NextRequest, evt: NextFetchEvent) {
+  // M6 Batch 2 (D2): inside the LitLoot iPhone app, funding and book-buying pages are not offered. A page load goes
+  // to the neutral note; anything else (a form post or server action to those pages) is refused with 403 before
+  // any page code runs, so no Stripe session can be created. Regular browsers never carry the marker.
+  if (isAppUserAgent(req.headers.get("user-agent")) && isAppBlockedPath(req.nextUrl.pathname)) {
+    if (req.method === "GET" || req.method === "HEAD") {
+      return NextResponse.redirect(new URL(APP_NOTE_PATH, req.url), 307);
+    }
+    return new NextResponse("Not available in the LitLoot app.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
   try {
     return await clerk(req, evt);
   } catch (err) {
