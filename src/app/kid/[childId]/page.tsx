@@ -846,7 +846,8 @@ export default async function KidHomePage({
                 {unlocked && !kid.show_reward_codes && reward.release_status !== "held" && (
                   <p className="muted" style={{ margin: "0.45rem 0 0" }}>Unlocked — ask a parent</p>
                 )}
-                {unlocked && (
+                {/* P340: only once the gift card is ready (or for a reward with no gift card); it just hides the card here. */}
+                {unlocked && (reward.release_status == null || reward.release_status === "pending" || reward.release_status === "sent") && (
                   <form action={hideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
                     <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
                   </form>

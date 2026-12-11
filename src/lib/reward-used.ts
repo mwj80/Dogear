@@ -80,3 +80,32 @@ export async function restoreReward(rewardId: string, scope: { householdId?: str
       AND status = 'sent'
   `;
 }
+
+/** P340: a kid's "Reward used" only hides the card from the kid's own list (rewards.kid_hidden_at, an existing
+ *  column). It never touches used_at, the gift card release (no 'sent'), money, the parent's view or the parent's
+ *  account delete. Hiding has no money effect, so it is allowed while the family is paused. */
+export async function hideRewardForKid(rewardId: string, childId: string): Promise<boolean> {
+  const rows = await sql()`
+    UPDATE rewards
+    SET kid_hidden_at = COALESCE(kid_hidden_at, now())
+    WHERE id = ${rewardId}::uuid
+      AND child_id = ${childId}::uuid
+      AND status = 'unlocked'
+    RETURNING id
+  `;
+  return Boolean(rows[0]);
+}
+
+/** P340: the kid's "Show again" only brings the card back into the kid's own list. A card the parent marked used
+ *  stays used (and its gift card stays 'sent'). */
+export async function unhideRewardForKid(rewardId: string, childId: string): Promise<boolean> {
+  const rows = await sql()`
+    UPDATE rewards
+    SET kid_hidden_at = NULL
+    WHERE id = ${rewardId}::uuid
+      AND child_id = ${childId}::uuid
+      AND status = 'unlocked'
+    RETURNING id
+  `;
+  return Boolean(rows[0]);
+}

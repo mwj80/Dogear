@@ -497,7 +497,7 @@ export default async function KidProgressPage({
                 </p>
                 <p className={unlocked ? "unlocked" : "muted"} style={{ margin: "0 0 0.2rem", fontSize: "0.85rem" }}>
                   {unlocked
-                    ? `Unlocked ${etDayOf(reward.unlocked_at)}${(reward.used_at || reward.kid_hidden_at) ? ` · Used ${etDayOf(reward.used_at ?? reward.kid_hidden_at)}` : ""}`
+                    ? `Unlocked ${etDayOf(reward.unlocked_at)}${reward.used_at ? ` · Used ${etDayOf(reward.used_at)}` : ""}`
                     : reward.criteria_type === "finish_book"
                       ? goalProgressLabel("finish_book", current, target)
                       : `${shown} / ${target || "?"}`}
