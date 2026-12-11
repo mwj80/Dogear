@@ -1,6 +1,8 @@
 "use server";
 
 import { auth } from "@clerk/nextjs/server";
+import { isNinePlusSafe, kidIsUnder13 } from "@/lib/nine-plus";
+import { requestFromApp } from "@/lib/nine-plus-server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -65,6 +67,8 @@ type Buyer = {
   householdId: string;
   canSelfPurchase: boolean;
   canBrowseAdult: boolean;
+  /** P321: true in the iPhone app, and for a kid under 13: only 9+-safe titles, no full-catalog add. */
+  filtered: boolean;
 };
 
 /** Resolve who is buying. Self uses the kid session; parent uses Clerk. */
@@ -75,13 +79,14 @@ async function resolveBuyer(childId: string, by: "parent" | "self", back: string
     const rows = await db`
       SELECT household_id::text AS household_id,
              COALESCE(can_self_purchase, false) AS can_self_purchase,
-             COALESCE(can_browse_adult, false) AS can_browse_adult
+             COALESCE(can_browse_adult, false) AS can_browse_adult,
+             age
       FROM children
       WHERE id = ${childId}::uuid
       LIMIT 1
     `;
     const kid = rows[0] as
-      | { household_id: string | null; can_self_purchase: boolean; can_browse_adult: boolean }
+      | { household_id: string | null; can_self_purchase: boolean; can_browse_adult: boolean; age: number | null }
       | undefined;
     if (!kid) fail(back, "Kid not found.");
     if (!kid.can_self_purchase) fail(back, "This kid is not authorized to buy books.");
@@ -89,7 +94,8 @@ async function resolveBuyer(childId: string, by: "parent" | "self", back: string
     return {
       householdId: kid.household_id,
       canSelfPurchase: true,
-      canBrowseAdult: kid.can_browse_adult
+      canBrowseAdult: kid.can_browse_adult,
+      filtered: (await requestFromApp()) || kidIsUnder13(kid.age)
     };
   }
 
@@ -109,7 +115,8 @@ async function resolveBuyer(childId: string, by: "parent" | "self", back: string
   return {
     householdId: household.household_id,
     canSelfPurchase: kid.can_self_purchase,
-    canBrowseAdult: kid.can_browse_adult
+    canBrowseAdult: kid.can_browse_adult,
+    filtered: await requestFromApp()
   };
 }
 
@@ -132,17 +139,21 @@ export async function addOrBuyBook(formData: FormData) {
     const db = sql();
 
     const bookRows = await db`
-      SELECT id, title, slug,
+      SELECT id, title, slug, COALESCE(genre, '') AS genre,
              COALESCE(drm_required, false) AS drm,
              COALESCE(license_status, 'available') AS license
       FROM books WHERE id = ${bookId}::uuid LIMIT 1
     `;
     const book = bookRows[0] as
-      | { id: string; title: string; slug: string | null; drm: boolean; license: string }
+      | { id: string; title: string; slug: string | null; genre: string; drm: boolean; license: string }
       | undefined;
     if (!book) fail(back, "Book not found.");
     // P247: same rule as addCatalogBook (P233) and class copies (P238): a DRM or unavailable book is never added.
     if (book.drm || book.license !== "available") fail(back, "That book is not available in LitLoot.");
+    // P321: in the iPhone app, and for a kid under 13, only the 9+-safe titles can be added (the shop lists only those).
+    if (buyer.filtered && !isNinePlusSafe({ slug: book.slug, genre: book.genre })) {
+      fail(back, "That book is not available here.");
+    }
     // Same rule as addCatalogBook: a kid without the full catalog cannot add an imported Gutenberg book.
     if (by === "self" && !buyer.canBrowseAdult && String(book.slug ?? "").startsWith("gutenberg-")) {
       fail(back, "This kid is not allowed to search the full catalog.");
@@ -192,6 +203,8 @@ export async function addCatalogBook(formData: FormData) {
   try {
     await ensureSchema();
     const buyer = await resolveBuyer(childId, by, back);
+    // P321: no full-catalog add in the iPhone app or for a kid under 13, before anything is looked up or imported.
+    if (buyer.filtered) fail(back, "That book is not available here.");
     if (by === "self" && !buyer.canBrowseAdult) {
       fail(back, "This kid is not allowed to search the full catalog.");
     }

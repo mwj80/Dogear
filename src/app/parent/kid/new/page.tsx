@@ -9,6 +9,8 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { createChild } from "../../actions";
 import { removeKid, addGameAccount, removeGameAccount, approveGameRequest, rejectGameRequest, toggleShowRewardCodes, renameKid, setDailyGoal } from "../actions";
 import { toggleSelfPurchase, toggleFullCatalog } from "../../purchase-actions";
+import { kidIsUnder13 } from "@/lib/nine-plus";
+import { requestFromApp } from "@/lib/nine-plus-server";
 import { setKidPin, setKidUsername, changeKidUsername, setKidAvatarByParent } from "../pin-actions";
 import { Avatar, AvatarPicker } from "@/app/avatar";
 import { RemoveKidForm } from "./remove-kid-form";
@@ -68,12 +70,14 @@ export default async function FamilyAdminPage({
            COALESCE(can_self_purchase, false) AS can_self_purchase,
            COALESCE(can_browse_adult, false) AS can_browse_adult,
            COALESCE(show_reward_codes, false) AS show_reward_codes,
-           (pin_hash IS NOT NULL) AS has_pin, username, avatar
+           (pin_hash IS NOT NULL) AS has_pin, username, avatar, age
     FROM children
     WHERE household_id = ${household.household_id}::uuid
     ORDER BY created_at
-  `) as { id: string; display_name: string; daily_goal_pages: number; can_self_purchase: boolean; can_browse_adult: boolean; show_reward_codes: boolean; has_pin: boolean; username: string | null; avatar: string | null }[];
+  `) as { id: string; display_name: string; daily_goal_pages: number; can_self_purchase: boolean; can_browse_adult: boolean; show_reward_codes: boolean; has_pin: boolean; username: string | null; avatar: string | null; age: number | null }[];
 
+  // P321: full-catalog search is not offered in the iPhone app, nor to kids under 13 (a kid with no stored age counts as under 13).
+  const inApp = await requestFromApp();
   await pruneRevokedDevices();
   const thisDevice = await readFamilyDevice();
   const thisDeviceIsOurs = !!thisDevice && thisDevice.householdId === household.household_id;
@@ -343,19 +347,27 @@ export default async function FamilyAdminPage({
                 </button>
               </form>
 
-              <form action={toggleFullCatalog} className="stack">
-                <input type="hidden" name="child_id" value={kid.id} />
-                {kid.can_browse_adult && <input type="hidden" name="can_browse_adult" value="" />}
-                {!kid.can_browse_adult && <input type="hidden" name="can_browse_adult" value="on" />}
+              {inApp || kidIsUnder13(kid.age) ? (
                 <p className="muted" style={{ margin: "0 0 0.35rem" }}>
-                  {kid.can_browse_adult
-                    ? "This kid can search the full catalog."
-                    : "This kid cannot search the full catalog."}
+                  {inApp
+                    ? "The app shows a selection of classics. The full catalog is not offered here."
+                    : "Full-catalog search is only for teens 13 and older. This kid sees books chosen for readers under 13."}
                 </p>
-                <button type="submit" className="btn secondary">
-                  {kid.can_browse_adult ? "Full catalog: On (tap to turn off)" : "Full catalog: Off (tap to turn on)"}
-                </button>
-              </form>
+              ) : (
+                <form action={toggleFullCatalog} className="stack">
+                  <input type="hidden" name="child_id" value={kid.id} />
+                  {kid.can_browse_adult && <input type="hidden" name="can_browse_adult" value="" />}
+                  {!kid.can_browse_adult && <input type="hidden" name="can_browse_adult" value="on" />}
+                  <p className="muted" style={{ margin: "0 0 0.35rem" }}>
+                    {kid.can_browse_adult
+                      ? "This kid can search the full catalog."
+                      : "This kid cannot search the full catalog."}
+                  </p>
+                  <button type="submit" className="btn secondary">
+                    {kid.can_browse_adult ? "Full catalog: On (tap to turn off)" : "Full catalog: Off (tap to turn on)"}
+                  </button>
+                </form>
+              )}
 
               <form action={toggleShowRewardCodes} className="stack">
                 <input type="hidden" name="child_id" value={kid.id} />

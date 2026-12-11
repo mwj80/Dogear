@@ -16,6 +16,8 @@ import { isUuid } from "@/lib/ids";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
 import { oneLine } from "@/lib/form-text";
+import { APP_SHOP_NOTE, NINE_PLUS_SLUGS, shopGenres } from "@/lib/nine-plus";
+import { requestFromApp } from "@/lib/nine-plus-server";
 
 export const metadata = { title: "Shop" };
 
@@ -33,6 +35,8 @@ export default async function ParentShopPage({
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const terms = localSearchTerms(q).join(" ");
   const genre = String(params.genre ?? "").trim();
+  // P321: in the iPhone app the shop lists only the 9+-safe titles, has no full-catalog search, and no Horror genre.
+  const inApp = await requestFromApp();
   const error = shownError(params.error, params.es);
 
   const { email, verified } = await clerkIdentity();
@@ -58,6 +62,7 @@ export default async function ParentShopPage({
                  SELECT 1 FROM unnest(string_to_array(${terms}::text, ' ')) AS t(term)
                  WHERE title NOT ILIKE '%' || t.term || '%' AND author NOT ILIKE '%' || t.term || '%')))
       AND (${genre} = '' OR genre = ${genre})
+      AND (${inApp}::boolean = false OR (books.slug = ANY(${[...NINE_PLUS_SLUGS]}::text[]) AND COALESCE(genre, '') <> 'Horror'))
       -- Books imported from Project Gutenberg (slug gutenberg-N) are private to the family whose
       -- kids hold them; curated books (any other slug) stay visible to every family.
       AND (books.slug NOT LIKE 'gutenberg-%'
@@ -90,7 +95,7 @@ export default async function ParentShopPage({
     }
   }
 
-  const catalogResult = q ? await searchGutendex({ q, allowAdult: true }) : { hits: [] };
+  const catalogResult = q && !inApp ? await searchGutendex({ q, allowAdult: true }) : { hits: [] };
   // Only books this family can see count as already in LitLoot; another family's import is not
   // hidden from the Project Gutenberg results, so adding it links this family to the shared row.
   const knownRows = (await db`
@@ -120,6 +125,7 @@ export default async function ParentShopPage({
         Every book is {priceText} from your LitLoot balance and is shared by all your kids. Your family&apos;s
         first 2 books are free. Kids you allow can buy for the family themselves.
       </p>
+      {inApp && <p className="muted">{APP_SHOP_NOTE}</p>}
 
       <p>
         <strong>{freeNow ? `You have ${freeLeftText(status.freeLeft)}.` : `Balance: $${(status.balanceCents / 100).toFixed(2)}`}</strong>
@@ -147,7 +153,7 @@ export default async function ParentShopPage({
         />
         <select name="genre" defaultValue={genre} aria-label="Genre">
           <option value="">All genres</option>
-          {BOOK_GENRES.map((g) => (
+          {shopGenres(BOOK_GENRES, inApp).map((g) => (
             <option key={g} value={g}>{g}</option>
           ))}
         </select>

@@ -13,6 +13,8 @@ import { shownError } from "@/lib/form-error";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
 import { oneLine } from "@/lib/form-text";
+import { APP_SHOP_NOTE, NINE_PLUS_SLUGS, UNDER_13_SHOP_NOTE, kidIsUnder13, shopGenres } from "@/lib/nine-plus";
+import { requestFromApp } from "@/lib/nine-plus-server";
 
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -61,7 +63,7 @@ export default async function KidShopPage({
     SELECT id, display_name,
            COALESCE(can_self_purchase, false) AS can_self_purchase,
            COALESCE(can_browse_adult, false) AS can_browse_adult,
-           household_id
+           household_id, age
     FROM children
     WHERE id = ${childId}::uuid
     LIMIT 1
@@ -73,6 +75,7 @@ export default async function KidShopPage({
         can_self_purchase: boolean;
         can_browse_adult: boolean;
         household_id: string;
+        age: number | null;
       }
     | undefined;
   if (!kid) notFound();
@@ -94,7 +97,11 @@ export default async function KidShopPage({
   const balance = status.balanceCents;
   const freeNow = status.freeLeft > 0;
   const priceText = centsText(SHOP_BOOK_PRICE_CENTS);
-  const allowAdult = Boolean(kid.can_browse_adult);
+  // P321: kids under 13 (no stored age counts as under 13) and anyone in the iPhone app get only the 9+-safe titles and
+  // no full-catalog search, whatever the parent's full-catalog switch says. A teen on the web keeps the full shop.
+  const inApp = await requestFromApp();
+  const filtered = inApp || kidIsUnder13(kid.age);
+  const allowAdult = filtered ? false : Boolean(kid.can_browse_adult);
 
   const books = (await db`
     SELECT b.id, b.slug, b.title, b.author, COALESCE(b.genre, '') AS genre, b.price_cents,
@@ -109,6 +116,7 @@ export default async function KidShopPage({
                  SELECT 1 FROM unnest(string_to_array(${terms}::text, ' ')) AS t(term)
                  WHERE b.title NOT ILIKE '%' || t.term || '%' AND b.author NOT ILIKE '%' || t.term || '%')))
       AND (${genre} = '' OR b.genre = ${genre})
+      AND (${filtered}::boolean = false OR (b.slug = ANY(${[...NINE_PLUS_SLUGS]}::text[]) AND COALESCE(b.genre, '') <> 'Horror'))
       -- Full catalog off: only the curated kids classics, not books imported from Project Gutenberg.
       AND (${allowAdult} OR b.slug NOT LIKE 'gutenberg-%')
       -- Imported books are private to the family whose kids hold them (curated books are public).
@@ -160,7 +168,7 @@ export default async function KidShopPage({
         />
         <select name="genre" defaultValue={genre} aria-label="Genre">
           <option value="">All genres</option>
-          {BOOK_GENRES.map((g) => (
+          {shopGenres(BOOK_GENRES, filtered).map((g) => (
             <option key={g} value={g}>{g}</option>
           ))}
         </select>
@@ -170,7 +178,11 @@ export default async function KidShopPage({
         )}
       </form>
 
-      {!allowAdult && (
+      {filtered ? (
+        <div className="card">
+          <p className="muted">{inApp ? APP_SHOP_NOTE : UNDER_13_SHOP_NOTE}</p>
+        </div>
+      ) : !allowAdult && (
         <div className="card">
           <p className="muted">Only kids’ classics are listed. A parent can turn on the full catalog for you.</p>
         </div>
@@ -188,7 +200,7 @@ export default async function KidShopPage({
           <p className="muted">
             {q || genre
               ? "Try a different title, author, or genre."
-              : "Search by title or author to find more from Project Gutenberg."}
+              : filtered ? "Check back later for more books." : "Search by title or author to find more from Project Gutenberg."}
           </p>
           {(q || genre) && (
             <p><a href={`/kid/${childId}/shop`}>Clear search</a></p>
