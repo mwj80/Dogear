@@ -5,6 +5,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { freezeHousehold, householdForSession, isHouseholdPotNegative, refundFreezeReason } from "@/lib/fraud";
 import { handleUnknownFamilyPayment } from "@/lib/deleted-family";
 import { freezeSameCardHouseholds } from "@/lib/same-card";
+import { alertFailedRefundForDeletedFamily } from "@/lib/deleted-refund-alert";
 
 /** P307: no live family to leave out of the same-card search (the paying account was deleted). */
 const DELETED_FAMILY = "00000000-0000-0000-0000-000000000000";
@@ -32,7 +33,7 @@ function stripeKeyMode(key: string | undefined) {
 }
 
 
-type RefundLike = { id?: string; amount?: number; status?: string | null };
+type RefundLike = { id?: string; amount?: number; status?: string | null; metadata?: { household_id?: string } | null };
 
 /** P273/P277: record one refund as Stripe reports it NOW (the status comes from the Stripe API, not an event body).
  *  succeeded or pending: reversed (idempotent on the refund id); the family is frozen if the money was spent.
@@ -43,6 +44,16 @@ async function applyRefund(refund: RefundLike, sessionId: string) {
     await cancelParkedRefund(refund.id);
     const restored = await restoreFailedRefund(refund.id);
     console.log("refund not completed", refund.id, refund.status, restored);
+    // P333: nothing restored and the family is gone: tell the admins once (never throws).
+    if (!restored) {
+      await alertFailedRefundForDeletedFamily({
+        refundId: refund.id,
+        amountCents: refund.amount,
+        status: refund.status,
+        sessionId,
+        metadataHouseholdId: refund.metadata?.household_id ?? null
+      });
+    }
     return;
   }
   if ((refund.status !== "succeeded" && refund.status !== "pending") || !refund.amount) {
@@ -124,7 +135,8 @@ export async function POST(req: NextRequest) {
           await applyRefund(refund, sessionId);
         }
       }
-    } else if (event.type === "refund.updated" || event.type === "charge.refund.updated") {
+    } else if (event.type === "refund.updated" || event.type === "charge.refund.updated" || event.type === "refund.failed") {
+      // P333: refund.failed is handled like refund.updated (the status is read back from Stripe).
       // P277: a refund changed status (pending -> succeeded / failed / canceled). The event body is not trusted for
       // the status: the refund is read back from Stripe, so only Stripe's current answer can credit a family back.
       const id = (event.data.object as { id?: string }).id;

@@ -86,6 +86,23 @@ export async function deleteAccount(formData: FormData) {
     redirect(`/parent/delete?error=refund&refunded=${refund.refundedCents}`);
   }
 
+  // P333: how much this delete refunded to the card, for the line on /account-deleted. Read before the ledger rows are
+  // archived and removed: the refunds this delete recorded ("(account delete)"), minus any that later failed and were
+  // credited back (such a refund blocks the delete above, so this is only a guard). Display only.
+  let refundedForDelete = 0;
+  try {
+    const sumRows = await db`
+      SELECT COALESCE(SUM(CASE
+        WHEN l.note LIKE '%(account delete)%' AND l.stripe_ref_id NOT LIKE '%:failed' THEN l.amount_cents
+        WHEN l.note LIKE 'Refund failed, credited back:%(account delete)%' THEN l.amount_cents
+        ELSE 0 END), 0)::int AS cents
+      FROM ledger l
+      WHERE l.household_id = ${household.household_id}::uuid AND l.kind = 'adjust'
+    `;
+    refundedForDelete = Math.max(0, Number((sumRows[0] as { cents?: number } | undefined)?.cents ?? 0));
+  } catch (err) {
+    console.error("delete refund total read failed", err instanceof Error ? err.message : err);
+  }
   const user = await db`
     SELECT u.id FROM users u WHERE u.clerk_user_id = ${userId} LIMIT 1
   `;
@@ -146,5 +163,5 @@ export async function deleteAccount(formData: FormData) {
     redirect("/parent/delete?error=clerk");
   }
   // P331: /account-deleted ends the deleted account's leftover sign-in and says it is gone (/sign-in bounced it into /parent).
-  redirect("/account-deleted");
+  redirect(refundedForDelete > 0 ? `/account-deleted?refunded=${refundedForDelete}` : "/account-deleted");
 }
