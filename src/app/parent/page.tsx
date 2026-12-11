@@ -640,7 +640,7 @@ export default async function ParentPage({
       <div className="dash-grid">
       <div className="card dash-money">
         {dbError ? (
-          <p>We could not load your dashboard right now. Please refresh in a moment, and contact info@litloot.net if it keeps happening.</p>
+          <p>We could not load your dashboard right now. Please refresh in a moment, and contact admin@litloot.net if it keeps happening.</p>
         ) : (
           <>
             <div className="balance-strip">

@@ -54,7 +54,7 @@ export default async function DeleteAccountPage({
       {usedCards > 0 && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-used-cards="">
           <p className="overdue">
-            {usedCards === 1 ? "A gift card was" : `${usedCards} gift cards were`} sent from this account. To protect against payment fraud, accounts that have sent gift cards can't be deleted here. Contact support at info@litloot.net if you need help.
+            {usedCards === 1 ? "A gift card was" : `${usedCards} gift cards were`} sent from this account. To protect against payment fraud, accounts that have sent gift cards can't be deleted here. Contact support at admin@litloot.net if you need help.
           </p>
         </div>
       )}
@@ -80,7 +80,7 @@ export default async function DeleteAccountPage({
       {error === "frozen" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">
-            This account has a payment issue under review, so it can't be deleted yet. Contact support at info@litloot.net. Nothing was deleted.
+            This account has a payment issue under review, so it can't be deleted yet. Contact support at admin@litloot.net. Nothing was deleted.
           </p>
         </div>
       )}

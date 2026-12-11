@@ -89,7 +89,7 @@ export default async function ClassesPage({
           : claim === "missing"
             ? "Enter the link code."
             : claim === "full"
-              ? "Your family already has the most kids allowed (10). Contact support at info@litloot.net if you need more."
+              ? "Your family already has the most kids allowed (10). Contact support at admin@litloot.net if you need more."
               : null;
 
   return (

@@ -62,7 +62,7 @@ export async function createChild(formData: FormData) {
   // P109: a household can have at most MAX_KIDS_PER_HOUSEHOLD kids (kid creation was unlimited).
   const kidCount = await sql()`SELECT count(*)::int AS n FROM children WHERE household_id = ${household.household_id}::uuid`;
   if (Number((kidCount[0] as { n: number } | undefined)?.n ?? 0) >= MAX_KIDS_PER_HOUSEHOLD) {
-    fail("/parent/kid/new", `You can add up to ${MAX_KIDS_PER_HOUSEHOLD} kids. Contact support at info@litloot.net if you need more.`);
+    fail("/parent/kid/new", `You can add up to ${MAX_KIDS_PER_HOUSEHOLD} kids. Contact support at admin@litloot.net if you need more.`);
   }
 
   // P146: every try at a name counts against this account's hourly allowance (a try that works counts too).
@@ -91,7 +91,7 @@ export async function createChild(formData: FormData) {
     const after = await sql()`SELECT count(*)::int AS n FROM children WHERE household_id = ${household.household_id}::uuid`;
     if (Number((after[0] as { n: number } | undefined)?.n ?? 0) > MAX_KIDS_PER_HOUSEHOLD) {
       await sql()`DELETE FROM children WHERE id = ${childId}::uuid`;
-      fail("/parent/kid/new", `You can add up to ${MAX_KIDS_PER_HOUSEHOLD} kids. Contact support at info@litloot.net if you need more.`);
+      fail("/parent/kid/new", `You can add up to ${MAX_KIDS_PER_HOUSEHOLD} kids. Contact support at admin@litloot.net if you need more.`);
     }
   }
   if (childId) await giveStarterBooks(childId, "parent");
