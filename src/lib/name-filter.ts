@@ -88,7 +88,22 @@ export function isReservedName(u: string, reserved: ReadonlySet<string>): boolea
 
 export const NAME_BLOCKED_MESSAGE = "That name can't be used here. Please use the kid's first name or a nickname.";
 
+/** Words that, right after "Dick", turn a given name into something else ("Dick Pic", "Dick Head"). */
+const AFTER_DICK = /^(?:p+i+c+s?|p+i+x+|h+e+a+d+s?|s+u+c+k+\w*|l+i+c+k+\w*|l+o+v+e+r+s?|h+o+l+e+s?|s+i+z+e+|s+e+x+\w*|c+u+m+\w*|b+u+t+t+\w*|a+s+s+\w*|f+a+c+e+|t+i+p+|n+o+s+e+)$/;
+
+/** P353: "Dick" is a real given name. As a display name it is allowed when it is the FIRST word, typed as plain letters,
+ *  and what follows is checked as usual and is not one of the AFTER_DICK words ("Dick", "Dick Smith", "Dick Van Dyke").
+ *  "Big Dick", "Mr. Dick", "d1ck", "Dick69", "Dick Pic" and "Dick Dick" are still refused. Usernames stay strict. */
+function dickAsGivenName(name: string): boolean {
+  const parts = fold(name).trim().split(/[^a-z0-9@$!+]+/).filter(Boolean);
+  if (parts[0] !== "dick") return false;
+  const rest = parts.slice(1);
+  if (rest.some((w) => AFTER_DICK.test(w))) return false;
+  return !hasBlockedWord(rest.join(" "));
+}
+
 /** A kid's display name (create or rename). null = fine. */
 export function displayNameProblem(name: string): "nameblocked" | null {
+  if (dickAsGivenName(name)) return null;
   return hasBlockedWord(name) ? "nameblocked" : null;
 }
