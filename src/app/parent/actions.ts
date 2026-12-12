@@ -31,7 +31,7 @@ const FROZEN_MESSAGE = "Rewards are paused on this account while a payment issue
 
 async function householdOfUser() {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const { email, verified } = await clerkIdentity();
   return ensureHousehold({ clerkUserId: userId, email, verified });
 }
@@ -39,7 +39,7 @@ async function householdOfUser() {
 export async function createChild(formData: FormData) {
   const { userId } = await auth();
   if (!userId) {
-    throw new Error("Not signed in");
+    redirect("/sign-in");
   }
 
   const name = oneLine(formData.get("display_name")).slice(0, 40);
@@ -165,7 +165,7 @@ const MAX_ACTIVE_REWARDS_PER_KID = 50;
 
 export async function createFinishReward(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
 
   const childId = String(formData.get("child_id") ?? "");
   const bookId = String(formData.get("book_id") ?? "");
