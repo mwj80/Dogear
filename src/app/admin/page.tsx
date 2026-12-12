@@ -12,6 +12,7 @@ import { isUuid } from "@/lib/ids";
 import { flashMessage, loadReviewSignals, SIGNAL_CARD_LIMIT } from "@/lib/review-signals";
 import { ReviewSignals } from "./review-signals";
 import { brandOfProduct } from "@/lib/curated-rewards";
+import { updatedLabel } from "@/lib/admin-label";
 
 export const metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
@@ -23,12 +24,6 @@ type Rates = {
   custom_default_dollars: string;
   updated_at: string | Date | null;
 };
-
-function updatedLabel(value: string | Date | null) {
-  if (!value) return null;
-  const iso = value instanceof Date ? value.toISOString() : String(value);
-  return iso.slice(0, 16).replace("T", " ");
-}
 
 export default async function AdminPage({ searchParams }: { searchParams?: Promise<{ done?: string; r?: string; error?: string; es?: string; dispute?: string }> }) {
   const { userId } = await auth();

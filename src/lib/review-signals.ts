@@ -1,6 +1,6 @@
 import { sql } from "./db";
 import { stripe } from "./stripe";
-import { PAID_MIN_GOAL_PAGES } from "./goal-pages";
+import { PAID_MIN_GOAL_PAGES, countText } from "./goal-pages";
 
 /**
  * P95: decision signals for the admin gift-card review. Read-only apart from
@@ -69,7 +69,7 @@ const et = (v: string) =>
 
 export function spanText(ms: number) {
   const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 90) return `${s} seconds`;
+  if (s < 90) return countText(s, "second");
   const m = Math.round(s / 60);
   if (m < 90) return `${m} minutes`;
   const h = Math.round((m / 60) * 10) / 10;
@@ -159,7 +159,7 @@ export function buildReview(i: ReviewInput): Review {
   const minimumGoal = i.reward.newPages != null && i.reward.newPages <= PAID_MIN_GOAL_PAGES;
   pat.push(
     loadedFast > LARGE_LOAD_CENTS && minimumGoal
-      ? { label: "Pattern", text: `${usd(loadedFast)} loaded within 24 hours of sign-up, then a minimum-size paid reward (${i.reward.newPages} pages).`, flag: "check" }
+      ? { label: "Pattern", text: `${usd(loadedFast)} loaded within 24 hours of sign-up, then a minimum-size paid reward (${countText(i.reward.newPages, "page")}).`, flag: "check" }
       : { label: "Pattern", text: "No large early load followed by a minimum-size reward.", flag: "ok" }
   );
   sections.push({ key: "pattern", title: "Pattern", signals: pat });
@@ -423,20 +423,20 @@ export async function loadReviewSignals(releaseIds: string[]): Promise<Map<strin
         const maxLoc = progress[0] ? Number(progress[0].max_location) : null;
         if (type === "daily_streak") {
           newPages = pages * days;
-          goalLabel = `${pages} pages a day for ${days} days (${newPages} pages)`;
+          goalLabel = `${countText(pages, "page")} a day for ${countText(days, "day")} (${countText(newPages, "page")})`;
         } else if (type === "finish_book") {
           goalLabel = "finish the book";
           if (maxLoc != null) credited = Math.max(0, maxLoc - (locAtCreate ?? 0));
         } else if (card.scope === "any" || mode === "read") {
           newPages = pages;
-          goalLabel = `read ${pages} pages`;
+          goalLabel = `read ${countText(pages, "page")}`;
           const read = (card.scope === "any"
             ? await db`SELECT COALESCE(SUM(pages),0)::int AS n FROM page_log WHERE child_id = ${String(card.child_id)}::uuid`
             : await db`SELECT COALESCE(SUM(pages),0)::int AS n FROM page_log WHERE child_id = ${String(card.child_id)}::uuid AND book_id = ${String(card.book_id)}::uuid`) as { n: number }[];
           credited = Math.max(0, Number(read[0]?.n ?? 0) - pagesAtCreate);
         } else {
           newPages = Math.max(0, pages - (locAtCreate ?? 0));
-          goalLabel = `reach page ${pages}${locAtCreate != null ? ` (${newPages} pages past where the kid started)` : ""}`;
+          goalLabel = `reach page ${pages}${locAtCreate != null ? ` (${countText(newPages, "page")} past where the kid started)` : ""}`;
           if (maxLoc != null) credited = Math.max(0, maxLoc - (locAtCreate ?? 0));
         }
 
