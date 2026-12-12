@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
   let event;
   try {
     event = stripe().webhooks.constructEvent(body, sig, secret);
-  } catch (err) {
+  } catch {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 

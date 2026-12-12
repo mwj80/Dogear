@@ -105,7 +105,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
     console.error("admin review signals failed", e instanceof Error ? e.message : e);
   }
   // P292: disputes we debited a family for that Stripe now says LitLoot WON (read live, newest 10; a Stripe error hides that row).
-  let wonDisputes: { dispute_id: string; cents: number; email: string; at: string; frozen: boolean }[] = [];
+  const wonDisputes: { dispute_id: string; cents: number; email: string; at: string; frozen: boolean }[] = [];
   let otherDisputes = 0;
   try {
     const open = await unrestoredDisputes(10);

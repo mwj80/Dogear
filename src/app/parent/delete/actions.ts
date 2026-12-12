@@ -8,10 +8,6 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { accountEmail, countUndeliveredCards, emailCardsBeforeDelete, listDeliveredCards } from "@/lib/delete-cards";
 import { refundLeftoverForDelete, type LeftoverRefundResult } from "@/lib/delete-refund";
 
-function money(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
-}
-
 export async function deleteAccount(formData: FormData) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");

@@ -674,7 +674,6 @@ export default async function KidHomePage({
             const classItems = assignments.filter((a) => a.class_id === classId);
             const className = classItems[0]?.class_name ?? "";
             const summary = classStatuses.find((k) => k.id === classId);
-            const classStatus = summary?.status ?? "open";
             const classOverdue = summary?.overdue ?? 0;
             return (
               <div key={classId}>
