@@ -65,7 +65,7 @@ export default async function SettingsPage({
             Family code: <strong>{familyCode}</strong>
             <span className="muted"> — kids use this with their name and PIN to sign in.</span>
           </p>
-          {formError && <div className="warning">{formError}</div>}
+          {formError && <div className="warning" role="alert">{formError}</div>}
           {!formError && sp.famcode === "new" && (
             <p className="unlocked" role="status">New family code is ready. The old code no longer works.</p>
           )}
@@ -97,7 +97,7 @@ export default async function SettingsPage({
               ? "When it’s on, reading a downloaded book with no internet counts toward rewards once the device is back online, up to about 30 minutes (90 pages) per kid each day. The server times it, so changing the device clock or tapping through pages fast doesn’t add more."
               : "When it’s off, kids can still read downloaded books with no internet and their place is saved, but only reading online counts toward rewards."}
           </p>
-          {sp.offline === "unavailable" && <div className="warning">This setting can&apos;t be changed right now. Try again later.</div>}
+          {sp.offline === "unavailable" && <div className="warning" role="alert">This setting can&apos;t be changed right now. Try again later.</div>}
           {(sp.offline === "on" || sp.offline === "off") && (
             <p className="unlocked" role="status">Saved.</p>
           )}

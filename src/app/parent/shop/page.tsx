@@ -133,10 +133,10 @@ export default async function ParentShopPage({
       </p>
 
       {error && (
-        <div className="warning">{error}</div>
+        <div className="warning" role="alert">{error}</div>
       )}
       {added && (
-        <div className="warning" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>
+        <div className="warning" role="status" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>
           {added.title
             ? <>Added {added.title} to your family library. All your kids can read it.</>
             : <>Book added to your family library.</>}

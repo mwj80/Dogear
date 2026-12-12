@@ -186,7 +186,7 @@ export default async function RewardAdminPage({
   return (
     <main>
       <ParentHeader back />
-      {formError && <div className="warning">{formError}</div>}
+      {formError && <div className="warning" role="alert">{formError}</div>}
       <h1>Rewards</h1>
       {added && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
