@@ -15,7 +15,7 @@ import { oneLine } from "@/lib/form-text";
 
 async function householdId() {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   return household.household_id as string;

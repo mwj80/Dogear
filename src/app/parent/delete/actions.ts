@@ -14,7 +14,7 @@ function money(cents: number) {
 
 export async function deleteAccount(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
 
   const confirm = String(formData.get("confirm") ?? "").trim();
   if (confirm !== "DELETE") {

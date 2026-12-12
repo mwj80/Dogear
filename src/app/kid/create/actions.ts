@@ -95,7 +95,7 @@ export async function claimKid(formData: FormData) {
   const { ensureHousehold } = await import("@/lib/ensure-household");
   const { clerkIdentity } = await import("@/lib/clerk-identity");
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const code = String(formData.get("link_code") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
