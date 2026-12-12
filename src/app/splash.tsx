@@ -1,4 +1,4 @@
-import { SPLASH_LOGO } from "./splash-logo";
+import { SplashLogoImg } from "./splash-logo-img";
 
 /**
  * P265: a short logo screen on a cold app open.
@@ -12,6 +12,7 @@ import { SPLASH_LOGO } from "./splash-logo";
  *   adds a wait when the page is ready. With prefers-reduced-motion it just disappears, with no fade.
  * - ?splash=1 forces it (for checks); ?splash=0 never shows it.
  * - The logo is inlined (data: URL) and the CSS is inline: no new request, no CSP change, works offline.
+ * - P375: the logo <img> is a client component (splash-logo-img.tsx) so the data: URL is in the HTML once, not twice.
  */
 const CSS = `#ll-splash{display:none;position:fixed;inset:0;z-index:2147483000;background:#d91c22;align-items:center;justify-content:center}
 html.ll-splash-on #ll-splash{display:flex}
@@ -44,7 +45,7 @@ export function Splash() {
     <>
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div id="ll-splash" aria-hidden="true">
-        <img src={SPLASH_LOGO} alt="" width={640} height={640} />
+        <SplashLogoImg />
       </div>
       <script dangerouslySetInnerHTML={{ __html: JS }} />
     </>
