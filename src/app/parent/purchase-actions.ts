@@ -359,13 +359,6 @@ export async function toggleSelfPurchase(formData: FormData) {
   const db = sql();
   await ensureSchema();
 
-  const kidNameRows = await db`
-    SELECT display_name FROM children
-    WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
-    LIMIT 1
-  `;
-  const kidName = String((kidNameRows[0] as { display_name: string } | undefined)?.display_name ?? "kid");
-
   await db`
     UPDATE children
     SET can_self_purchase = ${can}

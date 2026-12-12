@@ -64,6 +64,7 @@ export default async function TeacherPage({
   const today = String((todayRow[0] as { today: string }).today);
   const days = weekAroundToday();
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- P388: its only reader ('available') was dead and removed; the query itself is kept on purpose so this page runs the same queries as before
   const kids = householdId
     ? ((await db`
         SELECT id, display_name
@@ -72,27 +73,6 @@ export default async function TeacherPage({
         ORDER BY display_name
       `) as { id: string; display_name: string }[])
     : [];
-  // Imported books show to a teacher only when a kid in one of their classes (or their own
-  // household) holds the book, or one of their classes already has it assigned.
-  const books = (await db`
-    SELECT id, title FROM books
-    WHERE books.slug NOT LIKE 'gutenberg-%'
-       OR EXISTS (
-         SELECT 1 FROM kid_books kb
-         JOIN enrollments e ON e.child_id = kb.child_id
-         JOIN classes cl ON cl.id = e.class_id
-         WHERE kb.book_id = books.id AND cl.teacher_user_id = ${teacher.user_id}::uuid)
-       OR EXISTS (
-         SELECT 1 FROM assignments a JOIN classes cl ON cl.id = a.class_id
-         WHERE a.book_id = books.id AND cl.teacher_user_id = ${teacher.user_id}::uuid)
-       OR EXISTS (
-         SELECT 1 FROM kid_books kb JOIN children c ON c.id = kb.child_id
-         WHERE kb.book_id = books.id AND c.household_id = ${teacher.household_id ?? null}::uuid)
-    ORDER BY title
-  `) as {
-    id: string;
-    title: string;
-  }[];
   const classes = (await db`
     SELECT id, name, code
     FROM classes
@@ -190,8 +170,6 @@ export default async function TeacherPage({
         classes.map((klass) => {
           const enrolled = enrollments.filter((e) => e.class_id === klass.id);
           const code = klass.code || "";
-          const enrolledIds = new Set(enrolled.map((e) => e.child_id));
-          const available = kids.filter((kid) => !enrolledIds.has(kid.id));
           const classAssignments = assignments.filter((a) => a.class_id === klass.id);
           let overdueCount = 0;
           let allDone = classAssignments.length > 0 && enrolled.length > 0;

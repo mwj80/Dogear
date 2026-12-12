@@ -93,22 +93,6 @@ export default async function FamilyAdminPage({
   const etDay = (v: string | null) =>
     v ? new Date(v).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET" : "never";
 
-  const accounts = (await db`
-    SELECT a.id::text AS id, a.child_id::text AS child_id, a.provider, a.identifier
-    FROM kid_game_accounts a
-    JOIN children c ON c.id = a.child_id
-    WHERE c.household_id = ${household.household_id}::uuid
-    ORDER BY a.provider
-  `) as { id: string; child_id: string; provider: string; identifier: string }[];
-
-  const requests = (await db`
-    SELECT r.id::text AS id, r.child_id::text AS child_id, r.provider, r.identifier
-    FROM kid_game_requests r
-    JOIN children c ON c.id = r.child_id
-    WHERE c.household_id = ${household.household_id}::uuid
-      AND r.status = 'pending'
-    ORDER BY r.created_at
-  `) as { id: string; child_id: string; provider: string; identifier: string }[];
 
   const banner =
     params.age === "saved"
