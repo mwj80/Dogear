@@ -16,7 +16,8 @@ import { endClassBooks } from "@/lib/assignment-books";
  *  ever delete the signed-in user's own account. */
 export async function deleteTeacherAccount(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  // P376: signed out (for example the session ended in another tab): send them to sign in instead of an error page. Nothing is read or deleted.
+  if (!userId) redirect("/sign-in");
 
   const confirm = String(formData.get("confirm") ?? "").trim();
   if (confirm !== "DELETE") redirect("/teacher/delete?error=confirm");
