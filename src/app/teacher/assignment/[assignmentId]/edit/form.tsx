@@ -72,6 +72,7 @@ export function EditForm({
               name="pages"
               type="number"
               min="1"
+              max="10000"
               step="1"
               defaultValue={assignment.pages ?? 20}
               required

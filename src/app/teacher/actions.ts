@@ -56,6 +56,9 @@ function dueDate(formData: FormData) {
   return value || null;
 }
 
+/** P365: said only "Enter a page count" when the number was 0, too big or not whole. The forms now also cap it at 10,000. */
+const GOAL_PAGES_PROBLEM = "Goal pages must be a whole number from 1 to 10,000.";
+
 /** P148 */
 const MAX_CLASSES_PER_TEACHER = 50;
 /** P209: assignments one class can hold (every kid in the class loads the whole list). */
@@ -208,7 +211,7 @@ export async function createAssignment(formData: FormData) {
   if (!gutenbergId) requireUuid(bookId, assignBack, "Book");
   if (title.length > 60) fail(assignBack, "Title must be 60 characters or fewer");
   if (!validDate(due)) fail(assignBack, "Due date must be a real date (YYYY-MM-DD)");
-  if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(assignBack, "Enter a page count");
+  if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(assignBack, GOAL_PAGES_PROBLEM);
   const db = sql();
   const owned = await db`
     SELECT id FROM classes
@@ -260,7 +263,7 @@ export async function updateAssignment(formData: FormData) {
   if (!gutenbergId) requireUuid(bookId, editBack, "Book");
   if (title.length > 60) fail(editBack, "Title must be 60 characters or fewer");
   if (!validDate(due)) fail(editBack, "Due date must be a real date (YYYY-MM-DD)");
-  if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(editBack, "Enter a page count");
+  if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(editBack, GOAL_PAGES_PROBLEM);
   const db = sql();
   const before = await db`
     SELECT a.book_id::text AS book_id, a.class_id::text AS class_id

@@ -52,7 +52,7 @@ export function AssignForm({
         {goal === "pages" && (
           <label>
             Goal pages
-            <input name="pages" type="number" min="1" step="1" defaultValue="20" required />
+            <input name="pages" type="number" min="1" max="10000" step="1" defaultValue="20" required />
             <span className="muted" style={{ display: "block", marginTop: "0.25rem" }}>{GOAL_PAGES_NOTE}</span>
           </label>
         )}
