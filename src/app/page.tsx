@@ -5,8 +5,9 @@ import { redirect } from "next/navigation";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureUser } from "@/lib/ensure-user";
 import { isLegacyDual } from "@/lib/teacher-access";
+import { publicPageMetadata } from "@/lib/page-meta";
 
-export const metadata = { title: { absolute: "LitLoot" } };
+export const metadata = publicPageMetadata("/", { absolute: "LitLoot" });
 
 async function RoleLinks({ compact = false }: { compact?: boolean }) {
   const { userId } = await auth();

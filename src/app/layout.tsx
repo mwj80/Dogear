@@ -15,11 +15,9 @@ export const metadata: Metadata = {
   description: "Read pages. Earn loot.",
   // P265: installed-app launch screen (iOS launch images: the logo centred on the brand red) and standalone mode.
   appleWebApp: { capable: true, title: "LitLoot", statusBarStyle: "default", startupImage: SPLASH_IMAGES },
-  alternates: { canonical: "/" },
   openGraph: {
     title: "LitLoot",
     description: "Read pages. Earn loot.",
-    url: "https://app.litloot.us",
     siteName: "LitLoot"
   }
 };

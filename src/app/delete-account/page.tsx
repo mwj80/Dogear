@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
+import { publicPageMetadata } from "@/lib/page-meta";
 
-export const metadata = { title: "Delete account" };
+export const metadata = publicPageMetadata("/delete-account", "Delete account");
 
 export default async function DeleteAccountPage({
   searchParams
