@@ -3,6 +3,7 @@ import { sendEmail } from "./email";
 import { freezeHousehold } from "./fraud";
 import { stripe } from "./stripe";
 import { applyEarlyDisputes } from "./credit-stripe";
+import { adminAlertEmails } from "./config-safety";
 
 /**
  * P116: the dispute (or early fraud warning) beat the checkout credit, so the live ledger has no
@@ -16,7 +17,7 @@ import { applyEarlyDisputes } from "./credit-stripe";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function adminEmails() {
-  return (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
+  return adminAlertEmails();
 }
 
 export async function handleDisputeBeforeCredit(o: {

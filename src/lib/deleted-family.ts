@@ -3,6 +3,7 @@ import { sendEmail } from "./email";
 import { freezeHousehold } from "./fraud";
 import { cancelTremendousReward } from "./tremendous";
 import { stripe } from "./stripe";
+import { adminAlertEmails } from "./config-safety";
 
 /**
  * P105 (H2): a Stripe dispute or early fraud warning arrived for a payment whose family can no
@@ -17,10 +18,7 @@ const MAX_CANCEL_CALLS = 20;
 const OPEN_STATUSES = new Set(["pending", "sent", "unmatched", "failed"]);
 
 function adminEmails() {
-  return (process.env.ADMIN_EMAILS || "")
-    .split(",")
-    .map((e) => e.trim())
-    .filter(Boolean);
+  return adminAlertEmails();
 }
 
 function usd(cents: number) {

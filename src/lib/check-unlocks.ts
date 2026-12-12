@@ -11,6 +11,7 @@ import { cancelIfFrozen, isChildHouseholdFrozen, isHouseholdFrozen } from "./fra
 import { PAYOUT_RULES, REWARD_LIMITS, PAID_REWARD_TYPES } from "./payout-rules";
 import { brandOfProduct } from "./curated-rewards";
 import { oneLine } from "./form-text";
+import { adminAlertEmails } from "./config-safety";
 
 type RewardRow = {
   id: string;
@@ -252,7 +253,7 @@ async function queueRelease(reward: RewardRow, childId: string) {
 type HoldReason = "frozen" | "first_review" | "review" | "clearing" | "load_review" | "daily_cap" | "weekly_cap" | "new_family_cap" | "site_cap";
 
 function payoutAdminEmails() {
-  return (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
+  return adminAlertEmails();
 }
 
 /** Why a release may not be ordered yet, or null when it may. */

@@ -5,6 +5,7 @@ import { PAYOUT_RULES } from "./payout-rules";
 import { stripe } from "./stripe";
 import { freezeHousehold, isHouseholdPotNegative, refundFreezeReason } from "./fraud";
 import { handlePaymentForDeletedHousehold } from "./deleted-family";
+import { adminAlertEmails } from "./config-safety";
 
 /** The payment card's Stripe fingerprint for a Checkout session, or null if Stripe can't tell us. */
 async function sessionCardFingerprint(sessionId: string): Promise<string | null> {
@@ -234,7 +235,7 @@ export async function creditStripeSession(session: Session) {
   }
 
   if (loadReview === "pending") {
-    const admins = (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
+    const admins = adminAlertEmails();
     for (const to of admins) {
       try {
         await sendEmail({
@@ -249,7 +250,7 @@ export async function creditStripeSession(session: Session) {
   }
 
   if (overCap) {
-    const admins = (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
+    const admins = adminAlertEmails();
     const until = (heldUntil ?? new Date(Date.now() + holdHours * 3600 * 1000)).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
     for (const to of admins) {
       try {
@@ -422,7 +423,7 @@ export async function restoreFailedRefund(refundId: string): Promise<{ household
   `;
   const unfrozen = Boolean(unfrozenRows[0]);
   try {
-    for (const to of (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean)) {
+    for (const to of adminAlertEmails()) {
       await sendEmail({
         to,
         subject: unfrozen ? "LitLoot: household unfrozen (refund failed)" : "LitLoot: refund failed, family credited back",
