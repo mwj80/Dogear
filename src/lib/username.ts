@@ -10,7 +10,7 @@ const RESERVED_USERNAMES = new Set(["admin", "administrator", "litloot", "suppor
 
 import { sql } from "./db";
 import { claimAttempts, clientIp } from "./rate-limit";
-import { oneLine } from "./form-text";
+import { clip, oneLine } from "./form-text";
 import { hasBlockedWord, isReservedName } from "./name-filter";
 
 export type UsernameProblem = "missing" | "uformat" | "ublocked" | "urealname";
@@ -89,7 +89,7 @@ export const USERNAME_CHANGE_MESSAGES: Record<UsernameChangeError, string> = {
 };
 
 export function normalizeReason(raw: string) {
-  return raw.trim().slice(0, USERNAME_REASON_MAX);
+  return clip(raw.trim(), USERNAME_REASON_MAX); // P402: never cut an emoji in half
 }
 
 export function reasonProblem(raw: string) {
