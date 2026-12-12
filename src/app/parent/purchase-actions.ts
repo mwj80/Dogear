@@ -328,7 +328,6 @@ export async function toggleFullCatalog(formData: FormData) {
     LIMIT 1
   `;
   const kidRow = kidNameRows[0] as { display_name: string; age: number | null } | undefined;
-  const kidName = String(kidRow?.display_name ?? "kid");
   // P326: full-catalog search is only for kids 13 and older (a blank age counts as under 13). Turning it OFF is always allowed;
   // turning it ON is refused here too, so a direct call cannot store the flag for a younger kid.
   if (can && kidRow && kidIsUnder13(kidRow.age)) {

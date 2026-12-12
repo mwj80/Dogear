@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
-import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { accountEmail, countUndeliveredCards, listDeliveredCards } from "@/lib/delete-cards";
@@ -26,7 +25,6 @@ export default async function DeleteAccountPage({
 
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
-  const db = sql();
   const pot = Number(household.pot_available_cents ?? 0);
   // P334: created-but-unredeemed cards are listed and emailed (they do not block); cards still being issued do.
   const undelivered = await countUndeliveredCards(household.household_id);

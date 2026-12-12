@@ -259,8 +259,6 @@ export default async function KidProgressPage({
   });
   const chartMax = Math.max(goal, ...last14.map((d) => d.pages), 1);
   const dueByDay = new Map<string, "overdue" | "done" | "open">();
-  let overdueCount = 0;
-  let allDone = assignments.length > 0;
   for (const assignment of assignments) {
     const max = Number(assignment.max_location);
     const total = Number(assignment.total_locations);
@@ -269,8 +267,6 @@ export default async function KidProgressPage({
       assignment.criteria_type === "finish_book"
         ? total > 0 && max >= total - 1
         : max >= target;
-    if (!done) allDone = false;
-    if (!done && assignment.due_date && assignment.due_date < today) overdueCount += 1;
     if (!assignment.due_date) continue;
     const status: "overdue" | "done" | "open" = done
       ? "done"
@@ -288,11 +284,6 @@ export default async function KidProgressPage({
             : "open";
     dueByDay.set(assignment.due_date, next);
   }
-  const kidStatus: "overdue" | "done" | "open" = overdueCount > 0
-    ? "overdue"
-    : allDone
-      ? "done"
-      : "open";
   // P364: classes are told apart by id, not name (two classes called "Reading" used to merge into one group).
   const classIds = [...new Set(assignments.map((a) => a.class_id))];
   const classStatuses = classIds.map((id) => {
@@ -399,7 +390,6 @@ export default async function KidProgressPage({
         <div className="chart">
           {last14.map((d) => {
             const met = d.pages >= goal;
-            const height = Math.round((d.pages / chartMax) * 100);
             return (
               <div key={d.day} className={`chart-col${d.isToday ? " today" : ""}`}>
                 <div className="chart-track">

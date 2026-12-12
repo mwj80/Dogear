@@ -193,7 +193,6 @@ export async function addGameAccount(formData: FormData) {
     LIMIT 1
   `;
   if (!kids[0]) fail("/parent/kid/new", "Kid not found");
-  const name = String((kids[0] as { display_name: string }).display_name);
   const have = await db`
     SELECT count(*)::int AS n,
            bool_or(lower(provider) = lower(${provider})) AS same
@@ -453,7 +452,6 @@ export async function toggleShowRewardCodes(formData: FormData) {
     LIMIT 1
   `;
   if (!kids[0]) fail("/parent/kid/new", "Kid not found");
-  const name = String((kids[0] as { display_name: string }).display_name);
   await db`
     UPDATE children
     SET show_reward_codes = ${on}
