@@ -23,7 +23,6 @@ type Reward = {
 
 export default function RewardEditor({
   reward,
-  markup = 1.2,
   error = "",
   defaults = {}
 }: {

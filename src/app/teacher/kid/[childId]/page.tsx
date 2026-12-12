@@ -118,7 +118,6 @@ export default async function TeacherKidPage({
   const ownedSet = new Set(ownedRows.map((r) => r.book_id));
 
   let overdueCount = 0;
-  let allDone = assignments.length > 0;
   const dueByDay = new Map<string, "overdue" | "done" | "open">();
   for (const assignment of assignments) {
     const max = Number(assignment.max_location);
@@ -128,7 +127,6 @@ export default async function TeacherKidPage({
       assignment.criteria_type === "finish_book"
         ? total > 0 && max >= total - 1
         : max >= target;
-    if (!done) allDone = false;
     if (!done && assignment.due_date && assignment.due_date < today) overdueCount += 1;
     if (!assignment.due_date) continue;
     const status: "overdue" | "done" | "open" = done
@@ -147,11 +145,6 @@ export default async function TeacherKidPage({
             : "open";
     dueByDay.set(assignment.due_date, next);
   }
-  const kidStatus: "overdue" | "done" | "open" = overdueCount > 0
-    ? "overdue"
-    : allDone
-      ? "done"
-      : "open";
   const todayMet = todayPages >= goal;
 
   return (

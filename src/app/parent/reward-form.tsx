@@ -11,7 +11,7 @@ import type { RewardFormValues } from "@/lib/reward-form-state";
 type Kid = { id: string; display_name: string };
 type Book = { id: string; title: string };
 
-export default function RewardForm({ kids, books, shelves = {}, markup = 1.2, availableCents = 0, allocatedCents = 0, error = "", defaults = {} }: { kids: Kid[]; books: Book[]; shelves?: Record<string, Book[]>; markup?: number; availableCents?: number; allocatedCents?: number; error?: string; defaults?: Partial<RewardFormValues> }) {
+export default function RewardForm({ kids, shelves = {}, markup = 1.2, availableCents = 0, allocatedCents = 0, error = "", defaults = {} }: { kids: Kid[]; books: Book[]; shelves?: Record<string, Book[]>; markup?: number; availableCents?: number; allocatedCents?: number; error?: string; defaults?: Partial<RewardFormValues> }) {
   // P99: after a failed save the page remounts this form (new key) with the parent's choices as defaults.
   const startKid = kids.some((k) => k.id === defaults.kid) ? (defaults.kid as string) : kids[0]?.id ?? "";
   const startScope = defaults.scope ?? "book";

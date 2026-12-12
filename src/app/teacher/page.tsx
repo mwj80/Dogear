@@ -278,26 +278,6 @@ export default async function TeacherPage({
               ) : (
                 <ul className="reward-list">
                   {enrolled.map((kid) => {
-                    let kidOverdue = false;
-                    let kidDone = classAssignments.length > 0;
-                    for (const assignment of classAssignments) {
-                      const row = progress.find(
-                        (p) => p.child_id === kid.child_id && p.book_id === assignment.book_id
-                      );
-                      const max = Number(row?.max_location ?? 0);
-                      const total = Number(row?.total_locations ?? 0);
-                      const done =
-                        assignment.criteria_type === "finish_book"
-                          ? total > 0 && max >= total - 1
-                          : max >= Number(assignment.pages ?? 0);
-                      if (!done) kidDone = false;
-                      if (!done && assignment.due_date && assignment.due_date < todayFor(kid.child_id)) kidOverdue = true;
-                    }
-                    const kidStatus: "overdue" | "done" | "open" = kidOverdue
-                      ? "overdue"
-                      : kidDone
-                        ? "done"
-                        : "open";
                     return (
                       <li key={kid.child_id}>
                         <Link href={`/teacher/kid/${kid.child_id}`}>{kid.display_name}</Link>
