@@ -13,7 +13,9 @@ export function safeKidPath(childId: string, next: string) {
     return home;
   }
   if (path !== home && !path.startsWith(`${home}/`)) return home;
-  if (path.includes("..") || path.includes("//") || path.includes("\\") || path.includes("@")) return home;
+  // P399: a second round of encoding (%252e%252e) decodes to %2e%2e, which a browser reads as ".." when it follows the
+  // redirect, so a "%" left after decoding is refused too.
+  if (path.includes("..") || path.includes("//") || path.includes("\\") || path.includes("@") || path.includes("%")) return home;
   return path;
 }
 
