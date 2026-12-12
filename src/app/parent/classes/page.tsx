@@ -8,6 +8,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { joinClassByCode } from "@/app/teacher/actions";
 import { claimKid } from "@/app/kid/create/actions";
+import { leaveClass } from "@/app/parent/leave-class";
 import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "Classes" };
@@ -15,7 +16,7 @@ export const metadata = { title: "Classes" };
 export default async function ClassesPage({
   searchParams
 }: {
-  searchParams: Promise<{ join?: string; class?: string; claim?: string; kid?: string }>;
+  searchParams: Promise<{ join?: string; class?: string; claim?: string; kid?: string; left?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -62,11 +63,11 @@ export default async function ClassesPage({
   `) as { id: string; display_name: string }[];
 
   const enrollments = (await db`
-    SELECT e.child_id::text AS child_id, cl.name AS class_name, cl.code
+    SELECT e.child_id::text AS child_id, cl.id::text AS class_id, cl.name AS class_name, cl.code
     FROM enrollments e
     JOIN classes cl ON cl.id = e.class_id
     WHERE e.child_id IN (SELECT id FROM children WHERE household_id = ${household.household_id}::uuid)
-  `) as { child_id: string; class_name: string; code: string }[];
+  `) as { child_id: string; class_id: string; class_name: string; code: string }[];
 
   const joinBanner =
     join === "ok"
@@ -92,6 +93,17 @@ export default async function ClassesPage({
               ? "Your family already has the most kids allowed (10). Contact support at admin@litloot.net if you need more."
               : null;
 
+  // P347: the answer after "Leave class". Only the kid's name (this family's own kid) is looked up from the id.
+  const left = params.left;
+  const leftBanner =
+    left === "ok"
+      ? "Removed " + (claimedName || "your kid") + " from the class. The class's books are off their shelf; their reading progress is kept."
+      : left === "none"
+        ? "That kid is not in that class (already removed)."
+        : left === "bad"
+          ? "Could not find that class or kid."
+          : null;
+
   return (
     <main>
       <ParentHeader back />
@@ -103,6 +115,11 @@ export default async function ClassesPage({
       {joinBanner && (
         <div className="card" style={{ borderColor: join === "ok" ? "#2e7d32" : "#c62828" }}>
           <p className={join === "ok" ? "unlocked" : "overdue"}>{joinBanner}</p>
+        </div>
+      )}
+      {leftBanner && (
+        <div className="card" style={{ borderColor: left === "ok" ? "#2e7d32" : "#c62828" }}>
+          <p className={left === "ok" ? "unlocked" : "overdue"}>{leftBanner}</p>
         </div>
       )}
       {claimBanner && (
@@ -119,12 +136,25 @@ export default async function ClassesPage({
           kids.map((kid) => {
             const kidClasses = enrollments.filter((e) => e.child_id === kid.id);
             return (
-              <p key={kid.id} style={{ margin: "0.4rem 0" }}>
+              <div key={kid.id} style={{ margin: "0.4rem 0" }}>
                 <strong>{kid.display_name}</strong>
                 {kidClasses.length === 0
                   ? <span className="muted"> — not in a class yet</span>
                   : <span> — {kidClasses.map((c) => c.class_name).join(", ")}</span>}
-              </p>
+                {kidClasses.map((c) => (
+                  <details key={c.class_id} style={{ margin: "0.25rem 0 0.25rem 1rem" }}>
+                    <summary>Leave {c.class_name}</summary>
+                    <form action={leaveClass} className="inline-form">
+                      <input type="hidden" name="class_id" value={c.class_id} />
+                      <input type="hidden" name="child_id" value={kid.id} />
+                      <p className="muted">
+                        {kid.display_name} will be taken out of this class and the teacher will no longer see their progress. The class&apos;s books leave their shelf (books your family owns stay). Reading progress is kept. To rejoin, you need the class code again.
+                      </p>
+                      <button type="submit" className="btn">Yes, remove {kid.display_name}</button>
+                    </form>
+                  </details>
+                ))}
+              </div>
             );
           })
         )}
