@@ -5,6 +5,7 @@ import { bookIsFinishedWithTolerance, ensureBookLocationCount } from "./book-loc
 import { createTremendousLink, getTremendousOrderLink } from "./tremendous";
 import { sendEmail } from "./email";
 import { PARENT_DASHBOARD_URL, sendCardReadyEmail } from "./card-ready-email";
+import { unlockEmailText } from "./unlock-email";
 import { dayIn, dayOfIn, shiftDay } from "./today";
 import { childTimeZone } from "./family-time-zone";
 import { cancelIfFrozen, isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
@@ -817,10 +818,7 @@ export async function checkUnlocks(
           await sendEmail({
             to,
             subject: `LitLoot: ${kid} unlocked a reward`,
-            text:
-              `${kid} unlocked a reward: ${claimed.face_value}\n\n` +
-              "We're getting the gift card ready now. It will be ready soon, and we'll email you again when it is.\n\n" +
-              `See it on your dashboard:\n${PARENT_DASHBOARD_URL}`
+            text: unlockEmailText({ kid, faceValue: claimed.face_value, rewardType: claimed.reward_type, dashboardUrl: PARENT_DASHBOARD_URL })
           });
         }
       } catch (e) {
