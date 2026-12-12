@@ -64,17 +64,21 @@ function fold(s: string) {
 }
 
 /** Words of a name: runs of letters, digits and look-alike symbols. Pieces of one or two characters that follow each
- *  other are joined (f_u_c_k, sh_1_t, sl_ut). "Moby Dick" is the book, so that pair is not read as a rude word. */
-function words(s: string): string[] {
+ *  other are joined (f_u_c_k, sh_1_t, sl_ut). "Moby Dick" is the book, so that pair is not read as a rude word.
+ *  P398: `joined` is true for a word rebuilt from two or more such pieces (c u n t z, i_s_h_i_t_a). The real-name allow
+ *  lists (NAME_OK, THAI_PORN_OK, SURNAME_OK) never apply to a joined word, only to a word as it was typed. */
+type Word = { w: string; joined: boolean };
+function words(s: string): Word[] {
   const raw = fold(s).replace(/moby[^a-z0-9]*dick/g, "moby").split(/[^a-z0-9@$!+]+/).filter(Boolean);
-  const out: string[] = [];
+  const out: Word[] = [];
   let run = "";
+  let pieces = 0;
   for (const w of raw) {
-    if (w.length <= 2) { run += w; continue; }
-    if (run) { out.push(run); run = ""; }
-    out.push(w);
+    if (w.length <= 2) { run += w; pieces += 1; continue; }
+    if (run) { out.push({ w: run, joined: pieces > 1 }); run = ""; pieces = 0; }
+    out.push({ w, joined: false });
   }
-  if (run) out.push(run);
+  if (run) out.push({ w: run, joined: pieces > 1 });
   return out;
 }
 
@@ -82,25 +86,30 @@ const lookalike = (w: string) => w.replace(/[013457@$!+]/g, (c) => LOOKALIKE[c])
 const noDigits = (w: string) => lookalike(w.replace(/[0-9]/g, ""));
 // P396: blanking runs on the look-alike and the no-digit forms of a word, so an allowed surname is blanked only when the
 // word as typed (w, passed as typed) has no digits either: cuntz69 and raper69 stay refused.
-const blank = (w: string, typed = w) => w.replace(NAME_OK_RE, "#").replace(THAI_PORN_OK_RE, "#").replace(SURNAME_OK_RE.test(typed) ? SURNAME_OK_RE : /$^/, "#").replace(HARMLESS_RE, "#");
+// P398: a word rebuilt from spaced pieces (joined) gets only the harmless-word blanking it always had.
+const blank = (w: string, typed = w, joined = false) =>
+  joined
+    ? w.replace(HARMLESS_RE, "#")
+    : w.replace(NAME_OK_RE, "#").replace(THAI_PORN_OK_RE, "#").replace(SURNAME_OK_RE.test(typed) ? SURNAME_OK_RE : /$^/, "#").replace(HARMLESS_RE, "#");
 
 /** True when the text contains a word that should not be in a username or a kid's name. */
 export function hasBlockedWord(text: string): boolean {
   const ws = words(text);
-  for (const w of ws) {
+  for (const { w, joined } of ws) {
     for (const v of new Set([lookalike(w), noDigits(w)])) {
       if (!v) continue;
-      // P396: an allowed surname (Cumming, Raper) is also on the whole-word rude list, so it skips that test.
-      if (WHOLE_RE.test(v) && !SURNAME_OK_RE.test(w)) return true;
-      const b = blank(v, w);
+      // P396: an allowed surname (Cumming, Raper) is also on the whole-word rude list, so it skips that test (P398: unless
+      // it was rebuilt from spaced letters).
+      if (WHOLE_RE.test(v) && (joined || !SURNAME_OK_RE.test(w))) return true;
+      const b = blank(v, w, joined);
       if (STRONG_RE.some((r) => r.test(b))) return true;
     }
   }
   if (ws.length > 1) {
     // P396: an allowed surname is blanked as its own word before the words are joined, so "Ann Cuntz" passes while a split
     // "cunt z" (joined "cuntz") is still refused.
-    const joined = blank(lookalike(ws.map((x) => (SURNAME_OK_RE.test(x) ? "#" : x)).join("")), "");
-    if (STRONGEST_RE.some((r) => r.test(joined))) return true;
+    const all = blank(lookalike(ws.map((x) => (!x.joined && SURNAME_OK_RE.test(x.w) ? "#" : x.w)).join("")), "", true);
+    if (STRONGEST_RE.some((r) => r.test(all))) return true;
   }
   return false;
 }
