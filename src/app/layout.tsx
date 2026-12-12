@@ -15,6 +15,9 @@ export const metadata: Metadata = {
   description: "Read pages. Earn loot.",
   // P265: installed-app launch screen (iOS launch images: the logo centred on the brand red) and standalone mode.
   appleWebApp: { capable: true, title: "LitLoot", statusBarStyle: "default", startupImage: SPLASH_IMAGES },
+  // P356: the home-screen icon on iPhone and iPad. Before, there was no apple-touch-icon link, so "Add to Home Screen" and
+  // Safari bookmarks asked for /apple-touch-icon.png (a 404) and showed a page snapshot instead of the L logo.
+  icons: { apple: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }] },
   openGraph: {
     title: "LitLoot",
     description: "Read pages. Earn loot.",
