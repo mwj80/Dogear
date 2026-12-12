@@ -114,7 +114,7 @@ export default async function ClassesPage({
 
       {joinBanner && (
         <div className="card" style={{ borderColor: join === "ok" ? "#2e7d32" : "#c62828" }}>
-          <p className={join === "ok" ? "unlocked" : "overdue"}>{joinBanner}</p>
+          <p className={join === "ok" ? "unlocked" : "overdue"} role={join === "ok" ? "status" : "alert"}>{joinBanner}</p>
         </div>
       )}
       {leftBanner && (
@@ -124,7 +124,7 @@ export default async function ClassesPage({
       )}
       {claimBanner && (
         <div className="card" style={{ borderColor: claim === "ok" ? "#2e7d32" : "#c62828" }}>
-          <p className={claim === "ok" ? "unlocked" : "overdue"}>{claimBanner}</p>
+          <p className={claim === "ok" ? "unlocked" : "overdue"} role={claim === "ok" ? "status" : "alert"}>{claimBanner}</p>
         </div>
       )}
 
@@ -164,7 +164,7 @@ export default async function ClassesPage({
         <h2>Link a teen account</h2>
         <p className="muted">If a teen made their own account, ask them to tap "Link to a parent" on their page and give you the code. It works once and expires after 24 hours.</p>
         <form action={claimKid} className="inline-form">
-          <input name="link_code" placeholder="Link code" required maxLength={12} autoComplete="off" style={{ textTransform: "uppercase" }} />
+          <input name="link_code" placeholder="Link code" aria-label="Link code" required maxLength={12} autoComplete="off" style={{ textTransform: "uppercase" }} />
           <button type="submit" className="btn">Link</button>
         </form>
       </div>

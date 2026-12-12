@@ -574,22 +574,22 @@ export default async function KidHomePage({
       )}
       {join === "ok" && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked">Joined {joinedClass || "the class"}.{kid.household_id ? " Your parent has been notified." : ""}</p>
+          <p className="unlocked" role="status">Joined {joinedClass || "the class"}.{kid.household_id ? " Your parent has been notified." : ""}</p>
         </div>
       )}
       {join === "bad" && (
         <div className="card" style={{ borderColor: "#c62828" }}>
-          <p>That class code was not found. Check with your teacher and try again.</p>
+          <p role="alert">That class code was not found. Check with your teacher and try again.</p>
         </div>
       )}
       {join === "locked" && (
         <div className="card" style={{ borderColor: "#c62828" }}>
-          <p>Too many wrong class codes. Wait an hour, or ask your teacher to check the code.</p>
+          <p role="alert">Too many wrong class codes. Wait an hour, or ask your teacher to check the code.</p>
         </div>
       )}
       {join === "missing" && (
         <div className="card" style={{ borderColor: "#c62828" }}>
-          <p>Enter the class code your teacher gave you.</p>
+          <p role="alert">Enter the class code your teacher gave you.</p>
         </div>
       )}
 
@@ -955,7 +955,7 @@ export default async function KidHomePage({
         <p className="muted">Enter the code your teacher gave you.</p>
         <form action={joinClassAsKid} style={{ marginTop: "0.4rem" }}>
           <input type="hidden" name="child_id" value={kid.id} />
-          <input name="code" placeholder="Class code" required maxLength={12} autoComplete="off" autoCapitalize="characters" style={{ marginRight: "0.4rem", padding: "0.25rem 0.45rem" }} />
+          <input name="code" placeholder="Class code" aria-label="Class code" required maxLength={12} autoComplete="off" autoCapitalize="characters" style={{ marginRight: "0.4rem", padding: "0.25rem 0.45rem" }} />
           <SubmitButton pendingLabel="Joining…">Join</SubmitButton>
         </form>
       </div>
