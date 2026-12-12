@@ -5,7 +5,7 @@ import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { dayIn, dayOfIn, etDayOf, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
-import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
+import { countText, dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { isLegacyDual } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -50,7 +50,7 @@ function criteriaLabel(
 ) {
   if (type === "daily_streak") {
     const where = scope === "any" ? "in any book" : `in ${title}`;
-    return `${pages} pages a day for ${days} days ${where}`;
+    return `${countText(pages, "page")} a day for ${countText(days, "day")} ${where}`;
   }
   if (scope === "any") return `${pagesText(Number(pages))} in any book`;
   if (type === "finish_book") return `finish ${title}`;
@@ -396,7 +396,7 @@ export default async function KidProgressPage({
                   <div
                     className={`chart-bar${met ? " on" : ""}`}
                     style={{ height: `${d.pages > 0 ? Math.max(Math.round((d.pages / chartMax) * 100), 8) : 0}px` }}
-                    title={`${d.pages} pages`}
+                    title={countText(d.pages, "page")}
                   />
                 </div>
                 <span>{d.pages}</span>

@@ -7,6 +7,12 @@ export function pagesText(n: number) {
   return n === 1 ? "1 page" : `${n} pages`;
 }
 
+/** P392: "1 kid", "2 kids", "0 assignments". Only a count of exactly 1 changes; any other value prints as it did
+ *  before (so "1 pages" and "1 days" no longer show). */
+export function countText(n: number | string | null | undefined, one: string, many = one + "s") {
+  return Number(n) === 1 ? `1 ${one}` : `${n} ${many}`;
+}
+
 export const MAX_GOAL_PAGES = 5000;
 
 // P92: paid rewards (cost > 0) need a real goal. Free/custom rewards are unchanged.

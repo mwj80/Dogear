@@ -27,7 +27,7 @@ import { dayIn, etDay, etDayOf } from "@/lib/today";
 import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
 import { householdTimeZones, timeZoneChangeDateLabel, timeZoneLockedUntil } from "@/lib/family-time-zone";
 import { TimeZoneNotice } from "./time-zone-notice";
-import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
+import { countText, dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { moneyText } from "@/lib/book-pricing";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
@@ -102,7 +102,7 @@ function criteriaLabel(
 ) {
   if (type === "daily_streak") {
     const where = scope === "any" ? "in any book" : `in ${title}`;
-    return `reading ${pages} pages a day for ${days} days ${where}`;
+    return `reading ${countText(pages, "page")} a day for ${countText(days, "day")} ${where}`;
   }
   const read = mode === "read" || scope === "any";
   if (scope === "any") {
@@ -731,7 +731,7 @@ export default async function ParentPage({
             <h2>Kids</h2>
             {log.length > 0 && (
               <p className="muted" style={{ margin: "0 0 0.6rem" }}>
-                Family this week: {log.reduce((n, l) => n + Number(l.pages), 0)} pages
+                Family this week: {countText(log.reduce((n, l) => n + Number(l.pages), 0), "page")}
               </p>
             )}
             {kids.length > 0 && classes.length > 0 && !classes.some((c) => {
@@ -813,11 +813,11 @@ export default async function ParentPage({
                       <Link href={`/parent/kid/${kid.id}`}>Open</Link>
                       <Link href={`/kid/${kid.id}`} className="muted">Open kid view</Link>
                     </p>
-                    <p className={todayMet ? "kid-meta unlocked" : "kid-meta muted"}>Today: {todayPages} pages · goal {goal}</p>
+                    <p className={todayMet ? "kid-meta unlocked" : "kid-meta muted"}>Today: {countText(todayPages, "page")} · goal {goal}</p>
                     <div className="progress-bar" style={{ margin: "0.3rem 0 0.5rem" }}>
                       <div className={"progress-fill" + (todayPages >= goal ? "" : todayPages > 0 ? " mid" : " low")} style={{ width: Math.min(100, Math.round((todayPages / Math.max(goal, 1)) * 100)) + "%" }} />
                     </div>
-                    <p className="kid-meta muted">This week: {kidLog.reduce((n, l) => n + Number(l.pages), 0)} pages</p>
+                    <p className="kid-meta muted">This week: {countText(kidLog.reduce((n, l) => n + Number(l.pages), 0), "page")}</p>
                     <p className="kid-meta" style={{ margin: "0.2rem 0" }}>
                       {pendingAssignments} pending assignment{pendingAssignments === 1 ? "" : "s"}
                       {overdueCount > 0 ? <span className="overdue">, {overdueCount} overdue</span> : null}

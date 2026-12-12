@@ -13,7 +13,7 @@ import { refreshKidShelf } from "@/lib/family-books";
 import { activePaidRewardsPassingCheck, streakEndingToday } from "@/lib/check-unlocks";
 import { dayIn, dayOfIn, etDayOf, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
-import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
+import { countText, dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { KID_HELD_MESSAGE } from "@/lib/payout-rules";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { KID_DAILY_LIMIT_MESSAGE, paidUnlocksToday, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
@@ -56,7 +56,7 @@ function criteriaLabel(
 ) {
   if (type === "daily_streak") {
     const where = scope === "any" ? "in any book" : `in ${title}`;
-    return `reading ${pages} pages a day for ${days} days ${where}`;
+    return `reading ${countText(pages, "page")} a day for ${countText(days, "day")} ${where}`;
   }
   if (scope === "any") return `reading ${pagesText(Number(pages))} in any book`;
   if (type === "finish_book") return `finishing ${title}`;
@@ -621,7 +621,7 @@ export default async function KidHomePage({
 
       <div className="card" style={{ borderColor: goalMet ? "var(--ok)" : undefined }}>
         <p style={{ margin: "0 0 0.2rem", color: "var(--ink)", fontWeight: 600 }}>
-          Today: {pagesToday} / {goal} pages
+          Today: {pagesToday} / {goal} {goal === 1 ? "page" : "pages"}
           {goalMet ? " · Goal met!" : ` · ${goal - pagesToday} left`}
         </p>
         <div className="progress-bar">
@@ -645,7 +645,7 @@ export default async function KidHomePage({
                   <div
                     className={`chart-bar${met ? " on" : ""}`}
                     style={{ height: `${d.pages > 0 ? Math.max(Math.round((d.pages / chartMax) * 100), 8) : 0}px` }}
-                    title={`${d.pages} pages`}
+                    title={countText(d.pages, "page")}
                   />
                 </div>
                 <span>{d.pages}</span>
@@ -698,7 +698,7 @@ export default async function KidHomePage({
                     const goalText =
                       assignment.criteria_type === "finish_book"
                         ? `Finish ${assignment.book_title}`
-                        : `Read ${target} pages in ${assignment.book_title}`;
+                        : `Read ${countText(target, "page")} in ${assignment.book_title}`;
                     const due = dueLabel(assignment.due_date, today, done);
                     const fill = assignment.criteria_type === "finish_book"
                       ? bookPercent(max, total)
