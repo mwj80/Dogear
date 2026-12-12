@@ -238,7 +238,8 @@ export async function createFinishReward(formData: FormData) {
     pizza_fixed_dollars: string;
     custom_default_dollars: string;
   };
-  if (!rates) throw new Error("Admin rates are not configured");
+  // P377: no cost rates row (should not happen): a clear message on the form instead of an error page. Nothing is saved.
+  if (!rates) failForm("Rewards can't be saved right now because costs are not set up. Nothing was saved. Try again later or contact admin@litloot.net.");
   let cost = 0;
   if (rewardType === "custom") {
     cost = 0;
@@ -462,7 +463,8 @@ export async function updateReward(formData: FormData) {
     pizza_fixed_dollars: string;
     custom_default_dollars: string;
   };
-  if (!rates) throw new Error("Admin rates are not configured");
+  // P377: same, on the edit form.
+  if (!rates) failEdit("Rewards can't be saved right now because costs are not set up. Nothing was saved. Try again later or contact admin@litloot.net.");
   const curatedId = String(formData.get("curated_id") ?? "");
   const curated = curatedId ? curatedById(curatedId) : undefined;
   const patch: Record<string, unknown> =
