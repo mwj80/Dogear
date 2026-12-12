@@ -58,21 +58,11 @@ export default async function TeacherPage({
       // lookup failed: generic message
     }
   }
-  const householdId = teacher.household_id;
 
   const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
   const days = weekAroundToday();
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- P388: its only reader ('available') was dead and removed; the query itself is kept on purpose so this page runs the same queries as before
-  const kids = householdId
-    ? ((await db`
-        SELECT id, display_name
-        FROM children
-        WHERE household_id = ${householdId}::uuid
-        ORDER BY display_name
-      `) as { id: string; display_name: string }[])
-    : [];
   const classes = (await db`
     SELECT id, name, code
     FROM classes
