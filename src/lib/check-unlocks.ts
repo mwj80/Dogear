@@ -210,7 +210,7 @@ async function queueRelease(reward: RewardRow, childId: string) {
     (shortRow[0] as { shortfall_cents?: number } | undefined)?.shortfall_cents ?? 0
   );
 
-  let code: string | null = null;
+  const code: string | null = null;
   let status: string;
   let note = "";
   if (!productId) {
