@@ -955,7 +955,7 @@ export default async function KidHomePage({
         <p className="muted">Enter the code your teacher gave you.</p>
         <form action={joinClassAsKid} style={{ marginTop: "0.4rem" }}>
           <input type="hidden" name="child_id" value={kid.id} />
-          <input name="code" placeholder="Class code" required style={{ marginRight: "0.4rem", padding: "0.25rem 0.45rem" }} />
+          <input name="code" placeholder="Class code" required maxLength={12} autoComplete="off" autoCapitalize="characters" style={{ marginRight: "0.4rem", padding: "0.25rem 0.45rem" }} />
           <SubmitButton pendingLabel="Joining…">Join</SubmitButton>
         </form>
       </div>

@@ -11,11 +11,11 @@ import { grantFreeAssignmentBooks } from "@/lib/assignment-books";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
 import { isUuid } from "@/lib/ids";
 import { NOTICE_NAME_MAX, noticeName, escapeHtml } from "@/lib/notice-text";
-import { oneLine } from "@/lib/form-text";
+import { normalizeClassCode } from "@/lib/class-code";
 
 export async function joinClassAsKid(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
-  const code = oneLine(formData.get("code")).toUpperCase();
+  const code = normalizeClassCode(formData.get("code"));
   if (!childId || !code) {
     redirect(`/kid/${childId}?join=missing`);
   }

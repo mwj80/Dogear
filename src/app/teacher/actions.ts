@@ -11,7 +11,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { requireTeacher } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
-import { newClassCode } from "@/lib/class-code";
+import { newClassCode, normalizeClassCode } from "@/lib/class-code";
 import { isUuid } from "@/lib/ids";
 import { classKidIds, endClassBooks, grantFreeAssignmentBooks, grantFreeBookToClass } from "@/lib/assignment-books";
 import { requestFromApp } from "@/lib/nine-plus-server";
@@ -388,7 +388,7 @@ export async function joinClassByCode(formData: FormData) {
   const { email, verified } = await clerkIdentity();
   const parent = await ensureHousehold({ clerkUserId: userId, email, verified });
   await ensureSchema();
-  const code = oneLine(formData.get("code")).toUpperCase();
+  const code = normalizeClassCode(formData.get("code"));
   const childId = String(formData.get("child_id") ?? "");
   if (!code || !childId) {
     redirect("/parent/classes?join=missing");
