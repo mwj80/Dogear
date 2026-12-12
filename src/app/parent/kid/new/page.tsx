@@ -30,7 +30,7 @@ export const metadata = { title: "Kids" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; rbx?: string; rbx_kid?: string; rbx_id?: string }>;
+  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -72,11 +72,11 @@ export default async function FamilyAdminPage({
            COALESCE(can_self_purchase, false) AS can_self_purchase,
            COALESCE(can_browse_adult, false) AS can_browse_adult,
            COALESCE(show_reward_codes, false) AS show_reward_codes,
-           (pin_hash IS NOT NULL) AS has_pin, username, avatar, age
+           (pin_hash IS NOT NULL) AS has_pin, username, avatar, age, (linked_at IS NOT NULL) AS linked
     FROM children
     WHERE household_id = ${household.household_id}::uuid
     ORDER BY created_at
-  `) as { id: string; display_name: string; daily_goal_pages: number; can_self_purchase: boolean; can_browse_adult: boolean; show_reward_codes: boolean; has_pin: boolean; username: string | null; avatar: string | null; age: number | null }[];
+  `) as { id: string; display_name: string; daily_goal_pages: number; can_self_purchase: boolean; can_browse_adult: boolean; show_reward_codes: boolean; has_pin: boolean; username: string | null; avatar: string | null; age: number | null; linked: boolean }[];
 
   // P321: full-catalog search is not offered in the iPhone app, nor to kids under 13 (a kid with no stored age counts as under 13).
   const inApp = await requestFromApp();
@@ -97,7 +97,9 @@ export default async function FamilyAdminPage({
 
 
   const banner =
-    params.age === "saved"
+    params.gone === "unlinked"
+      ? "Teen unlinked. They keep their own account, books and reading progress, and your balance and history are unchanged."
+      : params.age === "saved"
       ? `Saved ${changedName || "kid"}'s age.`
       : params.avatar === "set"
       ? `Saved ${changedName || "kid"}'s avatar.`
@@ -412,6 +414,7 @@ export default async function FamilyAdminPage({
               <RemoveKidForm
                 childId={kid.id}
                 displayName={kid.display_name}
+                linked={kid.linked}
                 action={removeKid}
               />
               </details>

@@ -14,10 +14,12 @@ import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES } from "@/lib/goal-pages";
 import { clip, oneLine } from "@/lib/form-text";
 import { NAME_BLOCKED_MESSAGE, displayNameProblem } from "@/lib/username";
 import { KID_AGE_MESSAGE, kidIsUnder13, parseKidAge } from "@/lib/nine-plus";
-import { removeRobloxPerksBefore } from "@/lib/roblox-perks";
+import { removeRobloxPerksBefore, robloxPerksEnabled } from "@/lib/roblox-perks";
 
 const KID_HAS_GIFT_CARDS_MESSAGE =
   "This kid can't be removed because they have gift card history. Contact support if you need help.";
+const TEEN_HAS_GIFT_CARDS_MESSAGE =
+  "This teen can't be unlinked because they have gift card history. Contact support if you need help.";
 
 /** P148: how long a game name / account name may be, and how many a kid may have waiting or saved. */
 const GAME_PROVIDER_MAX = 40;
@@ -104,6 +106,76 @@ export async function setDailyGoal(formData: FormData) {
   revalidatePath(`/parent/kid/${childId}`);
 }
 
+/**
+ * P409: unlink a linked teen from the family and keep the teen's own account (login, PIN, username, books, reading
+ * progress, class enrollments). The family keeps all of its money untouched: the balance and the ledger are never
+ * changed. What goes: the rewards this family set for the teen (they belong to the family; a paid reward takes money
+ * only when it unlocks, and an unlocked paid reward always has a gift card record, which blocks this before we get
+ * here), the parent's permission to buy books with family money, and the Roblox link a parent made (flag-gated). Same
+ * one transaction as the delete path (P349): the row is locked, the ledger rows are detached from the rewards, and the
+ * unlink happens ONLY IF there is still no gift card history, each step looking again. A second click changes nothing.
+ */
+async function unlinkTeen(db: ReturnType<typeof sql>, householdId: string, childId: string): Promise<never> {
+  const [, , , done] = await db.transaction([
+    db`
+      SELECT id FROM children
+      WHERE id = ${childId}::uuid AND household_id = ${householdId}::uuid
+      FOR UPDATE
+    `,
+    db`
+      UPDATE ledger
+      SET reward_id = NULL
+      WHERE household_id = ${householdId}::uuid
+        AND reward_id IN (SELECT id FROM rewards WHERE child_id = ${childId}::uuid)
+        AND NOT EXISTS (
+          SELECT 1 FROM reward_releases
+          WHERE child_id = ${childId}::uuid
+             OR reward_id IN (SELECT id FROM rewards WHERE child_id = ${childId}::uuid)
+        )
+    `,
+    db`
+      DELETE FROM rewards
+      WHERE child_id = ${childId}::uuid AND household_id = ${householdId}::uuid
+        AND NOT EXISTS (
+          SELECT 1 FROM reward_releases
+          WHERE child_id = ${childId}::uuid
+             OR reward_id IN (SELECT id FROM rewards WHERE child_id = ${childId}::uuid)
+        )
+    `,
+    db`
+      UPDATE children
+      SET household_id = NULL, linked_at = NULL, can_self_purchase = false, show_reward_codes = false
+      WHERE id = ${childId}::uuid AND household_id = ${householdId}::uuid AND linked_at IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM reward_releases
+          WHERE child_id = ${childId}::uuid
+             OR reward_id IN (SELECT id FROM rewards WHERE child_id = ${childId}::uuid)
+        )
+      RETURNING id
+    `
+  ]);
+  if (!done[0]) {
+    const still = await db`
+      SELECT 1 FROM children WHERE id = ${childId}::uuid AND household_id = ${householdId}::uuid LIMIT 1
+    `;
+    fail("/parent/kid/new", still[0] ? TEEN_HAS_GIFT_CARDS_MESSAGE : "That teen was already unlinked or is not in your family.");
+  }
+  // The Roblox link is the parent's consent record for this family; it ends with the link (table only exists with the flag on).
+  if (robloxPerksEnabled()) {
+    try {
+      await db`DELETE FROM kid_roblox_links WHERE child_id = ${childId}::uuid`;
+    } catch (err) {
+      console.error("roblox link cleanup after unlink failed", err instanceof Error ? err.message : err);
+    }
+  }
+  revalidatePath("/parent");
+  revalidatePath("/parent/kid/new");
+  revalidatePath("/parent/classes");
+  revalidatePath(`/kid/${childId}`);
+  revalidatePath("/kid", "layout");
+  redirect("/parent/kid/new?gone=unlinked");
+}
+
 export async function removeKid(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
@@ -112,10 +184,13 @@ export async function removeKid(formData: FormData) {
   const db = sql();
 
   const kids = await db`
-    SELECT id FROM children
+    SELECT id, (linked_at IS NOT NULL) AS linked FROM children
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
     LIMIT 1
   `;
+  // P409: a teen who signed up on their own and was linked to this family (linked_at set) is unlinked, not deleted: the
+  // account, login, books and reading progress stay with the teen. A kid the parent added is removed as before.
+  const isLinkedTeen = Boolean((kids[0] as { linked?: boolean } | undefined)?.linked);
   // P337: a kid already removed (another tab, a double tap) is a message on the form, not an error page.
   if (!kids[0]) fail("/parent/kid/new", "That kid was already removed or is not in your family.");
 
@@ -127,9 +202,10 @@ export async function removeKid(formData: FormData) {
        OR reward_id IN (SELECT id FROM rewards WHERE child_id = ${childId}::uuid)
     LIMIT 1
   `;
-  if (history[0]) fail("/parent/kid/new", KID_HAS_GIFT_CARDS_MESSAGE);
+  if (history[0]) fail("/parent/kid/new", isLinkedTeen ? TEEN_HAS_GIFT_CARDS_MESSAGE : KID_HAS_GIFT_CARDS_MESSAGE);
   // Roblox perks: the game entry goes before the delete cascades the link away (no-op when the flag is off).
   await removeRobloxPerksBefore({ childId });
+  if (isLinkedTeen) return unlinkTeen(db, household.household_id, childId);
 
   // P349: the checks above and the delete used to be separate steps. Two clicks at once both passed them, and a gift
   // card released in between would have been deleted with the kid. Now one transaction locks the kid's row first
