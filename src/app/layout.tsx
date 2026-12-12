@@ -17,12 +17,10 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "LitLoot", statusBarStyle: "default", startupImage: SPLASH_IMAGES },
   // P356: the home-screen icon on iPhone and iPad. Before, there was no apple-touch-icon link, so "Add to Home Screen" and
   // Safari bookmarks asked for /apple-touch-icon.png (a 404) and showed a page snapshot instead of the L logo.
-  // Setting icons here replaces the automatic ones from src/app, so the two existing tab icons are listed again.
+  // Setting icons here replaces the automatic icon.png link, so it is listed again. favicon.ico is still added
+  // automatically from src/app (P361: listing it here too printed it twice).
   icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "32x32", type: "image/x-icon" },
-      { url: "/icon.png", sizes: "1500x1500", type: "image/png" }
-    ],
+    icon: [{ url: "/icon.png", sizes: "1500x1500", type: "image/png" }],
     apple: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }]
   },
   openGraph: {
