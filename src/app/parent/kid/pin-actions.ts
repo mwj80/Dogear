@@ -34,8 +34,9 @@ export async function setKidPin(formData: FormData) {
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
     LIMIT 1
   `;
-  const name = String((rows[0] as { display_name: string } | undefined)?.display_name ?? "");
-  if (!name) throw new Error("Kid not found");
+  // P351: a kid id that is not in this family (removed in another tab, mistyped, or someone else's) is a message on the
+  // form, like the other kid actions, not an error page.
+  if (!rows[0]) fail("/parent/kid/new", "Kid not found");
 
   // P256 (Matt): a new PIN from the parent also lifts this kid's PIN lock (the 1-hour lock and the 24-hour
   // escalated lock of P254) and resets the wrong-try counter. This kid's lockouts counted today (the P254
