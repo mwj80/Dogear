@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import { sendEmail } from "./email";
 import { isHouseholdFrozen } from "./fraud";
+import { NOTICE_NAME_MAX, noticeName } from "./notice-text";
 
 /** P338: where the parent sees and sends gift cards. */
 export const PARENT_DASHBOARD_URL = "https://app.litloot.us/parent";
@@ -36,7 +37,8 @@ export async function sendCardReadyEmail(releaseId: string): Promise<boolean> {
       RETURNING id
     `;
     if (!claimed[0]) return false;
-    const name = String(card.display_name || "your kid").trim() || "your kid";
+    // P355: the kid's name goes through the shared notice-name cleaner (one line, no invisible characters, 40 characters).
+    const name = noticeName(card.display_name, NOTICE_NAME_MAX, "your kid");
     const amount = Number(card.amount_cents) > 0 ? ` $${(Number(card.amount_cents) / 100).toFixed(2)}` : "";
     await sendEmail({
       to: card.email,

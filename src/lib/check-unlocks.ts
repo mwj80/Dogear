@@ -11,6 +11,7 @@ import { cancelIfFrozen, isChildHouseholdFrozen, isHouseholdFrozen } from "./fra
 import { PAYOUT_RULES, REWARD_LIMITS, PAID_REWARD_TYPES } from "./payout-rules";
 import { brandOfProduct } from "./curated-rewards";
 import { oneLine } from "./form-text";
+import { NOTICE_NAME_MAX, noticeName } from "./notice-text";
 import { adminAlertEmails } from "./config-safety";
 
 type RewardRow = {
@@ -805,7 +806,8 @@ export async function checkUnlocks(
         if (to) {
           // P338: name the kid and link the dashboard. The card itself is ordered next; a second email says when it
           // is ready.
-          const kid = String(p0?.kid_name || "").trim() || "Your kid";
+          // P355: same one-line, invisible-character-free, 40-character name every other parent email already uses.
+          const kid = noticeName(p0?.kid_name, NOTICE_NAME_MAX, "Your kid");
           await sendEmail({
             to,
             subject: `LitLoot: ${kid} unlocked a reward`,
