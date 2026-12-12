@@ -4,8 +4,35 @@ import { ensureFamilyBooksSchema } from "./family-books";
 /** Idempotent schema additions for the library / purchase feature. */
 let ready: Promise<void> | null = null;
 
+/**
+ * Newest migration in db/migrations that this build needs (0001_baseline = 1). Raise it together with a new
+ * db/migrations/000N_*.sql file, and apply that file to the database BEFORE the code that needs it is pushed.
+ */
+export const EXPECTED_SCHEMA_VERSION = 1;
+
+/**
+ * The schema version the database has recorded (0 = no schema_version table yet, or no rows). One cheap read.
+ * Only "the table does not exist" counts as 0; any other error is thrown, like a failed DDL statement was.
+ */
+async function appliedSchemaVersion(db: ReturnType<typeof sql>): Promise<number> {
+  try {
+    const rows = (await db`SELECT COALESCE(MAX(version), 0)::int AS v FROM schema_version`) as { v: number }[];
+    return Number(rows[0]?.v ?? 0);
+  } catch (e) {
+    const code = (e as { code?: string } | null)?.code;
+    const msg = e instanceof Error ? e.message : "";
+    if (code === "42P01" || /relation "schema_version" does not exist/i.test(msg)) return 0;
+    throw e;
+  }
+}
+
 async function run() {
   const db = sql();
+  const have = await appliedSchemaVersion(db);
+  // Migrated database: nothing to create, so no ALTER (and no exclusive lock) on a cold start.
+  if (have >= EXPECTED_SCHEMA_VERSION) return;
+  // Not migrated yet (or a rollback): the old per-start DDL, exactly as before. It writes no version row.
+  console.warn(`schema_version ${have} < ${EXPECTED_SCHEMA_VERSION}: running the legacy ensureSchema DDL`);
   await apply(db);
 }
 
