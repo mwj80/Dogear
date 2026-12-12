@@ -7,6 +7,7 @@ import { tryOrderRelease } from "@/lib/check-unlocks";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { cancelIfFrozen, isHouseholdFrozen } from "@/lib/fraud";
 import { sendCardReadyEmail } from "@/lib/card-ready-email";
 
@@ -19,7 +20,7 @@ import { sendCardReadyEmail } from "@/lib/card-ready-email";
  */
 export async function retryRelease(releaseId: string) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   if (await isHouseholdFrozen(household.household_id)) return;

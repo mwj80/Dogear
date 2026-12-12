@@ -12,7 +12,7 @@ import { RETURN_MESSAGES, returnFailedCard } from "@/lib/return-failed-card";
 /** P342: the parent's "Return to balance" on a gift card that couldn't be created (beside Retry on /parent). */
 export async function returnReleaseToBalance(releaseId: string) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   if (!isUuid(releaseId)) fail("/parent", RETURN_MESSAGES.not_found);
