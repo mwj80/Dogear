@@ -128,18 +128,47 @@ export async function removeKid(formData: FormData) {
   `;
   if (history[0]) fail("/parent/kid/new", KID_HAS_GIFT_CARDS_MESSAGE);
 
-  await db`
-    UPDATE ledger
-    SET reward_id = NULL
-    WHERE household_id = ${household.household_id}::uuid
-      AND reward_id IN (
-        SELECT id FROM rewards WHERE child_id = ${childId}::uuid
-      )
-  `;
-  await db`
-    DELETE FROM children
-    WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
-  `;
+  // P349: the checks above and the delete used to be separate steps. Two clicks at once both passed them, and a gift
+  // card released in between would have been deleted with the kid. Now one transaction locks the kid's row first
+  // (a release for this kid cannot be saved while it is held), then unlinks the ledger rows and deletes ONLY IF there
+  // is still no gift card history, each step looking again. A second click finds nothing to delete and changes nothing.
+  const [, , gone] = await db.transaction([
+    db`
+      SELECT id FROM children
+      WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
+      FOR UPDATE
+    `,
+    db`
+      UPDATE ledger
+      SET reward_id = NULL
+      WHERE household_id = ${household.household_id}::uuid
+        AND reward_id IN (
+          SELECT id FROM rewards WHERE child_id = ${childId}::uuid
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM reward_releases
+          WHERE child_id = ${childId}::uuid
+             OR reward_id IN (SELECT id FROM rewards WHERE child_id = ${childId}::uuid)
+        )
+    `,
+    db`
+      DELETE FROM children
+      WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
+        AND NOT EXISTS (
+          SELECT 1 FROM reward_releases
+          WHERE child_id = ${childId}::uuid
+             OR reward_id IN (SELECT id FROM rewards WHERE child_id = ${childId}::uuid)
+        )
+      RETURNING id
+    `
+  ]);
+  if (!gone[0]) {
+    // Nothing was deleted: a gift card appeared after the check above, or another click removed the kid first.
+    const still = await db`
+      SELECT 1 FROM children WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid LIMIT 1
+    `;
+    fail("/parent/kid/new", still[0] ? KID_HAS_GIFT_CARDS_MESSAGE : "That kid was already removed or is not in your family.");
+  }
 
   revalidatePath("/parent");
   revalidatePath("/kid");
