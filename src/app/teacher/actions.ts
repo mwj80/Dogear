@@ -1,12 +1,11 @@
 "use server";
 
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { fail } from "@/lib/form-error";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
-import { ensureUser } from "@/lib/ensure-user";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { requireTeacher } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";

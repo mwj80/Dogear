@@ -1,6 +1,6 @@
 import Link from "next/link";
 import CoverTile from "@/app/cover-tile";
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
