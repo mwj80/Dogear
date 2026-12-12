@@ -31,7 +31,9 @@ export default async function CreateKidPage({
                   ? "Please pick a different username."
                   : params.error === "urealname"
                     ? "Don't use your real name as your username. Make up a nickname instead."
-                    : null;
+                    : params.error === "nameblocked"
+                      ? "That name can't be used. Please use your first name or a nickname."
+                      : null;
 
   return (
     <main className="narrow">

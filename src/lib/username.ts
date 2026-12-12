@@ -3,16 +3,18 @@
  * 3-20 characters: letters, numbers, underscore; stored lower-case, unique case-insensitively
  * (children_username_lower_unique). Reserved words, a short rude-word list and the kid's own name
  * (ignoring underscores, spaces and punctuation) are refused: usernames are seen by others.
+ * P348: the rude-word check lives in name-filter.ts and also covers kids' display names. It runs only on create and edit.
  */
 export const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 const RESERVED_USERNAMES = new Set(["admin", "administrator", "litloot", "support", "moderator", "teacher", "parent", "root", "staff"]);
-const BLOCKED_USERNAME_PARTS = ["fuck", "shit", "bitch", "cunt", "nigg", "fag", "porn", "sex", "dick", "cock", "pussy", "slut", "whore", "rape", "nazi", "penis", "vagina", "anal", "cum"];
 
 import { sql } from "./db";
 import { claimAttempts, clientIp } from "./rate-limit";
 import { oneLine } from "./form-text";
+import { hasBlockedWord, isReservedName } from "./name-filter";
 
 export type UsernameProblem = "missing" | "uformat" | "ublocked" | "urealname";
+export { NAME_BLOCKED_MESSAGE, displayNameProblem } from "./name-filter";
 
 export function normalizeUsername(raw: string) {
   // P314: control characters (a NUL makes Postgres refuse the text) are dropped before any lookup or check.
@@ -23,7 +25,8 @@ export function usernameProblem(raw: string, displayName = ""): UsernameProblem 
   const u = normalizeUsername(raw);
   if (!u) return "missing";
   if (!USERNAME_RE.test(u)) return "uformat";
-  if (RESERVED_USERNAMES.has(u) || BLOCKED_USERNAME_PARTS.some((w) => u.includes(w))) return "ublocked";
+  // P348: word-aware rude-word check (see name-filter.ts): sh1t and f_u_c_k are refused, grape and class are not.
+  if (isReservedName(u, RESERVED_USERNAMES) || hasBlockedWord(u)) return "ublocked";
   const plainName = displayName.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (plainName && u.replace(/_/g, "") === plainName) return "urealname";
   return null;

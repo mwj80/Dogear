@@ -1,0 +1,94 @@
+/**
+ * P348: the rude-word check for usernames and kids' display names. No imports, so it is easy to test on its own.
+ *
+ * The old check was a plain "contains" test, which refused harmless names (grape, peacock, class, Scunthorpe,
+ * Dickens) and missed easy disguises (sh1t, f_u_c_k, fuuuck). This one:
+ *  - folds case and accents, and turns look-alike characters into letters (0 o, 1 i, 3 e, 4 a, 5 s, 7 t, @ a, $ s, ! i, + t);
+ *  - splits a name into words at spaces, dots, dashes and underscores, and joins single letters that follow each other
+ *    (f_u_c_k, f.u.c.k, f u c k);
+ *  - lets a letter repeat (fuuuck, shiiit);
+ *  - strong words are refused anywhere inside a word (unless the word is a known harmless one, like Scunthorpe or shiitake);
+ *  - short words that sit inside many harmless words (sex, dick, ass, rape, anal, cum, fag, nazi, ...) are refused only
+ *    when they are a whole word (a word ending in digits counts: dick69), so grape, class, canal, Essex and Dickens pass.
+ * It runs only when a name is created or edited. Names that already exist are never re-checked, renamed or removed.
+ */
+const LOOKALIKE: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i", "+": "t" };
+
+/** Refused anywhere inside a word. */
+const STRONG = [
+  "fuck", "phuck", "shit", "bitch", "cunt", "nigg", "pussy", "whore", "slut", "porn", "penis", "vagina", "dildo",
+  "asshole", "faggot", "cocksuck", "dickhead", "cumshot", "blowjob", "handjob", "hitler", "retard"
+];
+/** Refused only as a whole word (so they cannot hide inside grape, class, canal, Essex, Dickens ...). */
+const WHOLE = [
+  "sex", "sexy", "sexxx", "sexting", "sexual", "dick", "dicks", "cock", "cocks", "fag", "fags", "rape", "raped", "rapes", "raper", "rapist",
+  "anal", "cum", "cums", "cumming", "ass", "asses", "tit", "tits", "boob", "boobs", "nazi", "nazis", "wank", "wanker", "twat",
+  "kkk", "horny", "nude", "nudes", "fuk", "fck", "fuq", "shyt", "bastard"
+];
+/** Strong words that stay refused even when a space or underscore splits them (fu ck, fu_ck). */
+const STRONGEST = ["fuck", "bitch", "cunt", "nigger", "nigga", "whore", "pussy"];
+/** Harmless words that contain a strong word. They are blanked out before the strong-word test. */
+const HARMLESS = [
+  "scunthorpe", "cunthorpe", "shiitake", "shitake", "shittah", "shittim", "penistone", "niggle", "niggling", "niggly", "snigger", "sniggers",
+  "sniggered", "slutsky", "retardant", "retardants", "pussycat", "pussywillow"
+];
+
+const rx = (w: string) => w.split("").map((c) => c.replace(/[^a-z]/g, "") + "+").join("");
+const STRONG_RE = STRONG.map((w) => new RegExp(rx(w)));
+const WHOLE_RE = new RegExp("^(?:" + WHOLE.map(rx).join("|") + ")$");
+const STRONGEST_RE = STRONGEST.map((w) => new RegExp(rx(w)));
+const HARMLESS_RE = new RegExp(HARMLESS.join("|"), "g");
+
+function fold(s: string) {
+  return s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+}
+
+/** Words of a name: runs of letters, digits and look-alike symbols. Pieces of one or two characters that follow each
+ *  other are joined (f_u_c_k, sh_1_t, sl_ut). "Moby Dick" is the book, so that pair is not read as a rude word. */
+function words(s: string): string[] {
+  const raw = fold(s).replace(/moby[^a-z0-9]*dick/g, "moby").split(/[^a-z0-9@$!+]+/).filter(Boolean);
+  const out: string[] = [];
+  let run = "";
+  for (const w of raw) {
+    if (w.length <= 2) { run += w; continue; }
+    if (run) { out.push(run); run = ""; }
+    out.push(w);
+  }
+  if (run) out.push(run);
+  return out;
+}
+
+const lookalike = (w: string) => w.replace(/[013457@$!+]/g, (c) => LOOKALIKE[c]);
+const noDigits = (w: string) => lookalike(w.replace(/[0-9]/g, ""));
+const blank = (w: string) => w.replace(HARMLESS_RE, "#");
+
+/** True when the text contains a word that should not be in a username or a kid's name. */
+export function hasBlockedWord(text: string): boolean {
+  const ws = words(text);
+  for (const w of ws) {
+    for (const v of new Set([lookalike(w), noDigits(w)])) {
+      if (!v) continue;
+      if (WHOLE_RE.test(v)) return true;
+      const b = blank(v);
+      if (STRONG_RE.some((r) => r.test(b))) return true;
+    }
+  }
+  if (ws.length > 1) {
+    const joined = blank(lookalike(ws.join("")));
+    if (STRONGEST_RE.some((r) => r.test(joined))) return true;
+  }
+  return false;
+}
+
+/** Words nobody may use as a username (checked as typed and with look-alikes and underscores removed: adm1n, ad_min). */
+export function isReservedName(u: string, reserved: ReadonlySet<string>): boolean {
+  const plain = fold(u);
+  return reserved.has(plain) || reserved.has(lookalike(plain.replace(/_/g, "")));
+}
+
+export const NAME_BLOCKED_MESSAGE = "That name can't be used here. Please use the kid's first name or a nickname.";
+
+/** A kid's display name (create or rename). null = fine. */
+export function displayNameProblem(name: string): "nameblocked" | null {
+  return hasBlockedWord(name) ? "nameblocked" : null;
+}
