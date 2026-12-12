@@ -5,6 +5,7 @@
  * progress, names or personal data. Everything read back is validated before it is used.
  */
 import { isUuid } from "@/lib/ids";
+import { clip } from "@/lib/form-text";
 import { CURATED_REWARDS } from "@/lib/curated-rewards";
 import { MAX_GOAL_PAGES } from "@/lib/goal-pages";
 
@@ -32,7 +33,7 @@ export function rewardFormErrorUrl(message: string, v: Partial<Record<keyof Rewa
   q.set("src", "new");
   const put = (k: string, val: unknown) => {
     const s = String(val ?? "").trim();
-    if (s) q.set(k, s.slice(0, 60));
+    if (s) q.set(k, clip(s, 60));
   };
   put("kid", v.kid);
   put("scope", v.scope);
@@ -69,7 +70,7 @@ export function parseRewardFormDefaults(p: Params): Partial<RewardFormValues> {
   if (days) out.days = days;
   const gift = String(one(p, "gift") ?? "");
   if (CURATED_REWARDS.some((r) => r.id === gift)) out.gift = gift;
-  const face = String(one(p, "face") ?? "").replace(/[\u0000-\u001f]/g, "").slice(0, 60);
+  const face = clip(String(one(p, "face") ?? "").replace(/[\u0000-\u001f]/g, ""), 60);
   if (face && out.gift === "custom") out.face = face;
   return out;
 }
@@ -85,7 +86,7 @@ export function rewardEditErrorUrl(message: string, rewardId: string, v: Partial
   q.set("edit", rewardId);
   const put = (k: string, val: unknown) => {
     const s = String(val ?? "").trim();
-    if (s) q.set(k, s.slice(0, 60));
+    if (s) q.set(k, clip(s, 60));
   };
   put("goal", v.goal);
   put("pages", v.pages);
@@ -110,7 +111,7 @@ export function parseRewardEditDefaults(p: Params): { rewardId: string; values: 
   if (days) values.days = days;
   const gift = String(one(p, "gift") ?? "");
   if (CURATED_REWARDS.some((r) => r.id === gift)) values.gift = gift;
-  const face = String(one(p, "face") ?? "").replace(/[\u0000-\u001f]/g, "").slice(0, 60);
+  const face = clip(String(one(p, "face") ?? "").replace(/[\u0000-\u001f]/g, ""), 60);
   if (face) values.face = face;
   return { rewardId, values };
 }

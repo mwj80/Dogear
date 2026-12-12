@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { clip } from "./form-text";
 import { requestFromApp } from "./nine-plus-server";
 import { gutenbergEpubPath } from "./gutenberg-classics";
 import { lookupGutenbergGenre } from "./gutenberg-genre";
@@ -29,7 +30,7 @@ export async function searchNewGutenbergBooks(
   rawQuery: string,
   known: { slug: string; title: string; author: string }[]
 ): Promise<{ hits: CatalogHit[]; error: string }> {
-  const q = String(rawQuery ?? "").trim().slice(0, 100);
+  const q = clip(String(rawQuery ?? "").trim(), 100);
   if (!q) return { hits: [], error: "" };
   // P321: no full-catalog search in the iPhone app.
   if (await requestFromApp()) return { hits: [], error: "" };

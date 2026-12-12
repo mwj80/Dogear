@@ -8,6 +8,7 @@ import { goalProgressLabel } from "@/lib/progress-pct";
 import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
 import { countText } from "@/lib/goal-pages";
+import { clip } from "@/lib/form-text";
 
 export const metadata = { title: "Teacher" };
 
@@ -53,7 +54,7 @@ export default async function TeacherPage({
         WHERE a.id = ${String(params.added)}::uuid AND cl.teacher_user_id = ${teacher.user_id}::uuid
         LIMIT 1
       `) as { title: string }[];
-      const title = String(rows[0]?.title ?? "").trim().slice(0, 60);
+      const title = clip(String(rows[0]?.title ?? "").trim(), 60);
       if (title) added = { title };
     } catch {
       // lookup failed: generic message
