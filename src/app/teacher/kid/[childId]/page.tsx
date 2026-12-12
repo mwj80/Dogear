@@ -1,4 +1,4 @@
-import { dailyGoalPages } from "@/lib/goal-pages";
+import { countText, dailyGoalPages } from "@/lib/goal-pages";
 import { notFound, redirect } from "next/navigation";
 import { TeacherHeader } from "../../header";
 import { auth } from "@clerk/nextjs/server";
@@ -154,14 +154,14 @@ export default async function TeacherKidPage({
         {kid.display_name}
       </h1>
       <p className={todayMet ? "unlocked" : "muted"}>
-        Today: {todayPages} pages · goal {goal}
+        Today: {countText(todayPages, "page")} · goal {goal}
       </p>
 
       {assignments.length > 0 && (
         <div className="card">
           <h2>Assignments</h2>
           <p className="muted">
-            {assignments.length} assignments{" · "}
+            {countText(assignments.length, "assignment")}{" · "}
             <span className={overdueCount > 0 ? "overdue" : "unlocked"}>
               {overdueCount} overdue
             </span>

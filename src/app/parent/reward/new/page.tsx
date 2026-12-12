@@ -7,7 +7,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { sql } from "@/lib/db";
 import RewardForm from "../../reward-form";
 import RewardEditor from "../../reward-editor";
-import { pagesText } from "@/lib/goal-pages";
+import { countText, pagesText } from "@/lib/goal-pages";
 import { ensurePageLog } from "@/lib/page-log";
 import { parseRewardEditDefaults, parseRewardFormDefaults } from "@/lib/reward-form-state";
 import { shownError } from "@/lib/form-error";
@@ -24,7 +24,7 @@ function criteriaLabel(
 ) {
   if (type === "daily_streak") {
     const where = scope === "any" ? "in any book" : `in ${title}`;
-    return `reading ${pages} pages a day for ${days} days ${where}`;
+    return `reading ${countText(pages, "page")} a day for ${countText(days, "day")} ${where}`;
   }
   const read = mode === "read" || scope === "any";
   if (scope === "any") {

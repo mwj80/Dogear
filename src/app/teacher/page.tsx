@@ -7,6 +7,7 @@ import { requireTeacher } from "@/lib/teacher-access";
 import { goalProgressLabel } from "@/lib/progress-pct";
 import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
+import { countText } from "@/lib/goal-pages";
 
 export const metadata = { title: "Teacher" };
 
@@ -212,7 +213,7 @@ export default async function TeacherPage({
                 {code ? <span className="muted"> · code {code}</span> : null}
               </h2>
               <p className="kid-meta muted">
-                {enrolled.length} kids · {classAssignments.length} assignments{" · "}
+                {countText(enrolled.length, "kid")} · {countText(classAssignments.length, "assignment")}{" · "}
                 <span className={overdueCount > 0 ? "overdue" : "unlocked"}>
                   {overdueCount} overdue
                 </span>
