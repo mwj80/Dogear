@@ -325,22 +325,22 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
       <details open>
         <summary style={{ cursor: "pointer", fontWeight: 600 }}>Add a book to the catalog</summary>
         <form action={addCatalogBook} style={{ display: "grid", gap: "0.5rem", marginTop: "0.75rem", maxWidth: "36rem" }}>
-          <input name="title" placeholder="Title" required />
-          <input name="author" placeholder="Author" required />
-          <input name="slug" placeholder="Slug (e.g. nancy-drew-1)" required />
-          <input name="epub_path" placeholder="EPUB path (e.g. /books/nancy-drew-1.epub)" required />
-          <input name="genre" placeholder="Genre" />
-          <input name="publisher" placeholder="Publisher" />
-          <input name="source" placeholder="Source (gutenberg, licensed, manual)" defaultValue="manual" />
-          <input name="cover_url" placeholder="Cover image URL" />
-          <input name="teaser" placeholder="One-sentence teaser" />
+          <input name="title" maxLength={200} placeholder="Title" required />
+          <input name="author" maxLength={200} placeholder="Author" required />
+          <input name="slug" maxLength={100} placeholder="Slug (e.g. nancy-drew-1)" required />
+          <input name="epub_path" maxLength={300} placeholder="EPUB path (e.g. /books/nancy-drew-1.epub)" required />
+          <input name="genre" maxLength={60} placeholder="Genre" />
+          <input name="publisher" maxLength={120} placeholder="Publisher" />
+          <input name="source" maxLength={30} placeholder="Source (gutenberg, licensed, manual)" defaultValue="manual" />
+          <input name="cover_url" maxLength={500} placeholder="Cover image URL" />
+          <input name="teaser" maxLength={500} placeholder="One-sentence teaser" />
           <div style={{ display: "flex", gap: "0.5rem" }}>
-            <input name="age_min" type="number" placeholder="Min age" style={{ width: "6rem" }} />
-            <input name="age_max" type="number" placeholder="Max age" style={{ width: "6rem" }} />
-            <input name="price_cents" type="number" placeholder="Price (cents)" defaultValue="0" style={{ width: "8rem" }} />
+            <input name="age_min" type="number" min={0} max={18} step={1} placeholder="Min age" style={{ width: "6rem" }} />
+            <input name="age_max" type="number" min={0} max={18} step={1} placeholder="Max age" style={{ width: "6rem" }} />
+            <input name="price_cents" type="number" min={0} max={100000} step={1} placeholder="Price (cents)" defaultValue="0" style={{ width: "8rem" }} />
           </div>
-          <input name="series" placeholder="Series name" />
-          <input name="series_number" type="number" placeholder="Series #" style={{ width: "6rem" }} />
+          <input name="series" maxLength={120} placeholder="Series name" />
+          <input name="series_number" type="number" min={1} max={1000} step={1} placeholder="Series #" style={{ width: "6rem" }} />
           <label style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
             <input type="checkbox" name="drm_required" /> DRM required
           </label>

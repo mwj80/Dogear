@@ -29,7 +29,8 @@ export async function addCatalogBook(formData: FormData) {
   const source = String(formData.get("source") ?? "manual").trim() || "manual";
   const teaser = String(formData.get("teaser") ?? "").trim() || null;
   const coverUrl = String(formData.get("cover_url") ?? "").trim() || null;
-  const priceCents = Math.max(0, Number(formData.get("price_cents") ?? 0) || 0);
+  const priceRaw = String(formData.get("price_cents") ?? "").trim();
+  const priceCents = priceRaw ? Number(priceRaw) : 0;
   const ageMin = formData.get("age_min") ? Number(formData.get("age_min")) : null;
   const ageMax = formData.get("age_max") ? Number(formData.get("age_max")) : null;
   const drmRequired = formData.get("drm_required") === "on";
@@ -39,6 +40,21 @@ export async function addCatalogBook(formData: FormData) {
   if (!title || !author || !slug || !epubPath) {
     fail("/parent/shop", "Title, author, slug, and epub path are required.");
   }
+
+  // P367: the add-book form checks its numbers and text lengths and says what is wrong, instead of a
+  // non-number (or a decimal price) reaching the integer columns and failing with a server error.
+  for (const [label, value, max] of [
+    ["Title", title, 200], ["Author", author, 200], ["Slug", slug, 100], ["EPUB path", epubPath, 300],
+    ["Genre", genre, 60], ["Publisher", publisher, 120], ["Source", source, 30], ["Teaser", teaser, 500],
+    ["Cover image URL", coverUrl, 500], ["Series name", series, 120],
+  ] as [string, string | null, number][]) {
+    if (value && value.length > max) fail("/parent/shop", `${label} can be at most ${max} characters.`);
+  }
+  const wholeIn = (n: number | null, lo: number, hi: number) => n === null || (Number.isInteger(n) && n >= lo && n <= hi);
+  if (!wholeIn(priceCents, 0, 100000)) fail("/parent/shop", "Price must be a whole number of cents from 0 to 100000.");
+  if (!wholeIn(ageMin, 0, 18) || !wholeIn(ageMax, 0, 18)) fail("/parent/shop", "Ages must be whole numbers from 0 to 18.");
+  if (ageMin !== null && ageMax !== null && ageMin > ageMax) fail("/parent/shop", "Min age can't be more than max age.");
+  if (!wholeIn(seriesNumber, 1, 1000)) fail("/parent/shop", "Series # must be a whole number from 1 to 1000.");
 
   await db`
     INSERT INTO books (
