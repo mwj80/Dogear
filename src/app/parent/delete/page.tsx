@@ -121,7 +121,7 @@ export default async function DeleteAccountPage({
       {error === "frozen" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">
-            This account has a payment issue under review, so it can't be deleted yet. Contact support at admin@litloot.net. Nothing was deleted.
+            This account has a payment issue under review, so it can&apos;t be deleted yet. Contact support at admin@litloot.net. Nothing was deleted.
           </p>
         </div>
       )}

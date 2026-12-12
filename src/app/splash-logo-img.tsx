@@ -9,5 +9,6 @@ import { SPLASH_LOGO } from "./splash-logo";
  * once, and the string itself comes from a cached script file. Same markup as before: <img src alt="" width height>.
  */
 export function SplashLogoImg() {
+  // eslint-disable-next-line @next/next/no-img-element -- the logo is a data: URL; next/image adds nothing for a data: URL and would change the markup and loading of the launch screen
   return <img src={SPLASH_LOGO} alt="" width={640} height={640} />;
 }

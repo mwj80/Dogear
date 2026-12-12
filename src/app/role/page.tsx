@@ -42,7 +42,7 @@ export default async function RolePage() {
             <form action={setRole}>
               <input type="hidden" name="role" value="parent" />
               <button type="submit" className="btn" style={{ marginRight: "0.5rem" }}>
-                I'm a parent
+                I&apos;m a parent
               </button>
             </form>
             <p className="muted">Fund rewards, manage kids, buy books.</p>
@@ -51,7 +51,7 @@ export default async function RolePage() {
             <form action={setRole}>
               <input type="hidden" name="role" value="teacher" />
               <button type="submit" className="btn" style={{ marginRight: "0.5rem" }}>
-                I'm a teacher
+                I&apos;m a teacher
               </button>
             </form>
             <p className="muted">Create classes, give a join code, assign books.</p>

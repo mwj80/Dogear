@@ -198,7 +198,7 @@ export default async function FamilyAdminPage({
           <>
             <p>
               On a tablet or computer your family shares at home, remember this device so kids can sign in by
-              tapping their picture and entering their PIN. Don't do this on a school or public device.
+              tapping their picture and entering their PIN. Don&apos;t do this on a school or public device.
             </p>
             <form action={rememberDevice} className="inline-form">
               <label>
@@ -248,7 +248,7 @@ export default async function FamilyAdminPage({
             <input name="age" type="number" inputMode="numeric" min={MIN_KID_AGE} max={MAX_KID_AGE} step={1} />
           </label>
           <p className="muted" style={{ margin: 0 }}>
-            Kids under 13 see the curated classics, without full-catalog search. Leave this blank if you'd rather not say; the shop then
+            Kids under 13 see the curated classics, without full-catalog search. Leave this blank if you&apos;d rather not say; the shop then
             treats the kid as under 13. You can change it any time.
           </p>
           <label>
@@ -294,7 +294,7 @@ export default async function FamilyAdminPage({
               <PinForm childId={kid.id} hasPin={!!kid.has_pin} action={setKidPin} />
 
               <p className="section-head">Avatar</p>
-              <p className="muted">The picture shown on "Who's reading?". Kids can also pick their own on their page.</p>
+              <p className="muted">The picture shown on &quot;Who&apos;s reading?&quot;. Kids can also pick their own on their page.</p>
               <AvatarPicker childId={kid.id} current={kid.avatar} action={setKidAvatarByParent} />
 
               {kid.username && (
@@ -302,7 +302,7 @@ export default async function FamilyAdminPage({
                   <p className="section-head">Username</p>
                   <p className="muted">
                     Now: {kid.username}. A new one must be a nickname, not their real name. You can change it up to 3
-                    times in 30 days; the old one can't be taken by anyone else for 30 days.
+                    times in 30 days; the old one can&apos;t be taken by anyone else for 30 days.
                   </p>
                   <form action={changeKidUsername} className="inline-form">
                     <input type="hidden" name="child_id" value={kid.id} />
@@ -404,7 +404,7 @@ export default async function FamilyAdminPage({
                   {kid.show_reward_codes
                     ? "This kid can see gift card links and codes."
                     : "Gift card links are hidden from this kid."}
-                  {" "}Older kids can open their own gift cards. Leave off for younger kids; you'll see the link on your dashboard.
+                  {" "}Older kids can open their own gift cards. Leave off for younger kids; you&apos;ll see the link on your dashboard.
                 </p>
                 <button type="submit" className="btn secondary">
                   {kid.show_reward_codes ? "Gift card links: On (tap to turn off)" : "Gift card links: Off (tap to turn on)"}
