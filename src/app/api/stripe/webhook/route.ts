@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
   const body = await req.text();
   const sig = req.headers.get("stripe-signature");
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret) console.error("[config] STRIPE_WEBHOOK_SECRET is not set; webhook events are being refused");
   if (!sig || !secret) {
     return NextResponse.json({ error: "Webhook not configured" }, { status: 400 });
   }

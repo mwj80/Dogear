@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { sendEmail } from "./email";
+import { adminAlertEmails } from "./config-safety";
 
 /**
  * P333: a Stripe refund that fails or is canceled AFTER the family deleted its account (for example the leftover
@@ -14,11 +15,9 @@ import { sendEmail } from "./email";
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SUPPORT = "admin@litloot.net";
 
 function adminEmails() {
-  const list = (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
-  return list.length ? list : [SUPPORT];
+  return adminAlertEmails();
 }
 
 function usd(cents: number) {

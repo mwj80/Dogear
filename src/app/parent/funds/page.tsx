@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { AmountForm } from "./amount-form";
-import { hasStripe } from "@/lib/stripe";
+import { paymentsReady } from "@/lib/config-safety";
 import { PAYOUT_RULES, holdText } from "@/lib/payout-rules";
 import { isHouseholdFrozen } from "@/lib/fraud";
 import { FrozenNotice } from "@/app/parent/frozen-notice";
@@ -42,7 +42,7 @@ export default async function AddFundsPage({
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   const available = Number(household.pot_available_cents ?? 0);
-  const stripeReady = hasStripe();
+  const stripeReady = paymentsReady();
   const frozen = await isHouseholdFrozen(household.household_id);
   // P240: read-only list of this family's own ledger rows (household from the signed-in parent only).
   let activity: ActivityRow[] | null = null;
@@ -103,7 +103,7 @@ export default async function AddFundsPage({
       )}
       {error === "stripe" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>Payments are not configured yet.</p>
+          <p>Adding funds is temporarily unavailable. Please try again later.</p>
         </div>
       )}
 
@@ -123,7 +123,7 @@ export default async function AddFundsPage({
         {frozen ? null : stripeReady ? (
           <AmountForm />
         ) : (
-          <p className="muted">Payments are not configured yet. Set STRIPE_SECRET_KEY to enable real checkout.</p>
+          <p className="muted">Adding funds is temporarily unavailable. Please try again later.</p>
         )}
       </div>
 

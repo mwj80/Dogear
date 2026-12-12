@@ -3,7 +3,8 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { stripe, hasStripe } from "@/lib/stripe";
+import { stripe } from "@/lib/stripe";
+import { paymentsReady } from "@/lib/config-safety";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { isHouseholdFrozen } from "@/lib/fraud";
@@ -80,7 +81,7 @@ async function unlandedCheckoutCents(householdId: string): Promise<number | null
 }
 
 export async function createCheckoutSession(formData: FormData) {
-  if (!hasStripe()) {
+  if (!paymentsReady()) {
     redirect("/parent/funds?error=stripe");
   }
   const { userId } = await auth();
