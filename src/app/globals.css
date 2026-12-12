@@ -241,6 +241,8 @@ body.night .banner {
   border-color: #3a342e;
 }
 body.night .banner.done { background: #1e2a1f; }
+/* P383: the red overdue text in the reader's assignment banner is too dark on the night backgrounds; a lighter red, night mode only. */
+body.night span.overdue { color: #ff8a80; }
 body.night .banner p,
 body.night .reward-track p { color: #f5f0e8; }
 body.night .reader-tools .size { color: #c8c0b4; }
