@@ -1748,7 +1748,7 @@ export default function Reader({
             const goal =
               assignment.criteria_type === "finish_book"
                 ? "Finish this book"
-                : `Read ${assignment.pages} pages`;
+                : `Read ${countText(assignment.pages, "page")}`;
             const due = dueLabel(assignment.due_date, today, done);
             const statusClass = done ? "unlocked" : overdue ? "overdue" : "";
             return (
