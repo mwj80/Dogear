@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { sql } from "@/lib/db";
 import { TeacherHeader } from "../../header";
 import { requireTeacher } from "@/lib/teacher-access";

@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { dailyGoalPages } from "@/lib/goal-pages";
 import { notFound, redirect } from "next/navigation";
 import { TeacherHeader } from "../../header";
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { dayIn } from "@/lib/today";
