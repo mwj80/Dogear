@@ -10,6 +10,7 @@ import { isHouseholdFrozen } from "@/lib/fraud";
 import { FrozenNotice } from "@/app/parent/frozen-notice";
 import { shownError } from "@/lib/form-error";
 import { recentActivity, type ActivityRow } from "@/lib/recent-activity";
+import { moneyText } from "@/lib/book-pricing";
 
 export const metadata = { title: "Add funds" };
 
@@ -18,7 +19,7 @@ function isTestMode() {
 }
 
 function money(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
+  return moneyText(cents);
 }
 
 function activityDate(iso: string) {

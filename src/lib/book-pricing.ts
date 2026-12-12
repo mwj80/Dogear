@@ -14,6 +14,12 @@ export function centsText(cents: number) {
   return cents < 100 ? `${cents}¢` : `$${(cents / 100).toFixed(2)}`;
 }
 
+/** Dollars for display. A negative amount (a balance below zero after a refund or dispute, or "left over" when active
+ *  rewards are promised more than the balance) reads "-$12.50", not "$-12.50". Amounts of zero or more are unchanged. */
+export function moneyText(cents: number) {
+  return cents < 0 ? `-$${(Math.abs(cents) / 100).toFixed(2)}` : `$${(cents / 100).toFixed(2)}`;
+}
+
 export function freeLeftText(freeLeft: number) {
   if (freeLeft <= 0) return "";
   return freeLeft === 1 ? "1 free book left" : `${freeLeft} free books left`;

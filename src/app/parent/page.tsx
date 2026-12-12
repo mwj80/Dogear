@@ -1,24 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
-import { redirect, unstable_rethrow } from "next/navigation";
-import Link from "next/link";
-import { dismissNotice } from "@/app/kid/[childId]/join-actions";
-import { ensureHousehold } from "@/lib/ensure-household";
-import { clerkIdentity } from "@/lib/clerk-identity";
-import { sql } from "@/lib/db";
-import { ensurePageLog } from "@/lib/page-log";
-import { ensureSchema } from "@/lib/ensure-schema";
-import { reconcileHouseholdReleases } from "@/lib/reconcile-releases";
-import { activePaidRewardsPassingCheck, processHeldReleases } from "@/lib/check-unlocks";
-import { isHouseholdFrozen } from "@/lib/fraud";
-import { PAYOUT_RULES } from "@/lib/payout-rules";
-import CopyCode from "@/app/copy-code";
-import { retryRelease } from "./retry-release";
-import { returnReleaseToBalance } from "./return-release";
-import { RETURN_CREDIT_NOTE } from "@/lib/return-failed-card";
-import { isUuid } from "@/lib/ids";
-import { chooseFailedCard } from "./choose-failed-card";
-import { failedCardChoices } from "@/lib/failed-card-choice";
-import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
+[... earlier output omitted: 21 lines, 1141 characters dropped from the start ...]
 import { FundsBanner } from "./funds-banner";
 import { FrozenNotice } from "./frozen-notice";
 import { ParentHeader } from "./header";
@@ -28,6 +8,7 @@ import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "
 import { householdTimeZones, timeZoneChangeDateLabel, timeZoneLockedUntil } from "@/lib/family-time-zone";
 import { TimeZoneNotice } from "./time-zone-notice";
 import { dailyGoalPages, pagesText } from "@/lib/goal-pages";
+import { moneyText } from "@/lib/book-pricing";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 import { shownError } from "@/lib/form-error";
@@ -72,7 +53,7 @@ function lastSevenDays(timeZone: string) {
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
 function money(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
+  return moneyText(cents);
 }
 
 function daysUntil(due: string, today: string) {
