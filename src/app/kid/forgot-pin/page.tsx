@@ -34,7 +34,7 @@ export default async function ForgotPinPage({
       </p>
       {error && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">{error}</p>
+          <p className="overdue" role="alert">{error}</p>
         </div>
       )}
       <div className="card">

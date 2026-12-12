@@ -44,7 +44,7 @@ export default async function CreateKidPage({
       <p>For teens using LitLoot for class assignments. No parent account required. No rewards until a parent claims you.</p>
       {error && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>{error}</p>
+          <p role="alert">{error}</p>
         </div>
       )}
       <div className="card">

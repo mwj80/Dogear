@@ -150,10 +150,10 @@ export default async function KidShopPage({
       <p className="muted">Books cost {priceText} from your family&apos;s balance and are shared with your family.</p>
 
       {error && (
-        <div className="warning">{error}</div>
+        <div className="warning" role="alert">{error}</div>
       )}
       {added && (
-        <div className="warning" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>
+        <div className="warning" role="status" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>
           {added.title ? <>Added {added.title} to your family library.</> : <>Book added to your family library.</>}
         </div>
       )}

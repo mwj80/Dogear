@@ -64,7 +64,7 @@ export default async function KidSignInPage({
               <h1>Hi, {picked.display_name}!</h1>
               {deviceError && (
                 <div className="card" style={{ borderColor: "#d32f2f" }}>
-                  <p className="overdue">{deviceError}</p>
+                  <p className="overdue" role="alert">{deviceError}</p>
                 </div>
               )}
               <div className="card" style={{ textAlign: "center" }}>
@@ -143,7 +143,7 @@ export default async function KidSignInPage({
       <p>Sign in with your username and PIN.</p>
       {error && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">{error}</p>
+          <p className="overdue" role="alert">{error}</p>
         </div>
       )}
       <div className="card">
