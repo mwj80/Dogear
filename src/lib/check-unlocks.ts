@@ -68,14 +68,20 @@ export function paidRewardProblem(reward: RewardRow, json: Record<string, unknow
   return has("loc_at_create") ? null : "no starting place";
 }
 
+const MAX_STREAK_SCAN_DAYS = 4000;
+
 export function streakEndingToday(
   byDay: Map<string, number>,
   today: string,
   perDay: number
 ) {
+  // P393: a per-day goal of 0 (or a missing / non-number goal) made every day count, so the loop below never ended
+  // and the kid page, parent kid page and book page hung until the server timed out. No goal, no streak.
+  if (!(perDay > 0)) return 0;
   let cursor = (byDay.get(today) ?? 0) < perDay ? shiftDay(today, -1) : today;
   let streak = 0;
-  while (true) {
+  // A reward can ask for at most 3650 days (MAX_STREAK_DAYS), so counting further back never changes an answer.
+  while (streak < MAX_STREAK_SCAN_DAYS) {
     if ((byDay.get(cursor) ?? 0) < perDay) break;
     streak += 1;
     cursor = shiftDay(cursor, -1);
