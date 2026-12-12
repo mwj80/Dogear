@@ -17,7 +17,7 @@ import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
 import { errorQuery } from "@/lib/form-error";
 import { KID_DAILY_CAP_MESSAGE, KID_PAID_BOOKS_PER_DAY, acquireFamilyBook, familyBookStatus, kidPaidBooksToday, type AcquireResult } from "@/lib/family-books";
-import { SHOP_BOOK_PRICE_CENTS, centsText } from "@/lib/book-pricing";
+import { SHOP_BOOK_PRICE_CENTS, centsText, moneyText } from "@/lib/book-pricing";
 
 // P191: a frozen household cannot buy books. P237: that includes the family's free books. Nothing is written.
 const BOOK_BUY_FROZEN_MESSAGE =
@@ -38,7 +38,7 @@ function refusal(r: AcquireResult, by: "parent" | "self"): string | null {
   if (r.outcome === "short") {
     return by === "self"
       ? `Not enough balance (books are ${centsText(SHOP_BOOK_PRICE_CENTS)}). Ask your parent.`
-      : `Books are ${centsText(SHOP_BOOK_PRICE_CENTS)}. Your balance is $${(r.balanceCents / 100).toFixed(2)}. Add money to buy more books.`;
+      : `Books are ${centsText(SHOP_BOOK_PRICE_CENTS)}. Your balance is ${moneyText(r.balanceCents)}. Add money to buy more books.`;
   }
   if (r.outcome === "missing") return "Could not add that book.";
   // P255: only a kid buying for themself can reach the daily cap.

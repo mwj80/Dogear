@@ -13,7 +13,7 @@ import { addOrBuyBook, addCatalogBook } from "../purchase-actions";
 import { ParentHeader } from "../header";
 import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
-import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
+import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText, moneyText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
 import { oneLine } from "@/lib/form-text";
 import { APP_SHOP_NOTE, FILTERED_SHOP_SLUGS, shopGenres } from "@/lib/nine-plus";
@@ -129,7 +129,7 @@ export default async function ParentShopPage({
       {inApp && <p className="muted">{APP_SHOP_NOTE}</p>}
 
       <p>
-        <strong>{freeNow ? `You have ${freeLeftText(status.freeLeft)}.` : `Balance: $${(status.balanceCents / 100).toFixed(2)}`}</strong>
+        <strong>{freeNow ? `You have ${freeLeftText(status.freeLeft)}.` : `Balance: ${moneyText(status.balanceCents)}`}</strong>
       </p>
 
       {error && (
