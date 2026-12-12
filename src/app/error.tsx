@@ -24,6 +24,7 @@ export default function ErrorBoundary({
           <button type="button" className="btn" onClick={() => reset()}>
             Try again
           </button>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- the error boundary deliberately does a full page load of / (a client-side Link could keep the broken state) */}
           <a href="/" className="btn secondary" style={{ textDecoration: "none" }}>
             Home
           </a>

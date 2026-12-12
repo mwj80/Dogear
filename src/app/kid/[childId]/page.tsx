@@ -543,7 +543,7 @@ export default async function KidHomePage({
       )}
       {isOwnSession && kid.household_id && kid.recently_linked && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked">You're now linked to a parent's family, so rewards can unlock. Keep signing in with your username and PIN.</p>
+          <p className="unlocked">You&apos;re now linked to a parent&apos;s family, so rewards can unlock. Keep signing in with your username and PIN.</p>
         </div>
       )}
       {isOwnSession && !kid.household_id && (
@@ -557,7 +557,7 @@ export default async function KidHomePage({
               <SubmitButton pendingLabel="Making code…">Link to a parent</SubmitButton>
             </form>
           )}
-          {linkCode && <p className="muted">The parent enters it under Classes → "Link a teen account". This code is shown here for 15 minutes; make a new one any time.</p>}
+          {linkCode && <p className="muted">The parent enters it under Classes → &quot;Link a teen account&quot;. This code is shown here for 15 minutes; make a new one any time.</p>}
           {linkLimited && <p className="overdue">Too many codes today. Try again tomorrow.</p>}
         </div>
       )}

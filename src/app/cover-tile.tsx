@@ -49,6 +49,7 @@ export default function CoverTile({ src, title }: { src?: string | null; title: 
     );
   }
   return (
+    // eslint-disable-next-line @next/next/no-img-element -- cover images are arbitrary remote URLs (Google Books, uploads); next/image would need remotePatterns and changes loading/layout
     <img
       ref={imgRef}
       src={resolved}
