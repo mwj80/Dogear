@@ -311,7 +311,7 @@ export async function addCatalogBook(formData: FormData) {
 
 export async function toggleFullCatalog(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
 
   const childId = String(formData.get("child_id") ?? "");
   const can = formData.get("can_browse_adult") === "on";
@@ -349,7 +349,7 @@ export async function toggleFullCatalog(formData: FormData) {
 
 export async function toggleSelfPurchase(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
 
   const childId = String(formData.get("child_id") ?? "");
   const can = formData.get("can_self_purchase") === "on";

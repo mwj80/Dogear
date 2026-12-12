@@ -16,7 +16,7 @@ import { USERNAME_CHANGE_MESSAGES, USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, ap
 
 export async function setKidPin(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
 
   const childId = String(formData.get("child_id") ?? "");
   const pin = String(formData.get("pin") ?? "").trim();
@@ -70,7 +70,7 @@ export async function setKidPin(formData: FormData) {
  *  signs in with username + PIN; the family-code sign-in stops working for that kid. */
 export async function setKidUsername(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const childId = String(formData.get("child_id") ?? "");
   const raw = String(formData.get("username") ?? "");
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
@@ -119,7 +119,7 @@ export async function setKidUsername(formData: FormData) {
  *  (household-owned, 3-per-30-days limit, 30-day hold, audit log). */
 export async function changeKidUsername(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const childId = String(formData.get("child_id") ?? "");
   const raw = String(formData.get("username") ?? "");
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
@@ -164,7 +164,7 @@ export async function changeKidUsername(formData: FormData) {
 /** P141: a parent sets one of their own kids' avatar from the built-in set. */
 export async function setKidAvatarByParent(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   const childId = String(formData.get("child_id") ?? "");
   const avatar = String(formData.get("avatar") ?? "");
   if (!isUuid(childId) || !isAvatarKey(avatar)) fail("/parent/kid/new", "Pick one of the avatars.");
