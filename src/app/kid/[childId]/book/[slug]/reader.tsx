@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveProgress } from "./actions";
-import { pagesText } from "@/lib/goal-pages";
+import { countText, pagesText } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { REREAD_AFTER_MS, aheadHint, countedText, pickHint, rereadStalled, type HintKind } from "@/lib/reader-hints";
 
@@ -179,7 +179,7 @@ function readBase(reward: RewardInfo) {
 function goalLabel(reward: RewardInfo) {
   if (reward.criteria_type === "daily_streak") {
     const where = reward.scope === "any" ? " in any book" : "";
-    return `Read ${reward.pages} pages a day for ${reward.days} days${where}`;
+    return `Read ${countText(reward.pages, "page")} a day for ${countText(reward.days, "day")}${where}`;
   }
   if (reward.scope === "any") {
     return `Read ${pagesText(reward.pages ?? 0)} in any book`;
