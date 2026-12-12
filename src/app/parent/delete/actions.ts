@@ -7,6 +7,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { accountEmail, countUndeliveredCards, emailCardsBeforeDelete, listDeliveredCards } from "@/lib/delete-cards";
 import { refundLeftoverForDelete, type LeftoverRefundResult } from "@/lib/delete-refund";
+import { removeRobloxPerksBefore } from "@/lib/roblox-perks";
 
 export async function deleteAccount(formData: FormData) {
   const { userId } = await auth();
@@ -109,6 +110,8 @@ export async function deleteAccount(formData: FormData) {
   `;
   const row = user[0] as { id: string } | undefined;
   if (row) {
+    // Roblox perks: the family's game entries go before the delete cascades the links away (no-op when the flag is off).
+    await removeRobloxPerksBefore({ householdId: household.household_id });
     // Keep money records for fraud and accounting before the cascade removes them:
     // every ledger row (loads, spends, refunds, disputes, Stripe ids) and every
     // gift-card release without its link. Kids, progress and rewards are still removed.

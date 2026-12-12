@@ -14,6 +14,7 @@ import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES } from "@/lib/goal-pages";
 import { clip, oneLine } from "@/lib/form-text";
 import { NAME_BLOCKED_MESSAGE, displayNameProblem } from "@/lib/username";
 import { KID_AGE_MESSAGE, kidIsUnder13, parseKidAge } from "@/lib/nine-plus";
+import { removeRobloxPerksBefore } from "@/lib/roblox-perks";
 
 const KID_HAS_GIFT_CARDS_MESSAGE =
   "This kid can't be removed because they have gift card history. Contact support if you need help.";
@@ -127,6 +128,8 @@ export async function removeKid(formData: FormData) {
     LIMIT 1
   `;
   if (history[0]) fail("/parent/kid/new", KID_HAS_GIFT_CARDS_MESSAGE);
+  // Roblox perks: the game entry goes before the delete cascades the link away (no-op when the flag is off).
+  await removeRobloxPerksBefore({ childId });
 
   // P349: the checks above and the delete used to be separate steps. Two clicks at once both passed them, and a gift
   // card released in between would have been deleted with the kid. Now one transaction locks the kid's row first
