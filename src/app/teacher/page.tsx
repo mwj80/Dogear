@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { TeacherHeader } from "./header";
-import { etDay } from "@/lib/today";
+import { dayIn, etDay } from "@/lib/today";
+import { childTimeZones } from "@/lib/family-time-zone";
 import { requireTeacher } from "@/lib/teacher-access";
 import { goalProgressLabel } from "@/lib/progress-pct";
 import { shownError } from "@/lib/form-error";
@@ -153,6 +154,16 @@ export default async function TeacherPage({
     WHERE cl.teacher_user_id = ${teacher.user_id}::uuid
   `) as { child_id: string; book_id: string }[];
   const ownedSet = new Set(owned.map((o) => `${o.child_id}:${o.book_id}`));
+  // P368 (Matt): "today" and overdue follow each kid's own time zone, the same source the teacher's kid page
+  // uses (childTimeZone). A kid with no zone, or a failed read, falls back to the New York day.
+  const kidZones = await childTimeZones(enrollments.map((e) => e.child_id));
+  const todayFor = (childId: string) => {
+    const zone = kidZones.get(childId);
+    return zone ? dayIn(zone) : today;
+  };
+  // An assignment's own heading says "overdue" as soon as any enrolled kid's day has passed the due date.
+  const headingToday = (kids: { child_id: string }[]) =>
+    kids.reduce((latest, kid) => (todayFor(kid.child_id) > latest ? todayFor(kid.child_id) : latest), kids.length ? todayFor(kids[0].child_id) : today);
 
   return (
     <main>
@@ -202,7 +213,7 @@ export default async function TeacherPage({
                 assignmentDone = false;
                 allDone = false;
               }
-              if (!done && assignment.due_date && assignment.due_date < today) {
+              if (!done && assignment.due_date && assignment.due_date < todayFor(kid.child_id)) {
                 overdueCount += 1;
                 anyOverdue = true;
               }
@@ -280,7 +291,7 @@ export default async function TeacherPage({
                           ? total > 0 && max >= total - 1
                           : max >= Number(assignment.pages ?? 0);
                       if (!done) kidDone = false;
-                      if (!done && assignment.due_date && assignment.due_date < today) kidOverdue = true;
+                      if (!done && assignment.due_date && assignment.due_date < todayFor(kid.child_id)) kidOverdue = true;
                     }
                     const kidStatus: "overdue" | "done" | "open" = kidOverdue
                       ? "overdue"
@@ -318,14 +329,14 @@ export default async function TeacherPage({
                       ? total > 0 && max >= total - 1
                       : max >= Number(assignment.pages ?? 0);
                   if (!done) allDone = false;
-                  if (!done && assignment.due_date && assignment.due_date < today) overdueKids += 1;
+                  if (!done && assignment.due_date && assignment.due_date < todayFor(kid.child_id)) overdueKids += 1;
                 }
                 const status: "overdue" | "done" | "open" = overdueKids > 0
                   ? "overdue"
                   : allDone
                     ? "done"
                     : "open";
-                const due = dueLabel(assignment.due_date, today, status === "done");
+                const due = dueLabel(assignment.due_date, headingToday(enrolled), status === "done");
                 return (
                   <div key={assignment.id} className="kid-block">
                     <p className={`group-head${status === "overdue" ? " overdue" : status === "done" ? " unlocked" : ""}`}>
@@ -357,13 +368,13 @@ export default async function TeacherPage({
                             assignment.criteria_type === "finish_book"
                               ? total > 0 && max >= total - 1
                               : max >= Number(assignment.pages ?? 0);
-                          const overdue = !done && !!assignment.due_date && assignment.due_date < today;
+                          const overdue = !done && !!assignment.due_date && assignment.due_date < todayFor(kid.child_id);
                           const shown = goalProgressLabel(
                             assignment.criteria_type,
                             max,
                             assignment.criteria_type === "finish_book" ? total : Number(assignment.pages ?? 0)
                           );
-                          const kidDue = dueLabel(assignment.due_date, today, done);
+                          const kidDue = dueLabel(assignment.due_date, todayFor(kid.child_id), done);
                           const started = max > 0;
                           const label = !owns
                             ? "locked"

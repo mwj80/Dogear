@@ -37,6 +37,32 @@ export async function householdTimeZones(householdId: string): Promise<string[]>
   }
 }
 
+/**
+ * P368: childTimeZone for many kids in one read (same rule: the family's zone is the oldest kid's, else the
+ * kid's own). A kid missing from the result, or any read failure, means the caller uses America/New_York.
+ */
+export async function childTimeZones(childIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const ids = [...new Set(childIds)].filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
+  if (ids.length === 0) return out;
+  try {
+    const rows = (await sql()`
+      SELECT c.id::text AS id,
+             COALESCE(
+               (SELECT o.timezone FROM children o
+                WHERE c.household_id IS NOT NULL AND o.household_id = c.household_id
+                ORDER BY o.created_at, o.id LIMIT 1),
+               c.timezone
+             ) AS timezone
+      FROM children c WHERE c.id = ANY(${ids}::uuid[])
+    `) as { id: string; timezone?: string }[];
+    for (const r of rows) out.set(r.id, safeTimeZone(r.timezone));
+  } catch (err) {
+    console.error("child time zones read failed", err instanceof Error ? err.message : err);
+  }
+  return out;
+}
+
 /** The zone the family's shared views (parent dashboard) use: the oldest kid's, else America/New_York. */
 export async function householdTimeZone(householdId: string): Promise<string> {
   return (await householdTimeZones(householdId))[0] ?? DEFAULT_TIME_ZONE;
