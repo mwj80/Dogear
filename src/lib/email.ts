@@ -1,6 +1,6 @@
 import { Resend } from "resend";
+import { emailFrom } from "./config-safety";
 
-const from = process.env.EMAIL_FROM ?? "LitLoot <onboarding@resend.dev>";
 
 /** P227: text that came from a person (a teen's display name, a reward label) must not become markup or a link in
  *  the HTML version of a LitLoot email. */
@@ -19,7 +19,7 @@ export async function sendEmail(opts: {
   try {
     const resend = new Resend(key);
     const result = await resend.emails.send({
-      from,
+      from: emailFrom(),
       to: opts.to,
       subject: opts.subject,
       text: opts.text,

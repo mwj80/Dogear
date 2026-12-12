@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { emailFrom } from "./config-safety";
 
 /**
  * P334: like sendEmail (same Resend account, same EMAIL_FROM), but it says whether the message was accepted for
@@ -17,7 +18,7 @@ export async function sendEmailChecked(opts: { to: string; subject: string; text
   try {
     const resend = new Resend(key);
     const result = await resend.emails.send({
-      from: process.env.EMAIL_FROM ?? "LitLoot <onboarding@resend.dev>",
+      from: emailFrom(),
       to,
       subject: opts.subject,
       text: opts.text,

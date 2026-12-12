@@ -1,3 +1,5 @@
+import { tremendousFundingSource } from "./config-safety";
+
 const SANDBOX = "https://testflight.tremendous.com/api/v2";
 const PROD = "https://api.tremendous.com/api/v2";
 
@@ -87,7 +89,15 @@ export async function createTremendousLink(opts: {
   const key = process.env.TREMENDOUS_API_KEY;
   if (!key) return null;
 
-  const funding = process.env.TREMENDOUS_FUNDING_SOURCE || "422B4WJW7GT7";
+  // P346: a sandbox key may use the built-in sandbox funding source (unchanged). A live key must bring its own
+  // TREMENDOUS_FUNDING_SOURCE: without it no order is placed, nothing is charged, and the card takes the normal
+  // failed path (the caller returns the money / keeps the card retry-able). Only the setting NAME is logged.
+  const fs = tremendousFundingSource(key);
+  if (!fs.ok) {
+    console.error("[config] LIVE Tremendous order refused:", fs.reason, "(no order placed)", opts.externalId);
+    return null;
+  }
+  const funding = fs.id;
 
   const body = {
     external_id: opts.externalId,
