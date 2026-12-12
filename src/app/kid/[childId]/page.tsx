@@ -1,3 +1,4 @@
+import { kidSecret } from "@/lib/kid-secret";
 import Link from "next/link";
 import { SubmitButton } from "@/app/submit-button";
 import { requestGameAccount } from "@/app/parent/kid/actions";
@@ -281,7 +282,7 @@ export default async function KidHomePage({
     const raw = (await cookies()).get(LINK_COOKIE)?.value ?? "";
     const [cookieChild, cookieCode] = raw.split(".");
     if (cookieChild === kid.id && cookieCode) {
-      const hash = createHmac("sha256", `link:${process.env.KID_AUTH_SECRET ?? ""}`).update(cookieCode).digest("hex");
+      const hash = createHmac("sha256", `link:${kidSecret()}`).update(cookieCode).digest("hex");
       const live = await db`
         SELECT 1 FROM parent_link_codes
         WHERE child_id = ${kid.id}::uuid AND code_hash = ${hash} AND used_at IS NULL AND expires_at > now()

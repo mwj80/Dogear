@@ -1,5 +1,6 @@
 "use server";
 
+import { kidSecret } from "@/lib/kid-secret";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createHmac } from "crypto";
@@ -115,7 +116,7 @@ export async function claimKid(formData: FormData) {
     redirect("/parent/classes?claim=full");
   }
 
-  const hash = createHmac("sha256", `link:${process.env.KID_AUTH_SECRET ?? ""}`).update(code).digest("hex");
+  const hash = createHmac("sha256", `link:${kidSecret()}`).update(code).digest("hex");
   const used = await db`
     UPDATE parent_link_codes
     SET used_at = now(), used_by_household = ${hid}::uuid

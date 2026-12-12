@@ -1,5 +1,6 @@
 "use server";
 
+import { kidSecret } from "@/lib/kid-secret";
 import { createHmac, randomInt } from "crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -16,7 +17,7 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const LINK_COOKIE = "lit_link"; // also read by the kid page
 
 function linkHash(code: string) {
-  return createHmac("sha256", `link:${process.env.KID_AUTH_SECRET ?? ""}`).update(code).digest("hex");
+  return createHmac("sha256", `link:${kidSecret()}`).update(code).digest("hex");
 }
 
 export async function createLinkCode(formData: FormData) {
