@@ -232,7 +232,7 @@ export default async function KidHomePage({
   const hidden = rewards.filter((r) => r.status === "unlocked" && r.kid_hidden_at);
 
   const assignments = (await db`
-    SELECT cl.name AS class_name, a.title, a.criteria_type,
+    SELECT cl.id::text AS class_id, cl.name AS class_name, a.title, a.criteria_type,
            (a.criteria_json->>'pages')::int AS pages,
            a.due_date::text AS due_date,
            b.title AS book_title, b.slug, b.price_cents,
@@ -250,6 +250,7 @@ export default async function KidHomePage({
     WHERE e.child_id = ${childId}::uuid
     ORDER BY a.due_date NULLS LAST, a.created_at
   `) as {
+    class_id: string;
     class_name: string;
     title: string;
     criteria_type: string;
@@ -324,17 +325,20 @@ export default async function KidHomePage({
     }
   }
   const enrolledRows = (await db`
-    SELECT cl.name AS class_name
+    SELECT cl.id::text AS class_id, cl.name AS class_name
     FROM enrollments e JOIN classes cl ON cl.id = e.class_id
     WHERE e.child_id = ${childId}::uuid
-    ORDER BY cl.name
-  `) as { class_name: string }[];
-  const emptyClasses = [...new Set(enrolledRows.map((r) => r.class_name))].filter(
-    (name) => !assignments.some((a) => a.class_name === name)
+    ORDER BY cl.name, cl.id
+  `) as { class_id: string; class_name: string }[];
+  // P363: classes are told apart by id, not name. Two classes with the same name (say two teachers' "Reading") used to
+  // merge into one group, and an empty class named like another class was not listed at all.
+  const emptyClasses = enrolledRows.filter(
+    (r, i) => enrolledRows.findIndex((x) => x.class_id === r.class_id) === i && !assignments.some((a) => a.class_id === r.class_id)
   );
-  const classNames = [...new Set(assignments.map((a) => a.class_name))];
-  const classStatuses = classNames.map((name) => {
-    const rows = assignments.filter((a) => a.class_name === name);
+  const classIds = [...new Set(assignments.map((a) => a.class_id))];
+  const classStatuses = classIds.map((id) => {
+    const rows = assignments.filter((a) => a.class_id === id);
+    const name = rows[0]?.class_name ?? "";
     let classOverdue = 0;
     let allDone = rows.length > 0;
     for (const assignment of rows) {
@@ -353,7 +357,7 @@ export default async function KidHomePage({
       : allDone
         ? "done"
         : "open";
-    return { name, status, overdue: classOverdue, assignments: rows.length };
+    return { id, name, status, overdue: classOverdue, assignments: rows.length };
   });
 
   type ShelfBook = { slug: string; title: string; author: string };
@@ -656,9 +660,9 @@ export default async function KidHomePage({
         <div className="card">
           <h2>{assignments.length > 0 ? "Other classes" : "Classes"}</h2>
           <ul className="reward-list">
-            {emptyClasses.map((name) => (
-              <li key={name}>
-                {name} <span className="muted">· no assignments yet</span>
+            {emptyClasses.map((c) => (
+              <li key={c.class_id}>
+                {c.class_name} <span className="muted">· no assignments yet</span>
               </li>
             ))}
           </ul>
@@ -667,13 +671,14 @@ export default async function KidHomePage({
       {assignments.length > 0 && (
         <div className="card">
           <h2>Classes</h2>
-          {[...new Set(assignments.map((a) => a.class_name))].map((className) => {
-            const classItems = assignments.filter((a) => a.class_name === className);
-            const summary = classStatuses.find((k) => k.name === className);
+          {classIds.map((classId) => {
+            const classItems = assignments.filter((a) => a.class_id === classId);
+            const className = classItems[0]?.class_name ?? "";
+            const summary = classStatuses.find((k) => k.id === classId);
             const classStatus = summary?.status ?? "open";
             const classOverdue = summary?.overdue ?? 0;
             return (
-              <div key={className}>
+              <div key={classId}>
                 <p className="group-head">
                   {className}
                   <span className={`count${classOverdue > 0 ? " overdue" : " unlocked"}`}>
