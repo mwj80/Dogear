@@ -7,11 +7,11 @@ import type { MetadataRoute } from "next";
  * When one of these pages is edited, change its date here in the same commit.
  */
 const PAGES: [path: string, lastModified: string][] = [
-  ["/", "2026-12-11T15:43:07Z"],
-  ["/privacy", "2026-12-11T16:10:42Z"],
-  ["/terms", "2026-12-11T22:59:16Z"],
-  ["/support", "2026-12-11T23:12:07Z"],
-  ["/delete-account", "2026-12-11T20:55:12Z"]
+  ["/", "2026-12-12T02:44:02Z"],
+  ["/privacy", "2026-12-12T02:42:38Z"],
+  ["/terms", "2026-12-12T02:42:38Z"],
+  ["/support", "2026-12-12T02:42:38Z"],
+  ["/delete-account", "2026-12-12T02:44:02Z"]
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

@@ -15,6 +15,8 @@ export default function SignInPage() {
         <SignedOut>
           <PurgeStoredBooks scope="parent" />
         </SignedOut>
+        {/* P357: a screen-reader heading for the page; Clerk's own title is not an h1. */}
+        <h1 style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>Sign in to LitLoot</h1>
         <SignIn />
       </main>
     </div>
