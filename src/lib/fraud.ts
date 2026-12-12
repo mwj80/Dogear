@@ -206,6 +206,9 @@ export async function creditBack(householdId: string, rewardId: string) {
           SELECT 1 FROM ledger
           WHERE reward_id = ${rewardId}::uuid AND note = 'Gift card canceled after freeze (credit)'
         )
+      -- P358: with the ledger_cancel_credit_once index, a second credit started at the same moment is a conflict and is
+      -- skipped here (so the pot is not raised twice). Without the index this clause never fires (today's behavior).
+      ON CONFLICT DO NOTHING
       RETURNING amount_cents
     )
     UPDATE households

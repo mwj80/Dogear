@@ -178,7 +178,21 @@ export async function rejectRelease(formData: FormData) {
       AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
     RETURNING r.household_id::text AS household_id, r.id::text AS reward_id
   `;
-  const row = rows[0] as { household_id?: string; reward_id?: string } | undefined;
+  let row = rows[0] as { household_id?: string; reward_id?: string } | undefined;
+  // P358: already rejected (a second click, or the first request stopped after the cancel but before the credit): give the
+  // credit again. creditBack credits a reward at most once (its NOT EXISTS check plus the ledger_cancel_credit_once
+  // index for two clicks at the same moment), so this only ever fills in a credit that is missing.
+  if (!row) {
+    const done = await db`
+      SELECT r.household_id::text AS household_id, r.id::text AS reward_id
+      FROM reward_releases rr
+      JOIN rewards r ON r.id = rr.reward_id
+      WHERE rr.id = ${releaseId}::uuid AND rr.status = 'canceled' AND rr.review_result = 'rejected'
+        AND EXISTS (SELECT 1 FROM children oc WHERE oc.id = rr.child_id AND oc.household_id IS NOT NULL)
+      LIMIT 1
+    `;
+    row = done[0] as { household_id?: string; reward_id?: string } | undefined;
+  }
   // Nothing was ordered; what the family spent on the card goes back to its pot.
   if (row?.household_id && row.reward_id) await creditBack(row.household_id, row.reward_id);
   revalidatePath("/admin");
