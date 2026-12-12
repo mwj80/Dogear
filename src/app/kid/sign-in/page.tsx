@@ -97,7 +97,7 @@ export default async function KidSignInPage({
             </>
           ) : (
             <>
-              <h1>Who's reading?</h1>
+              <h1>Who&apos;s reading?</h1>
               <p>Tap your picture.</p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", justifyContent: "center", margin: "1rem 0" }}>
                 {kids.map((k) => (

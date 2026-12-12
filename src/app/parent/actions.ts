@@ -268,25 +268,25 @@ export async function createFinishReward(formData: FormData) {
     goal === "finish" ? "finish_book" : goal === "streak" ? "daily_streak" : "total_pages";
   const base: Record<string, unknown> = goal === "finish" ? {} : goal === "streak" ? { pages, days } : { pages, mode: goal };
   // P92: progress made before the reward existed does not count toward it.
-  if (locAtCreate != null) (base as any).loc_at_create = locAtCreate;
+  if (locAtCreate != null) base.loc_at_create = locAtCreate;
   if (goal === "read") {
     if (scope === "any") {
       const total = await db`
         SELECT COALESCE(SUM(pages), 0)::int AS pages
         FROM page_log WHERE child_id = ${childId}::uuid
       `;
-      (base as any).pages_at_create = Number((total[0] as { pages: number } | undefined)?.pages ?? 0);
+      base.pages_at_create = Number((total[0] as { pages: number } | undefined)?.pages ?? 0);
     } else if (bookId) {
       const total = await db`
         SELECT COALESCE(SUM(pages), 0)::int AS pages
         FROM page_log WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid
       `;
-      (base as any).pages_at_create = Number((total[0] as { pages: number } | undefined)?.pages ?? 0);
+      base.pages_at_create = Number((total[0] as { pages: number } | undefined)?.pages ?? 0);
     }
   }
   if (curated && curated.productId) {
-    (base as any).tremendous_product_id = curated.productId;
-    (base as any).tremendous_amount = curated.amount;
+    base.tremendous_product_id = curated.productId;
+    base.tremendous_amount = curated.amount;
   }
   const criteriaJson = JSON.stringify(base);
 

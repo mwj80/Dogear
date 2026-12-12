@@ -70,13 +70,13 @@ export default async function HomePage() {
       <p>Parents fund rewards. Kids read real books and earn loot.</p>
       <SignedOut>
         <div className="hero-actions">
-          <Link className="btn btn-lg" href="/sign-up">I'm a parent</Link>
-          <Link className="btn btn-lg btn-secondary" href="/kid/sign-in">I'm a kid</Link>
+          <Link className="btn btn-lg" href="/sign-up">I&apos;m a parent</Link>
+          <Link className="btn btn-lg btn-secondary" href="/kid/sign-in">I&apos;m a kid</Link>
         </div>
         <p className="muted">
           <Link href="/kid/create">Teen without a family? Create a teen account</Link>
           {" · "}
-          <Link href="/sign-up?redirect_url=/role">I'm a teacher</Link>
+          <Link href="/sign-up?redirect_url=/role">I&apos;m a teacher</Link>
         </p>
       </SignedOut>
       <SignedIn>
