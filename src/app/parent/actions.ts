@@ -23,7 +23,7 @@ import { hashPin } from "@/lib/kid-auth";
 import { PIN_MESSAGES, pinProblem } from "@/lib/pin";
 import { TIME_ZONE_CHANGE_DAYS, householdTimeZone, timeZoneChangeDateLabel } from "@/lib/family-time-zone";
 import { DEFAULT_TIME_ZONE, safeTimeZone } from "@/lib/today";
-import { USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, claimUsernameProbe, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
+import { NAME_BLOCKED_MESSAGE, USERNAME_MESSAGES, USERNAME_TRIES_MESSAGE, claimUsernameProbe, displayNameProblem, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 import { oneLine } from "@/lib/form-text";
 import { KID_AGE_MESSAGE, parseKidAge } from "@/lib/nine-plus";
 
@@ -44,6 +44,8 @@ export async function createChild(formData: FormData) {
 
   const name = oneLine(formData.get("display_name")).slice(0, 40);
   if (!name) fail("/parent/kid/new", "Name is required");
+  // P348: kids' names are seen by teachers and classmates; the same rude-word check as usernames (new kids only).
+  if (displayNameProblem(name)) fail("/parent/kid/new", NAME_BLOCKED_MESSAGE);
   // P322: the age is optional (3 to 17); blank means unknown, which the shop treats as under 13.
   const kidAge = parseKidAge(formData.get("age"));
   if (!kidAge.ok) fail("/parent/kid/new", KID_AGE_MESSAGE);

@@ -12,6 +12,7 @@ import { markRewardUsed, restoreReward, REWARD_USED_FROZEN_MESSAGE } from "@/lib
 import { isUuid } from "@/lib/ids";
 import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES } from "@/lib/goal-pages";
 import { oneLine } from "@/lib/form-text";
+import { NAME_BLOCKED_MESSAGE, displayNameProblem } from "@/lib/username";
 import { KID_AGE_MESSAGE, kidIsUnder13, parseKidAge } from "@/lib/nine-plus";
 
 const KID_HAS_GIFT_CARDS_MESSAGE =
@@ -37,6 +38,8 @@ export async function renameKid(formData: FormData) {
   if (!childId || !name) fail("/parent/kid/new", "Name is required");
   // P213: an id that is not a uuid is "not found" (it used to reach the database and end in an error page).
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
+  // P348: a rename gets the same rude-word check as a new name. Kids already named are never re-checked.
+  if (displayNameProblem(name)) fail("/parent/kid/new", NAME_BLOCKED_MESSAGE);
   const db = sql();
   await db`
     UPDATE children

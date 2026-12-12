@@ -12,7 +12,7 @@ import { hashPin, setKidSession } from "@/lib/kid-auth";
 import { pinProblem } from "@/lib/pin";
 import { clientIp, claimAttempts } from "@/lib/rate-limit";
 import { MAX_KIDS_PER_HOUSEHOLD } from "@/lib/payout-rules";
-import { isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
+import { displayNameProblem, isUniqueViolation, normalizeUsername, usernameHeld, usernameProblem } from "@/lib/username";
 import { oneLine } from "@/lib/form-text";
 
 const KID_CREATE_PER_IP_PER_DAY = 30;
@@ -41,6 +41,8 @@ export async function createKidAccount(formData: FormData) {
   if (age < 13) {
     redirect("/kid/create?error=young");
   }
+  // P348: the name is shown to teachers and classmates, so it gets the same rude-word check as the username.
+  if (displayNameProblem(name)) redirect("/kid/create?error=nameblocked");
   // Usernames are seen by others (classes, parents); keep real names out of them.
   const uProblem = usernameProblem(usernameRaw, name);
   if (uProblem) redirect(`/kid/create?error=${uProblem}`);
