@@ -23,7 +23,7 @@ import { oneLine } from "@/lib/form-text";
 
 export async function updateRates(formData: FormData) {
   const { userId } = await auth();
-  if (!userId) throw new Error("Not signed in");
+  if (!userId) redirect("/sign-in");
   await requireAdmin();
 
   const raw = String(formData.get("gift_multiplier") ?? "").trim();
