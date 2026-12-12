@@ -1,4 +1,4 @@
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { redirect, unstable_rethrow } from "next/navigation";
 import Link from "next/link";
 import { dismissNotice } from "@/app/kid/[childId]/join-actions";
@@ -6,7 +6,6 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { sql } from "@/lib/db";
 import { ensurePageLog } from "@/lib/page-log";
-import { updateParentName } from "./actions";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { reconcileHouseholdReleases } from "@/lib/reconcile-releases";
 import { activePaidRewardsPassingCheck, processHeldReleases } from "@/lib/check-unlocks";

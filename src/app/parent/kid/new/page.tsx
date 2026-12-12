@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { ParentHeader } from "@/app/parent/header";
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { createChild } from "../../actions";
-import { removeKid, addGameAccount, removeGameAccount, approveGameRequest, rejectGameRequest, toggleShowRewardCodes, renameKid, setDailyGoal, setKidAge } from "../actions";
+import { removeKid, toggleShowRewardCodes, renameKid, setDailyGoal, setKidAge } from "../actions";
 import { toggleSelfPurchase, toggleFullCatalog } from "../../purchase-actions";
 import { MAX_KID_AGE, MIN_KID_AGE, kidIsUnder13 } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
