@@ -861,7 +861,7 @@ export default async function ParentPage({
                                 </span>
                               </p>
                               <ul className="reward-list">
-                                {classItems.map((item) => {
+                                {classItems.map((item, i) => {
                                   const max = Number(item.max_location);
                                   const total = Number(item.total_locations);
                                   const target = Number(item.pages ?? 0);
@@ -877,7 +877,7 @@ export default async function ParentPage({
                                     : target > 0 ? Math.round((Math.min(max, target) / target) * 100) : 0;
                                   return (
                                     <li
-                                      key={`${item.class_name}-${item.title}`}
+                                      key={`${item.class_name}-${item.title}-${i}`}
                                       className={done ? "unlocked" : overdue ? "overdue" : ""}
                                       style={{ marginBottom: "0.5rem" }}
                                     >
@@ -990,7 +990,7 @@ export default async function ParentPage({
                                 : "open";
                             return (
                               <li
-                                key={p.title}
+                                key={p.book_id}
                                 className={bookStatus === "overdue" ? "overdue" : bookStatus === "done" ? "unlocked" : ""}
                               >
                                 {p.title} — {pct}%

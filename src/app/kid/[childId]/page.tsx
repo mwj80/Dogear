@@ -687,7 +687,7 @@ export default async function KidHomePage({
                   </span>
                 </p>
                 <ul className="reward-list">
-                  {classItems.map((assignment) => {
+                  {classItems.map((assignment, i) => {
                     const max = Number(assignment.max_location);
                     const total = Number(assignment.total_locations);
                     const target = Number(assignment.pages ?? 0);
@@ -706,7 +706,7 @@ export default async function KidHomePage({
                       ? bookPercent(max, total)
                       : target > 0 ? Math.round((Math.min(max, target) / target) * 100) : 0;
                     return (
-                      <li key={`${assignment.slug}-${assignment.title}`}>
+                      <li key={`${assignment.slug}-${assignment.title}-${i}`}>
                         {assignment.owned ? (
                           <Link href={`/kid/${kid.id}/book/${assignment.slug}`}>{assignment.title}</Link>
                         ) : (
@@ -926,7 +926,7 @@ export default async function KidHomePage({
                         const due = dueLabel(assignment.due_date, today, done);
                         return (
                           <span
-                            key={`${assignment.class_name}-${assignment.title}`}
+                            key={`${assignment.class_name}-${assignment.title}-${i}`}
                             className={done ? "unlocked" : overdue ? "overdue" : ""}
                           >
                             {i > 0 ? ", " : ""}

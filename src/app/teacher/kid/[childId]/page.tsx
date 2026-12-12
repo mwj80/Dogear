@@ -174,7 +174,7 @@ export default async function TeacherKidPage({
               {overdueCount} overdue
             </span>
           </p>
-          {assignments.map((assignment) => {
+          {assignments.map((assignment, i) => {
             const owns = ownedSet.has(assignment.book_id);
             const max = Number(assignment.max_location);
             const total = Number(assignment.total_locations);
@@ -192,7 +192,7 @@ export default async function TeacherKidPage({
             const due = dueLabel(assignment.due_date, today, done);
             const statusClass = done ? "unlocked" : overdue ? "overdue" : "";
             return (
-              <div key={`${assignment.class_name}-${assignment.title}`} className="progress-row">
+              <div key={`${assignment.class_name}-${assignment.title}-${i}`} className="progress-row">
                 <div className="progress-meta">
                   <span className={statusClass}>
                     {assignment.class_name}: {assignment.title} · {assignment.book_title}

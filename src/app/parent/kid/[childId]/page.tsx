@@ -365,7 +365,7 @@ export default async function KidProgressPage({
                   </span>
                 </p>
                 <ul className="reward-list">
-                  {classItems.map((assignment) => {
+                  {classItems.map((assignment, i) => {
                     const max = Number(assignment.max_location);
                     const total = Number(assignment.total_locations);
                     const target = Number(assignment.pages ?? 0);
@@ -378,7 +378,7 @@ export default async function KidProgressPage({
                     const due = dueLabel(assignment.due_date, today, done);
                     return (
                       <li
-                        key={`${assignment.class_name}-${assignment.title}`}
+                        key={`${assignment.class_name}-${assignment.title}-${i}`}
                         className={done ? "unlocked" : overdue ? "overdue" : ""}
                       >
                         {assignment.title} · {assignment.book_title}
@@ -564,7 +564,7 @@ export default async function KidProgressPage({
                 </p>
                 {bookAssignments.length > 0 && (
                   <ul className="reward-list">
-                    {bookAssignments.map((assignment) => {
+                    {bookAssignments.map((assignment, i) => {
                       const max = Number(assignment.max_location);
                       const total = Number(assignment.total_locations);
                       const target = Number(assignment.pages ?? 0);
@@ -576,7 +576,7 @@ export default async function KidProgressPage({
                       const due = dueLabel(assignment.due_date, today, done);
                       return (
                         <li
-                          key={`${assignment.class_name}-${assignment.title}`}
+                          key={`${assignment.class_name}-${assignment.title}-${i}`}
                           className={done ? "unlocked" : overdue ? "overdue" : ""}
                         >
                           {assignment.class_name}
