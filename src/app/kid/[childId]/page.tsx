@@ -1,7 +1,6 @@
 import { kidSecret } from "@/lib/kid-secret";
 import Link from "next/link";
 import { SubmitButton } from "@/app/submit-button";
-import { requestGameAccount } from "@/app/parent/kid/actions";
 import { joinClassAsKid } from "./join-actions";
 import { hideReward, unhideReward } from "./reward-actions";
 import { signOutKid } from "../sign-in/actions";

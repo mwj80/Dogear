@@ -18,7 +18,7 @@ import { restoreWonDispute } from "@/lib/dispute-restore";
 import { headers } from "next/headers";
 import { currentUser } from "@clerk/nextjs/server";
 import { processHeldReleases, tryOrderRelease } from "@/lib/check-unlocks";
-import { USERNAME_CHANGE_MESSAGES, applyUsernameChange, reasonProblem, releaseUsernameHold } from "@/lib/username";
+import { applyUsernameChange, reasonProblem, releaseUsernameHold } from "@/lib/username";
 import { oneLine } from "@/lib/form-text";
 
 export async function updateRates(formData: FormData) {
