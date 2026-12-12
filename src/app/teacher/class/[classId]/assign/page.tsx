@@ -7,7 +7,7 @@ import { AssignForm } from "./form";
 import { TeacherGutenbergSearch } from "../../../gutenberg-search";
 import { searchNewGutenbergBooks } from "@/lib/gutenberg-import";
 import { shownError } from "@/lib/form-error";
-import { oneLine } from "@/lib/form-text";
+import { clip, oneLine } from "@/lib/form-text";
 
 export default async function AssignPage({
   params,
@@ -18,7 +18,7 @@ export default async function AssignPage({
 }) {
   const query = await searchParams;
   const formError = shownError(query.error, query.es);
-  const q = oneLine(query.q).slice(0, 100);
+  const q = clip(oneLine(query.q), 100); // P401: never cut an emoji in half
   const { classId } = await params;
   if (!isUuid(classId)) notFound();
   const teacher = await requireTeacher();

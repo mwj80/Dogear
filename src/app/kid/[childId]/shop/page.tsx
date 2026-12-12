@@ -12,7 +12,7 @@ import { addOrBuyBook, addCatalogBook } from "@/app/parent/purchase-actions";
 import { shownError } from "@/lib/form-error";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
-import { oneLine } from "@/lib/form-text";
+import { clip, oneLine } from "@/lib/form-text";
 import { FILTERED_SHOP_SLUGS, kidIsUnder13, kidShopNote, shopGenres } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
 
@@ -33,7 +33,7 @@ export default async function KidShopPage({
   const filters = await searchParams;
   // Cap the search at 100 characters, and make % and _ match themselves in the title/author
   // search instead of acting as wildcards.
-  const q = oneLine(filters.q).slice(0, 100);
+  const q = clip(oneLine(filters.q), 100); // P401: never cut an emoji in half
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const terms = localSearchTerms(q).join(" ");
   const genre = String(filters.genre ?? "").trim();

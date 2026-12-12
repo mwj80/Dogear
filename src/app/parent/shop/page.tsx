@@ -15,7 +15,7 @@ import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText, moneyText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
-import { oneLine } from "@/lib/form-text";
+import { clip, oneLine } from "@/lib/form-text";
 import { APP_SHOP_NOTE, FILTERED_SHOP_SLUGS, shopGenres } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
 
@@ -31,7 +31,7 @@ export default async function ParentShopPage({
   const params = await searchParams;
   // Cap the search at 100 characters, and make % and _ match themselves in the title/author
   // search instead of acting as wildcards.
-  const q = oneLine(params.q).slice(0, 100);
+  const q = clip(oneLine(params.q), 100); // P401: never cut an emoji in half
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const terms = localSearchTerms(q).join(" ");
   const genre = String(params.genre ?? "").trim();
