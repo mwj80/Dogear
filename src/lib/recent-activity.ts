@@ -31,6 +31,10 @@ export function activityLabel(kind: string, note: string | null): { label: strin
     if (n.startsWith("Stripe dispute")) return { label: "Card payment disputed", sign: "-" };
     if (n === "Gift card canceled after freeze (credit)") return { label: "Gift card canceled (credited back)", sign: "+" };
     if (n === "Refund shortfall after order failure") return { label: "Gift card order failed (credited back)", sign: "+" };
+    // P391: money put back after a won dispute or a failed refund (the ledger row is negative, so it was shown
+    // unsigned as "Balance adjustment"). These add to the balance.
+    if (n.startsWith("Dispute won, credited back")) return { label: "Card dispute won (credited back)", sign: "+" };
+    if (n.startsWith("Refund failed, credited back")) return { label: "Card refund failed (credited back)", sign: "+" };
     return { label: "Balance adjustment", sign: "" };
   }
   return { label: "Account activity", sign: "" };
