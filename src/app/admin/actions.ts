@@ -1,5 +1,6 @@
 "use server";
 
+import { kidSecret } from "@/lib/kid-secret";
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
@@ -253,7 +254,7 @@ export async function makePinResetCode(_prev: PinResetState, formData: FormData)
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
   for (let i = 0; i < 10; i++) code += alphabet[randomInt(alphabet.length)];
-  const hash = createHmac("sha256", `pinreset:${process.env.KID_AUTH_SECRET ?? ""}`).update(code).digest("hex");
+  const hash = createHmac("sha256", `pinreset:${kidSecret()}`).update(code).digest("hex");
   const made = await db`
     INSERT INTO pin_reset_codes (child_id, code_hash, created_by, expires_at)
     VALUES (${childId}::uuid, ${hash}, ${userId}, now() + interval '24 hours')

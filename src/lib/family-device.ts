@@ -1,3 +1,4 @@
+import { kidSecret } from "./kid-secret";
 import { createHmac, randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import { sql } from "./db";
@@ -37,7 +38,7 @@ export async function pruneRevokedDevices() {
 }
 
 export function deviceTokenHash(token: string) {
-  return createHmac("sha256", `device:${process.env.KID_AUTH_SECRET ?? ""}`).update(token).digest("hex");
+  return createHmac("sha256", `device:${kidSecret()}`).update(token).digest("hex");
 }
 
 export function newDeviceToken() {

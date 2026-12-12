@@ -1,5 +1,6 @@
 "use server";
 
+import { kidSecret } from "@/lib/kid-secret";
 import { createHmac } from "crypto";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -38,7 +39,7 @@ export async function resetPinWithCode(formData: FormData) {
   const childId = (kids[0] as { id: string } | undefined)?.id;
   if (!childId) redirect("/kid/forgot-pin?error=bad");
 
-  const hash = createHmac("sha256", `pinreset:${process.env.KID_AUTH_SECRET ?? ""}`).update(code).digest("hex");
+  const hash = createHmac("sha256", `pinreset:${kidSecret()}`).update(code).digest("hex");
   const used = await db`
     UPDATE pin_reset_codes SET used_at = now()
     WHERE child_id = ${childId}::uuid AND code_hash = ${hash}
