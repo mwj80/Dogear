@@ -22,13 +22,15 @@ import { pruneRevokedDevices, readFamilyDevice } from "@/lib/family-device";
 import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES, dailyGoalPages } from "@/lib/goal-pages";
 import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
+import { robloxPerksEnabled } from "@/lib/roblox-perks";
+import { RobloxPerksCard } from "./roblox-card";
 
 export const metadata = { title: "Kids" };
 
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string }>;
+  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; rbx?: string; rbx_kid?: string; rbx_id?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -395,6 +397,14 @@ export default async function FamilyAdminPage({
                 </button>
               </form>
 
+              {robloxPerksEnabled() && (
+                <RobloxPerksCard
+                  childId={kid.id}
+                  kidName={kid.display_name}
+                  confirmId={params.rbx_kid === kid.id ? params.rbx_id : undefined}
+                  notice={params.kid === kid.id ? params.rbx : undefined}
+                />
+              )}
               {/* Game accounts mothballed — re-enable when automated payouts are ready
               <p className="section-head">Game accounts</p>
               <p className="muted">Usernames and player IDs for future automated reward delivery.</p>

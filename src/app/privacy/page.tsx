@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { publicPageMetadata } from "@/lib/page-meta";
+import { robloxPerksEnabled } from "@/lib/roblox-perks";
 
 export const metadata = publicPageMetadata("/privacy", "Privacy");
 
@@ -43,6 +44,20 @@ export default function PrivacyPage() {
         A parent can enter an optional age for each kid. We use it only to decide which books show in the web shop: kids 13 and older can be allowed to search the full Project Gutenberg catalog, and only when a parent turns that on. Full catalog search is available on the web only, not in the iPhone app, and not for kids under 13. If no age is saved, we treat the kid as under 13. A parent can change or clear the age at any time on the Kids page, and clearing it also turns full catalog search off for that kid.
       </p>
 
+      {robloxPerksEnabled() && (
+        <>
+          <h2>Roblox perks</h2>
+          <p>
+            A parent can choose to link a kid&apos;s Roblox account so the kid gets the pirate hat and bonus levels in the
+            LitLoot game on Roblox. Only a parent can do this, from the parent account, and only after ticking a consent
+            box; a kid cannot link an account. We look up the Roblox username the parent types with Roblox&apos;s public
+            lookup and store the Roblox account number, the username, and when and by which parent account consent was
+            given. We use them only to give the perks: we tell the LitLoot Roblox game that this Roblox account gets the
+            perks, and nothing else about the kid (no name, books, reading or rewards). Unlinking, removing the kid or
+            deleting the account deletes the link and removes the perks from the game.
+          </p>
+        </>
+      )}
       <h2>Deletion</h2>
       <p>
         A parent can delete the account and associated data in the app from Settings, then Delete account. This removes the household, kids, progress, and rewards, and deletes the sign-in account at Clerk. A record of payments, refunds, disputes, and gift cards is kept for fraud prevention and accounting. A teacher can delete their account in the app from the Teacher page, then Delete account. This removes the teacher’s classes, join codes and assignments and deletes the sign-in account at Clerk. Students and their families are not deleted and keep their accounts and reading progress.
