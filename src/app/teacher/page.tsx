@@ -169,7 +169,7 @@ export default async function TeacherPage({
     <main>
       <TeacherHeader dual={teacher.dual} />
       <h1>Teacher</h1>
-      {formError && <div className="warning">{formError}</div>}
+      {formError && <div className="warning" role="alert">{formError}</div>}
       {added && (
         <div className="banner unlocked">{added.title ? <>Assignment {added.title} added.</> : <>Assignment added.</>}</div>
       )}

@@ -55,7 +55,7 @@ export default async function ClassAdminPage({
   return (
     <main>
       <TeacherHeader dual={teacher.dual} />
-      {formError && <div className="warning">{formError}</div>}
+      {formError && <div className="warning" role="alert">{formError}</div>}
       {/* P257: confirmation after "New join code" / "Create join code" (the code itself is only shown below). */}
       {!formError && klass.code && errorParams.joincode === "new" && (
         <p className="unlocked" role="status">New join code is ready. The old code no longer works.</p>

@@ -93,7 +93,7 @@ export default async function EditAssignmentPage({
           <p className="unlocked">Assignment saved.</p>
         </div>
       )}
-      {formError && !saved && <div className="warning">{formError}</div>}
+      {formError && !saved && <div className="warning" role="alert">{formError}</div>}
       <h1>Edit assignment</h1>
       <p className="muted">{assignment.class_name} · {assignment.title}</p>
 
