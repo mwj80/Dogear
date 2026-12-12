@@ -33,11 +33,19 @@ const HARMLESS = [
   "sniggered", "slutsky", "retardant", "retardants", "pussycat", "pussywillow"
 ];
 
+/** P395: real first names and surnames that contain "shit" (Ishita, Harshita, Akshita, Nishita, Shital, Kinoshita ...) were
+ *  refused. Unlike HARMLESS, these count only when the name starts the word and no letter follows it (digits are fine:
+ *  ishita2012), so they cannot hide a rude word next to them (fuckishita, ishitashit, penishita stay refused). */
+const NAME_OK = [
+  "ishita", "nishita", "nishitha", "rishita", "rishitha", "dishita", "vishita", "yashita", "mishita", "kishita", "anishita", "tanishita", "kanishita", "harshita", "harshitha", "akshita", "akshitha", "sakshita", "prakshita", "lakshita", "dakshita", "abhishita", "mahishita", "pushita", "sushita", "ashita", "kashita", "hershita", "kinoshita", "takeshita", "matsushita", "yoshita", "shital", "shitij", "shitanshu", "shitala"
+];
+
 const rx = (w: string) => w.split("").map((c) => c.replace(/[^a-z]/g, "") + "+").join("");
 const STRONG_RE = STRONG.map((w) => new RegExp(rx(w)));
 const WHOLE_RE = new RegExp("^(?:" + WHOLE.map(rx).join("|") + ")$");
 const STRONGEST_RE = STRONGEST.map((w) => new RegExp(rx(w)));
 const HARMLESS_RE = new RegExp(HARMLESS.join("|"), "g");
+const NAME_OK_RE = new RegExp("^(?:" + NAME_OK.join("|") + ")(?![a-z])");
 
 function fold(s: string) {
   return s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
@@ -60,7 +68,7 @@ function words(s: string): string[] {
 
 const lookalike = (w: string) => w.replace(/[013457@$!+]/g, (c) => LOOKALIKE[c]);
 const noDigits = (w: string) => lookalike(w.replace(/[0-9]/g, ""));
-const blank = (w: string) => w.replace(HARMLESS_RE, "#");
+const blank = (w: string) => w.replace(NAME_OK_RE, "#").replace(HARMLESS_RE, "#");
 
 /** True when the text contains a word that should not be in a username or a kid's name. */
 export function hasBlockedWord(text: string): boolean {
