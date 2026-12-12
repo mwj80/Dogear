@@ -179,10 +179,11 @@ export async function removeKid(formData: FormData) {
 export async function addGameAccount(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
-  const providerSelect = String(formData.get("provider") ?? "").trim();
-  const otherLabel = String(formData.get("other_label") ?? "").trim().slice(0, GAME_PROVIDER_MAX);
-  const identifier = oneLine(formData.get("identifier")).slice(0, GAME_IDENTIFIER_MAX);
-  const provider = (providerSelect === "other" ? otherLabel : providerSelect).slice(0, GAME_PROVIDER_MAX);
+  // P400: one line, no control characters (a NUL ends on the error page), and an emoji is never cut in half.
+  const providerSelect = oneLine(formData.get("provider"));
+  const otherLabel = clip(oneLine(formData.get("other_label")), GAME_PROVIDER_MAX).trim();
+  const identifier = clip(oneLine(formData.get("identifier")), GAME_IDENTIFIER_MAX).trim();
+  const provider = clip(providerSelect === "other" ? otherLabel : providerSelect, GAME_PROVIDER_MAX).trim();
   if (!childId || !provider || !identifier) fail("/parent/kid/new", "Pick a game and enter the account name.");
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
 
@@ -253,10 +254,11 @@ export async function removeGameAccount(formData: FormData) {
 export async function requestGameAccount(formData: FormData) {
   const childId = String(formData.get("child_id") ?? "");
   await assertKidAccess(childId);
-  const providerSelect = String(formData.get("provider") ?? "").trim();
-  const otherLabel = String(formData.get("other_label") ?? "").trim().slice(0, GAME_PROVIDER_MAX);
-  const identifier = oneLine(formData.get("identifier")).slice(0, GAME_IDENTIFIER_MAX);
-  const provider = (providerSelect === "other" ? otherLabel : providerSelect).slice(0, GAME_PROVIDER_MAX);
+  // P400: one line, no control characters (a NUL ends on the error page), and an emoji is never cut in half.
+  const providerSelect = oneLine(formData.get("provider"));
+  const otherLabel = clip(oneLine(formData.get("other_label")), GAME_PROVIDER_MAX).trim();
+  const identifier = clip(oneLine(formData.get("identifier")), GAME_IDENTIFIER_MAX).trim();
+  const provider = clip(providerSelect === "other" ? otherLabel : providerSelect, GAME_PROVIDER_MAX).trim();
   // P337: the kid's own form: problems go back to the kid page as a short message (no error page).
   if (!provider || !identifier) redirect(`/kid/${childId}?requested=missing`);
 
