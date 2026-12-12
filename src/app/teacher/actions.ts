@@ -200,7 +200,9 @@ export async function createAssignment(formData: FormData) {
   const chosenBook = String(formData.get("book_id") ?? "");
   const gutenbergId = gutenbergChoiceId(chosenBook);
   let bookId = chosenBook;
-  const title = clip(oneLine(formData.get("title")), 60);
+  // P397 (Matt, Dec 12): a title over 60 characters used to be cut short without a word. It is now refused with the
+  // message below. Length is counted in characters (code points), so an emoji counts as one, like clip keeps it whole.
+  const title = oneLine(formData.get("title"));
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);
@@ -208,7 +210,7 @@ export async function createAssignment(formData: FormData) {
   if (!classId || !bookId || !title) fail(assignBack, "Class, book, and title are required");
   requireUuid(classId, "/teacher", "Class");
   if (!gutenbergId) requireUuid(bookId, assignBack, "Book");
-  if (title.length > 60) fail(assignBack, "Title must be 60 characters or fewer");
+  if ([...title].length > 60) fail(assignBack, "Title must be 60 characters or fewer");
   if (!validDate(due)) fail(assignBack, "Due date must be a real date (YYYY-MM-DD)");
   if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(assignBack, GOAL_PAGES_PROBLEM);
   const db = sql();
@@ -252,7 +254,9 @@ export async function updateAssignment(formData: FormData) {
   const chosenBook = String(formData.get("book_id") ?? "");
   const gutenbergId = gutenbergChoiceId(chosenBook);
   let bookId = chosenBook;
-  const title = clip(oneLine(formData.get("title")), 60);
+  // P397 (Matt, Dec 12): a title over 60 characters used to be cut short without a word. It is now refused with the
+  // message below. Length is counted in characters (code points), so an emoji counts as one, like clip keeps it whole.
+  const title = oneLine(formData.get("title"));
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);
@@ -260,7 +264,7 @@ export async function updateAssignment(formData: FormData) {
   if (!assignmentId || !bookId || !title) fail(editBack, "Assignment, book, and title are required");
   requireUuid(assignmentId, "/teacher", "Assignment");
   if (!gutenbergId) requireUuid(bookId, editBack, "Book");
-  if (title.length > 60) fail(editBack, "Title must be 60 characters or fewer");
+  if ([...title].length > 60) fail(editBack, "Title must be 60 characters or fewer");
   if (!validDate(due)) fail(editBack, "Due date must be a real date (YYYY-MM-DD)");
   if (goal === "pages" && (!Number.isInteger(pages) || pages < 1 || pages > 10000)) fail(editBack, GOAL_PAGES_PROBLEM);
   const db = sql();
