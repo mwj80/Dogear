@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { accountEmail, countUndeliveredCards, listDeliveredCards } from "@/lib/delete-cards";
+import { sql } from "@/lib/db";
 import { deleteAccount } from "./actions";
 import { DeleteForm } from "@/app/delete-form";
 
@@ -34,6 +35,11 @@ export default async function DeleteAccountPage({
   // P332: a leftover balance no longer blocks deleting: it is refunded to the card first.
   // P341: gift cards already marked used no longer block either (their records are archived).
   const blocked = inFlight > 0;
+  // P411: teens who signed up on their own and linked to this family keep their own accounts when this one is deleted.
+  const teenRows = await sql()`
+    SELECT count(*)::int AS n FROM children WHERE household_id = ${household.household_id}::uuid AND linked_at IS NOT NULL
+  `;
+  const linkedTeens = Number((teenRows[0] as { n?: number } | undefined)?.n ?? 0);
 
   return (
     <main style={{ maxWidth: 480, margin: "2rem auto", padding: "0 1rem" }}>
@@ -42,8 +48,15 @@ export default async function DeleteAccountPage({
       </header>
       <h1>Delete account</h1>
       <p>
-        Deleting permanently removes your household, kids, reading progress, and rewards. It is final and cannot be undone. A record of payments, refunds, and gift cards is kept for fraud prevention and accounting.
+        Deleting permanently removes your household, the kids you added, their reading progress, and rewards. It is final and cannot be undone. A record of payments, refunds, and gift cards is kept for fraud prevention and accounting.
       </p>
+      {linkedTeens > 0 && (
+        <div className="card" data-delete-teens="">
+          <p>
+            {linkedTeens === 1 ? "A teen" : `${linkedTeens} teens`} linked to your family will keep their own account, books and reading progress. They will be unlinked from your family, so they no longer use your family&apos;s balance, and the rewards you set for them are removed.
+          </p>
+        </div>
+      )}
       <p>
         Available balance: {money(pot)}. Unredeemed gift cards: {cards.length}.
       </p>

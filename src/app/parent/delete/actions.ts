@@ -7,7 +7,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { accountEmail, countUndeliveredCards, emailCardsBeforeDelete, listDeliveredCards } from "@/lib/delete-cards";
 import { refundLeftoverForDelete, type LeftoverRefundResult } from "@/lib/delete-refund";
-import { removeRobloxPerksBefore } from "@/lib/roblox-perks";
+import { removeRobloxPerksBefore, robloxPerksEnabled } from "@/lib/roblox-perks";
 
 export async function deleteAccount(formData: FormData) {
   const { userId } = await auth();
@@ -112,9 +112,21 @@ export async function deleteAccount(formData: FormData) {
   if (row) {
     // Roblox perks: the family's game entries go before the delete cascades the links away (no-op when the flag is off).
     await removeRobloxPerksBefore({ householdId: household.household_id });
+    // P411: a teen who signed up on their own and was linked to this family keeps their own account (same rule as P409).
+    // Their Roblox link was this parent's consent record, so it ends here (table only exists with the flag on).
+    if (robloxPerksEnabled()) {
+      try {
+        await db`
+          DELETE FROM kid_roblox_links
+          WHERE child_id IN (SELECT id FROM children WHERE household_id = ${household.household_id}::uuid AND linked_at IS NOT NULL)
+        `;
+      } catch (err) {
+        console.error("roblox link cleanup before account delete failed", err instanceof Error ? err.message : err);
+      }
+    }
     // Keep money records for fraud and accounting before the cascade removes them:
     // every ledger row (loads, spends, refunds, disputes, Stripe ids) and every
-    // gift-card release without its link. Kids, progress and rewards are still removed.
+    // gift-card release without its link. Kids the parent added, their progress and rewards are still removed.
     await db.transaction([
       db`
         INSERT INTO money_records_archive (household_id, user_email, clerk_user_id, source, record)
@@ -143,7 +155,29 @@ export async function deleteAccount(formData: FormData) {
         JOIN users u ON u.id = h.parent_user_id
         WHERE u.id = ${row.id}::uuid
       `,
-      // Cascades to household, children, progress, rewards, live ledger, etc.
+      // P411: linked teens are unlinked, not deleted. A gift card record of theirs that is not tied to a reward (rare) is
+      // archived like the rest (code left out) and removed, so no card link is left on an account that outlives the family.
+      // The cards tied to the family's rewards were archived above and go with those rewards.
+      db`
+        INSERT INTO money_records_archive (household_id, user_email, clerk_user_id, source, record)
+        SELECT h.id, u.email, u.clerk_user_id, 'reward_release', to_jsonb(rr) - 'code'
+        FROM reward_releases rr
+        JOIN children c ON c.id = rr.child_id
+        JOIN households h ON h.id = c.household_id
+        JOIN users u ON u.id = h.parent_user_id
+        WHERE u.id = ${row.id}::uuid AND c.linked_at IS NOT NULL AND rr.reward_id IS NULL
+      `,
+      db`
+        DELETE FROM reward_releases
+        WHERE reward_id IS NULL
+          AND child_id IN (SELECT id FROM children WHERE household_id = ${household.household_id}::uuid AND linked_at IS NOT NULL)
+      `,
+      db`
+        UPDATE children
+        SET household_id = NULL, linked_at = NULL, can_self_purchase = false, show_reward_codes = false
+        WHERE household_id = ${household.household_id}::uuid AND linked_at IS NOT NULL
+      `,
+      // Cascades to household, the kids the parent added, progress, rewards, live ledger, etc. (not the unlinked teens)
       db`DELETE FROM users WHERE id = ${row.id}::uuid`
     ]);
   }
