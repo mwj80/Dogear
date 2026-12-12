@@ -126,18 +126,28 @@ export async function claimKid(formData: FormData) {
   const childId = (used[0] as { child_id?: string } | undefined)?.child_id;
   if (!childId) redirect("/parent/classes?claim=bad");
 
+  // P408: the teen also takes the family's time zone (the oldest kid's, the same rule childTimeZone uses), so reading
+  // days stay on the zone the family already uses. A teen account is usually older than the family's kids and has the
+  // New York default, so before this a linked teen became the "oldest kid" and moved every kid's reading days to New
+  // York (and a family that had just saved its zone could not change it back for 30 days). A family with no kids yet
+  // keeps the teen's zone. The teen's previous zone is returned so the over-the-cap undo below can put it back.
   const moved = await db`
-    UPDATE children
-    SET household_id = ${hid}::uuid, linked_at = now()
-    WHERE id = ${childId}::uuid AND household_id IS NULL
-    RETURNING display_name
+    UPDATE children c
+    SET household_id = ${hid}::uuid, linked_at = now(),
+        timezone = COALESCE(
+          (SELECT o.timezone FROM children o WHERE o.household_id = ${hid}::uuid ORDER BY o.created_at, o.id LIMIT 1),
+          c.timezone
+        )
+    FROM (SELECT id, timezone AS prev_timezone FROM children WHERE id = ${childId}::uuid) prev
+    WHERE c.id = ${childId}::uuid AND c.household_id IS NULL AND prev.id = c.id
+    RETURNING c.display_name, prev.prev_timezone
   `;
-  const kid = moved[0] as { display_name: string } | undefined;
+  const kid = moved[0] as { display_name: string; prev_timezone: string | null } | undefined;
   if (!kid) redirect("/parent/classes?claim=bad");
 
   const after = await db`SELECT count(*)::int AS n FROM children WHERE household_id = ${hid}::uuid`;
   if (Number((after[0] as { n: number } | undefined)?.n ?? 0) > MAX_KIDS_PER_HOUSEHOLD) {
-    await db`UPDATE children SET household_id = NULL, linked_at = NULL WHERE id = ${childId}::uuid AND household_id = ${hid}::uuid`;
+    await db`UPDATE children SET household_id = NULL, linked_at = NULL, timezone = ${kid.prev_timezone} WHERE id = ${childId}::uuid AND household_id = ${hid}::uuid`;
     await db`UPDATE parent_link_codes SET used_at = NULL, used_by_household = NULL WHERE code_hash = ${hash}`;
     redirect("/parent/classes?claim=full");
   }
