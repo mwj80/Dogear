@@ -168,7 +168,7 @@ export default async function KidProgressPage({
   ];
 
   const assignments = (await db`
-    SELECT cl.name AS class_name, a.title, a.criteria_type,
+    SELECT cl.id::text AS class_id, cl.name AS class_name, a.title, a.criteria_type,
            (a.criteria_json->>'pages')::int AS pages,
            a.due_date::text AS due_date,
            a.book_id::text AS book_id, b.title AS book_title,
@@ -182,6 +182,7 @@ export default async function KidProgressPage({
     WHERE e.child_id = ${kid.id}::uuid
     ORDER BY a.due_date NULLS LAST, a.created_at
   `) as {
+    class_id: string;
     class_name: string;
     title: string;
     criteria_type: string;
@@ -292,9 +293,11 @@ export default async function KidProgressPage({
     : allDone
       ? "done"
       : "open";
-  const classNames = [...new Set(assignments.map((a) => a.class_name))];
-  const classStatuses = classNames.map((name) => {
-    const rows = assignments.filter((a) => a.class_name === name);
+  // P364: classes are told apart by id, not name (two classes called "Reading" used to merge into one group).
+  const classIds = [...new Set(assignments.map((a) => a.class_id))];
+  const classStatuses = classIds.map((id) => {
+    const rows = assignments.filter((a) => a.class_id === id);
+    const name = rows[0]?.class_name ?? "";
     let classOverdue = 0;
     let classDone = rows.length > 0;
     for (const assignment of rows) {
@@ -313,7 +316,7 @@ export default async function KidProgressPage({
       : classDone
         ? "done"
         : "open";
-    return { name, status, overdue: classOverdue, assignments: rows.length };
+    return { id, name, status, overdue: classOverdue, assignments: rows.length };
   });
 
   const missing = await missingBookAlerts(household.household_id, kid.id);
@@ -346,13 +349,14 @@ export default async function KidProgressPage({
       {assignments.length > 0 && (
         <div className="card">
           <h2>Classes</h2>
-          {[...new Set(assignments.map((a) => a.class_name))].map((className) => {
-            const classItems = assignments.filter((a) => a.class_name === className);
-            const summary = classStatuses.find((k) => k.name === className);
+          {classIds.map((classId) => {
+            const classItems = assignments.filter((a) => a.class_id === classId);
+            const className = classItems[0]?.class_name ?? "";
+            const summary = classStatuses.find((k) => k.id === classId);
             const classStatus = summary?.status ?? "open";
             const classOverdue = summary?.overdue ?? 0;
             return (
-              <div key={className}>
+              <div key={classId}>
                 <p className={`group-head${classStatus === "overdue" ? " overdue" : classStatus === "done" ? " unlocked" : ""}`}>
                   {className}
                   <span className={`count${classOverdue > 0 ? " overdue" : " unlocked"}`}>

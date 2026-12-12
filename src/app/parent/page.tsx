@@ -164,6 +164,7 @@ export default async function ParentPage({
   let log: { child_id: string; day: string; pages: number }[] = [];
   let classes: {
     child_id: string;
+    class_id: string;
     class_name: string;
     title: string;
     book_id: string;
@@ -295,7 +296,7 @@ export default async function ParentPage({
       GROUP BY pl.child_id, pl.day
     `) as typeof log;
     classes = (await db`
-      SELECT e.child_id::text AS child_id, cl.name AS class_name, a.title,
+      SELECT e.child_id::text AS child_id, cl.id::text AS class_id, cl.name AS class_name, a.title,
              a.book_id::text AS book_id,
              b.title AS book_title, a.criteria_type,
              (a.criteria_json->>'pages')::int AS pages,
@@ -831,8 +832,10 @@ export default async function ParentPage({
                     {kidClasses.length > 0 && (
                       <>
                         <p className="section-head">Classes</p>
-                        {[...new Set(kidClasses.map((item) => item.class_name))].map((className) => {
-                          const classItems = kidClasses.filter((item) => item.class_name === className);
+                        {/* P364: one group per class id (same-named classes stay separate). */}
+                        {[...new Set(kidClasses.map((item) => item.class_id))].map((classId) => {
+                          const classItems = kidClasses.filter((item) => item.class_id === classId);
+                          const className = classItems[0]?.class_name ?? "";
                           let classOverdue = 0;
                           let classDone = classItems.length > 0;
                           for (const item of classItems) {
@@ -849,7 +852,7 @@ export default async function ParentPage({
                           const classStatus: "overdue" | "done" | "open" =
                             classOverdue > 0 ? "overdue" : classDone ? "done" : "open";
                           return (
-                            <div key={className}>
+                            <div key={classId}>
                               <p className={`group-head${classStatus === "overdue" ? " overdue" : classStatus === "done" ? " unlocked" : ""}`}>
                                 {className}
                                 <span className={`count${classOverdue > 0 ? " overdue" : " unlocked"}`}>
