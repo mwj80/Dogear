@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import { sendEmail } from "./email";
 import { cancelTremendousReward } from "./tremendous";
+import { adminAlertEmails } from "./config-safety";
 
 /** Shown on the parent dashboard and Add funds page when the household is frozen.
  *  Never include frozen_reason or Stripe ids: those are for admins only. */
@@ -47,10 +48,7 @@ export async function isHouseholdPotNegative(householdId: string) {
 }
 
 function adminEmails() {
-  return (process.env.ADMIN_EMAILS || "")
-    .split(",")
-    .map((e) => e.trim())
-    .filter(Boolean);
+  return adminAlertEmails();
 }
 
 /** P277: the freeze reason a refund of spent money writes. restoreFailedRefund unfreezes only on this exact reason. */

@@ -3,13 +3,14 @@ import { findTremendousOrder } from "./tremendous";
 import { cancelIfFrozen } from "./fraud";
 import { sendEmail } from "./email";
 import { sendCardReadyEmail } from "./card-ready-email";
+import { adminAlertEmails } from "./config-safety";
 
 /** P336: a card left in 'ordering' this long after its order attempt was stamped (ordered_at) is stuck: the process
  *  died during or after the Tremendous call. */
 const STUCK_ORDERING_MINUTES = 10;
 
 function adminEmails() {
-  return (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
+  return adminAlertEmails();
 }
 
 /** Recover stuck gift-card releases for one household by looking up existing

@@ -2,6 +2,7 @@ import { sql } from "./db";
 import { sendEmail } from "./email";
 import { freezeHousehold } from "./fraud";
 import { stripe } from "./stripe";
+import { adminAlertEmails } from "./config-safety";
 
 /**
  * P108 (M6): when a household is frozen for a dispute or early fraud warning, the card that
@@ -16,10 +17,7 @@ import { stripe } from "./stripe";
 const MAX_FREEZE = 20;
 
 function adminEmails() {
-  return (process.env.ADMIN_EMAILS || "")
-    .split(",")
-    .map((e) => e.trim())
-    .filter(Boolean);
+  return adminAlertEmails();
 }
 
 /** Fingerprint of the card that paid a Checkout session: stored on the ledger, else asked from Stripe. */

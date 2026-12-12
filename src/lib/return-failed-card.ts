@@ -2,6 +2,7 @@ import { sql } from "./db";
 import { findTremendousOrder } from "./tremendous";
 import { creditBack, isHouseholdFrozen } from "./fraud";
 import { sendEmail } from "./email";
+import { adminAlertEmails } from "./config-safety";
 
 /**
  * P342: a parent gives up on a gift card that couldn't be created and gets its cost back in the family balance.
@@ -31,7 +32,7 @@ export const RETURN_MESSAGES: Record<Exclude<ReturnResult, { ok: true }>["reason
 };
 
 function adminEmails() {
-  return (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
+  return adminAlertEmails();
 }
 
 async function creditedCents(rewardId: string) {
