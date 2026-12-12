@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { publicPageMetadata } from "@/lib/page-meta";
 
-export const metadata = { title: "Support" };
+export const metadata = publicPageMetadata("/support", "Support");
 
 export default function SupportPage() {
   return (

@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { publicPageMetadata } from "@/lib/page-meta";
 
-export const metadata = { title: "Privacy" };
+export const metadata = publicPageMetadata("/privacy", "Privacy");
 
 export default function PrivacyPage() {
   return (
