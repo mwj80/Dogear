@@ -40,12 +40,24 @@ const NAME_OK = [
   "ishita", "nishita", "nishitha", "rishita", "rishitha", "dishita", "vishita", "yashita", "mishita", "kishita", "anishita", "tanishita", "kanishita", "harshita", "harshitha", "akshita", "akshitha", "sakshita", "prakshita", "lakshita", "dakshita", "abhishita", "mahishita", "pushita", "sushita", "ashita", "kashita", "hershita", "kinoshita", "takeshita", "matsushita", "yoshita", "shital", "shitij", "shitanshu", "shitala"
 ];
 
+/** P396 (Matt, Dec 12): Thai given names that start with "Porn" (Pornthip, Pornpimol, Pornchai ...) were refused
+ *  because they start with "porn". Same rule as NAME_OK: the name must start the word and no letter may follow it
+ *  (digits are fine: pornthip2012), so pornhub, xporn, pornporn and pornthipporn stay refused. */
+const THAI_PORN_OK = [
+  "pornthip", "pornpimol", "pornchai", "pornsak", "pornpan", "pornwan", "pornsiri", "pornthep", "pornthida", "pornnapa", "pornpimon", "pornpim", "pornpen", "pornpat", "pornpipat", "pornprom", "pornpun", "pornrat", "pornruthai", "pornphat", "pornpailin", "pornpas", "pornphan", "pornpawee", "pornprapa", "pornchanok", "pornchita", "pornlapas", "pornpisut"
+];
+/** P396 (Matt, Dec 12): the surnames Cumming(s), Raper and Cuntz were refused. These count only as a whole word with
+ *  nothing after it, not even digits, so cumming69, raper69 and cuntz69 stay refused. */
+const SURNAME_OK = ["cumming", "cummings", "raper", "cuntz"];
+
 const rx = (w: string) => w.split("").map((c) => c.replace(/[^a-z]/g, "") + "+").join("");
 const STRONG_RE = STRONG.map((w) => new RegExp(rx(w)));
 const WHOLE_RE = new RegExp("^(?:" + WHOLE.map(rx).join("|") + ")$");
 const STRONGEST_RE = STRONGEST.map((w) => new RegExp(rx(w)));
 const HARMLESS_RE = new RegExp(HARMLESS.join("|"), "g");
 const NAME_OK_RE = new RegExp("^(?:" + NAME_OK.join("|") + ")(?![a-z])");
+const THAI_PORN_OK_RE = new RegExp("^(?:" + THAI_PORN_OK.join("|") + ")(?![a-z])");
+const SURNAME_OK_RE = new RegExp("^(?:" + SURNAME_OK.join("|") + ")$");
 
 function fold(s: string) {
   return s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
@@ -68,7 +80,9 @@ function words(s: string): string[] {
 
 const lookalike = (w: string) => w.replace(/[013457@$!+]/g, (c) => LOOKALIKE[c]);
 const noDigits = (w: string) => lookalike(w.replace(/[0-9]/g, ""));
-const blank = (w: string) => w.replace(NAME_OK_RE, "#").replace(HARMLESS_RE, "#");
+// P396: blanking runs on the look-alike and the no-digit forms of a word, so an allowed surname is blanked only when the
+// word as typed (w, passed as typed) has no digits either: cuntz69 and raper69 stay refused.
+const blank = (w: string, typed = w) => w.replace(NAME_OK_RE, "#").replace(THAI_PORN_OK_RE, "#").replace(SURNAME_OK_RE.test(typed) ? SURNAME_OK_RE : /$^/, "#").replace(HARMLESS_RE, "#");
 
 /** True when the text contains a word that should not be in a username or a kid's name. */
 export function hasBlockedWord(text: string): boolean {
@@ -76,13 +90,16 @@ export function hasBlockedWord(text: string): boolean {
   for (const w of ws) {
     for (const v of new Set([lookalike(w), noDigits(w)])) {
       if (!v) continue;
-      if (WHOLE_RE.test(v)) return true;
-      const b = blank(v);
+      // P396: an allowed surname (Cumming, Raper) is also on the whole-word rude list, so it skips that test.
+      if (WHOLE_RE.test(v) && !SURNAME_OK_RE.test(w)) return true;
+      const b = blank(v, w);
       if (STRONG_RE.some((r) => r.test(b))) return true;
     }
   }
   if (ws.length > 1) {
-    const joined = blank(lookalike(ws.join("")));
+    // P396: an allowed surname is blanked as its own word before the words are joined, so "Ann Cuntz" passes while a split
+    // "cunt z" (joined "cuntz") is still refused.
+    const joined = blank(lookalike(ws.map((x) => (SURNAME_OK_RE.test(x) ? "#" : x)).join("")), "");
     if (STRONGEST_RE.some((r) => r.test(joined))) return true;
   }
   return false;
