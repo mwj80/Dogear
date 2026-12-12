@@ -8,7 +8,7 @@ let ready: Promise<void> | null = null;
  * Newest migration in db/migrations that this build needs (0001_baseline = 1). Raise it together with a new
  * db/migrations/000N_*.sql file, and apply that file to the database BEFORE the code that needs it is pushed.
  */
-export const EXPECTED_SCHEMA_VERSION = 1;
+export const EXPECTED_SCHEMA_VERSION = 2; // P358: 0002_ledger_credit_once
 
 /**
  * The schema version the database has recorded (0 = no schema_version table yet, or no rows). One cheap read.
@@ -570,6 +570,17 @@ async function apply(db: ReturnType<typeof sql>) {
   // table is left in place.
   // P234: family book ownership (family_books, the free-book counter, and where each shelf row came from).
   await ensureFamilyBooksSchema(db);
+  // P358 (= db/migrations/0002): one cancel credit per reward. Never allowed to stop the app: if old duplicate rows ever
+  // made the index impossible, creditBack still works (its NOT EXISTS check is unchanged), so log and go on.
+  try {
+    await db`
+      CREATE UNIQUE INDEX IF NOT EXISTS ledger_cancel_credit_once
+      ON ledger (reward_id)
+      WHERE note = 'Gift card canceled after freeze (credit)' AND reward_id IS NOT NULL
+    `;
+  } catch (e) {
+    console.error("ledger_cancel_credit_once index not created", e instanceof Error ? e.message : e);
+  }
 }
 
 export function ensureSchema() {
