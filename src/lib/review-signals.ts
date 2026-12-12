@@ -168,7 +168,7 @@ export function buildReview(i: ReviewInput): Review {
   const rd: Signal[] = [];
   rd.push({
     label: "Pages credited",
-    text: i.reward.creditedPages != null ? `${i.reward.creditedPages} pages credited toward this reward. Goal: ${i.reward.goalLabel}.` : `Goal: ${i.reward.goalLabel}. Pages credited are not tracked for this goal type.`,
+    text: i.reward.creditedPages != null ? `${countText(i.reward.creditedPages, "page")} credited toward this reward. Goal: ${i.reward.goalLabel}.` : `Goal: ${i.reward.goalLabel}. Pages credited are not tracked for this goal type.`,
     flag: "info"
   });
   if (i.reward.unlockedAt) {
