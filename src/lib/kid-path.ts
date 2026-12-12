@@ -23,7 +23,9 @@ export function safeKidPath(childId: string, next: string) {
  * /kid/<uuid>/book/<slug> with a plain slug. Anything else (absolute address, //host, backslash, "..", @, query,
  * another kid's path, /parent, ...) gives "" and the usual dashboard.
  */
-const BOOK_PATH = /^\/kid\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/book\/[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/i;
+// P360: the kid's shop (/kid/<uuid>/shop, exactly) is carried the same way; before, a signed-out kid opening the shop
+// landed on the dashboard after signing in.
+const BOOK_PATH = /^\/kid\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(?:book\/[A-Za-z0-9][A-Za-z0-9._-]{0,120}|shop)$/i;
 
 /** The book path in `raw` if it is a safe book page address (of any kid), else "". Used to carry `next` between the
  *  sign-in forms; who may follow it is still decided by safeKidPath once the kid is known. */
@@ -43,6 +45,7 @@ export function carriedNextQuery(raw: unknown) {
 /** The sign-in address for a kid who has no session: carries the requested book page only when it belongs to this kid. */
 export function kidSignInUrl(childId: string, requestedPath: unknown) {
   const p = carriedBookPath(requestedPath);
-  const dest = p && p.toLowerCase().startsWith(`/kid/${childId.toLowerCase()}/book/`) ? p : `/kid/${childId}`;
+  const own = `/kid/${childId.toLowerCase()}/`;
+  const dest = p && (p.toLowerCase().startsWith(own + "book/") || p.toLowerCase() === own + "shop") ? p : `/kid/${childId}`;
   return `/kid/sign-in?next=${encodeURIComponent(dest)}`;
 }
