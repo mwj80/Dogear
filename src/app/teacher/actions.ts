@@ -16,7 +16,7 @@ import { classKidIds, endClassBooks, grantFreeAssignmentBooks, grantFreeBookToCl
 import { requestFromApp } from "@/lib/nine-plus-server";
 import { gutenbergChoiceId, importGutenbergBook } from "@/lib/gutenberg-import";
 import { userImportKey } from "@/lib/import-cap";
-import { oneLine } from "@/lib/form-text";
+import { clip, oneLine } from "@/lib/form-text";
 
 function requireUuid(value: string, back: string, label: string) {
   if (!isUuid(value)) fail(back, `${label} is not valid`);
@@ -65,7 +65,7 @@ const MAX_ASSIGNMENTS_PER_CLASS = 100;
 
 export async function createClass(formData: FormData) {
   const teacher = await teacherOfUser();
-  const name = oneLine(formData.get("name")).slice(0, 40);
+  const name = clip(oneLine(formData.get("name")), 40);
   if (!name) fail("/teacher/class/new", "Class name is required");
   await ensureSchema();
   const db = sql();
@@ -108,7 +108,7 @@ export async function createClass(formData: FormData) {
 export async function renameClass(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
-  const name = oneLine(formData.get("name")).slice(0, 40);
+  const name = clip(oneLine(formData.get("name")), 40);
   if (!classId || !name) fail("/teacher", "Class and name are required");
   requireUuid(classId, "/teacher", "Class");
   const db = sql();
@@ -200,7 +200,7 @@ export async function createAssignment(formData: FormData) {
   const chosenBook = String(formData.get("book_id") ?? "");
   const gutenbergId = gutenbergChoiceId(chosenBook);
   let bookId = chosenBook;
-  const title = oneLine(formData.get("title")).slice(0, 60);
+  const title = clip(oneLine(formData.get("title")), 60);
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);
@@ -252,7 +252,7 @@ export async function updateAssignment(formData: FormData) {
   const chosenBook = String(formData.get("book_id") ?? "");
   const gutenbergId = gutenbergChoiceId(chosenBook);
   let bookId = chosenBook;
-  const title = oneLine(formData.get("title")).slice(0, 60);
+  const title = clip(oneLine(formData.get("title")), 60);
   const goal = String(formData.get("goal") ?? "finish");
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);

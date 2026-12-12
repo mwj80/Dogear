@@ -11,7 +11,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { markRewardUsed, restoreReward, REWARD_USED_FROZEN_MESSAGE } from "@/lib/reward-used";
 import { isUuid } from "@/lib/ids";
 import { MAX_DAILY_GOAL_PAGES, MIN_DAILY_GOAL_PAGES } from "@/lib/goal-pages";
-import { oneLine } from "@/lib/form-text";
+import { clip, oneLine } from "@/lib/form-text";
 import { NAME_BLOCKED_MESSAGE, displayNameProblem } from "@/lib/username";
 import { KID_AGE_MESSAGE, kidIsUnder13, parseKidAge } from "@/lib/nine-plus";
 
@@ -34,7 +34,7 @@ async function householdOfUser() {
 export async function renameKid(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
-  const name = oneLine(formData.get("display_name")).slice(0, 40);
+  const name = clip(oneLine(formData.get("display_name")), 40);
   if (!childId || !name) fail("/parent/kid/new", "Name is required");
   // P213: an id that is not a uuid is "not found" (it used to reach the database and end in an error page).
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
