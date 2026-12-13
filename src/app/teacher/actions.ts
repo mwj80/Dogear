@@ -424,10 +424,11 @@ export async function joinClassByCode(formData: FormData) {
     redirect("/parent/classes?join=bad");
   }
   const kid = kids[0] as { id: string; display_name: string };
-  await db`
+  const added = await db`
     INSERT INTO enrollments (class_id, child_id)
     VALUES (${klass.id}::uuid, ${kid.id}::uuid)
     ON CONFLICT DO NOTHING
+    RETURNING class_id
   `;
   await grantFreeAssignmentBooks(kid.id, klass.id);
   revalidatePath("/teacher");
@@ -435,5 +436,6 @@ export async function joinClassByCode(formData: FormData) {
   revalidatePath("/kid");
   revalidatePath("/parent/classes");
   // P202: the classes page looks the class and kid up from these ids (this family's kid, enrolled in that class).
-  redirect(`/parent/classes?join=ok&class=${klass.id}&kid=${kid.id}`);
+  // P430: a kid who was already in the class is told so, instead of "Enrolled" (like P424 on Kid Home).
+  redirect(`/parent/classes?join=${added[0] ? "ok" : "already"}&class=${klass.id}&kid=${kid.id}`);
 }

@@ -71,6 +71,8 @@ export default async function ClassesPage({
   const joinBanner =
     join === "ok"
       ? `Enrolled ${claimedName || "kid"} in ${joinedClass || "the class"}.`
+      : join === "already"
+        ? `${claimedName || "Your kid"} is already in ${joinedClass || "that class"}.`
       : join === "bad"
         ? "That class code was not found."
         : join === "missing"
@@ -112,8 +114,8 @@ export default async function ClassesPage({
       </p>
 
       {joinBanner && (
-        <div className="card" style={{ borderColor: join === "ok" ? "#2e7d32" : "#c62828" }}>
-          <p className={join === "ok" ? "unlocked" : "overdue"} role={join === "ok" ? "status" : "alert"}>{joinBanner}</p>
+        <div className="card" style={{ borderColor: join === "ok" || join === "already" ? "#2e7d32" : "#c62828" }}>
+          <p className={join === "ok" || join === "already" ? "unlocked" : "overdue"} role={join === "ok" || join === "already" ? "status" : "alert"}>{joinBanner}</p>
         </div>
       )}
       {leftBanner && (
