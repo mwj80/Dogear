@@ -34,7 +34,12 @@ export default async function TeacherDeletePage({
         Deleting permanently removes your teacher account: your {counts.classes} class{counts.classes === 1 ? "" : "es"} and join codes, your {counts.assignments} assignment{counts.assignments === 1 ? "" : "s"}, and your sign-in. It cannot be undone.
       </p>
       <p>
-        Your {counts.students} student{counts.students === 1 ? "" : "s"} are not deleted. They and their families keep their accounts, reading progress, balances and rewards. They just leave your classes, and books you assigned that their family does not own leave their shelf (their reading progress is kept).
+        {/* P421: "Your 1 student are not deleted" read wrong; one student now reads "is" and "their family". */}
+        {counts.students === 1 ? (
+          <>Your 1 student is not deleted. They and their family keep their account, reading progress, balance and rewards. They just leave your classes, and books you assigned that their family does not own leave their shelf (their reading progress is kept).</>
+        ) : (
+          <>Your {counts.students} students are not deleted. They and their families keep their accounts, reading progress, balances and rewards. They just leave your classes, and books you assigned that their family does not own leave their shelf (their reading progress is kept).</>
+        )}
       </p>
       {isParent && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-teacher-parent="">
