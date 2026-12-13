@@ -99,6 +99,8 @@ export default async function FamilyAdminPage({
   const banner =
     params.gone === "unlinked"
       ? "Teen unlinked. They keep their own account, books and reading progress, and your balance and history are unchanged."
+      : params.gone === "removed"
+      ? "Kid removed."
       : params.age === "saved"
       ? `Saved ${changedName || "kid"}'s age.`
       : params.avatar === "set"

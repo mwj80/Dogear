@@ -252,7 +252,8 @@ export async function removeKid(formData: FormData) {
   revalidatePath("/parent");
   revalidatePath("/kid");
   revalidatePath("/parent/kid/new");
-  redirect("/parent/kid/new");
+  // P434: confirm it, like "Teen unlinked." (only a fixed word travels in the URL).
+  redirect("/parent/kid/new?gone=removed");
 }
 
 export async function addGameAccount(formData: FormData) {
