@@ -256,6 +256,10 @@ async function queueRelease(reward: RewardRow, childId: string) {
   `;
   const releaseId = (inserted[0] as { id?: string } | undefined)?.id;
   if (releaseId && status === "held") await tryOrderRelease(releaseId);
+  // 365: a freeze can land after the unlock check read "not frozen" and after the freeze's own cancel pass, but before this
+  // release row existed. A held card is covered by tryOrderRelease (P192). An awaiting_funds or failed one is not, so run the
+  // same cancel pass here: it is a no-op unless the family is frozen, and it credits the reward's spend back (once).
+  else if (releaseId) await cancelIfFrozen(reward.household_id);
 }
 
 type HoldReason = "frozen" | "first_review" | "review" | "clearing" | "load_review" | "daily_cap" | "weekly_cap" | "new_family_cap" | "site_cap";
