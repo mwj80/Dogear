@@ -200,6 +200,15 @@ export default async function TeacherKidPage({
         </div>
       )}
 
+      {/* P431: with no assignments in this teacher's classes the Assignments card used to vanish with no word
+          (the dashboard and, since P425, the parent page say so). */}
+      {assignments.length === 0 && (
+        <div className="card">
+          <h2>Assignments</h2>
+          <p className="muted">No assignments yet.</p>
+        </div>
+      )}
+
       <div className="card">
         <h2>This week</h2>
         <div className="week">
