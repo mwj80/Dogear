@@ -41,14 +41,14 @@ export default async function BookPage({
   await ensureClassics();
 
   const kids = await db`
-    SELECT id, display_name, COALESCE(can_self_purchase, false) AS can_self_purchase
+    SELECT id, display_name, COALESCE(can_self_purchase, false) AS can_self_purchase, household_id
     FROM children WHERE id = ${childId}::uuid LIMIT 1
   `;
   const books = await db`
     SELECT id, title, author, epub_path, cover_url, teaser FROM books WHERE slug = ${slug} LIMIT 1
   `;
   if (!kids[0] || !books[0]) notFound();
-  const kid = kids[0] as { id: string; display_name: string; can_self_purchase: boolean };
+  const kid = kids[0] as { id: string; display_name: string; can_self_purchase: boolean; household_id: string | null };
 
   const owned = await db`
     SELECT 1 FROM kid_books WHERE child_id = ${childId}::uuid AND book_id = ${books[0].id}::uuid LIMIT 1
@@ -61,6 +61,10 @@ export default async function BookPage({
         </header>
         <h1>Not on your reader</h1>
         <p>This book is not on your reader yet. Ask a parent to add or buy it, or buy it yourself if you have permission.</p>
+        {/* P422 (Matt, Dec 13): a teen with no linked parent is pointed to the Link to a parent card on Kid Home. */}
+        {!kid.household_id && (
+          <p className="muted">No parent linked yet? Tap “Link to a parent” on <Link href={`/kid/${childId}`}>your home page</Link> first.</p>
+        )}
         {kid.can_self_purchase && (
           <p>
             <Link href={`/kid/${childId}/shop`}>Shop for books</Link>

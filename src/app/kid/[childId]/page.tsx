@@ -722,7 +722,11 @@ export default async function KidHomePage({
                               </Link>
                             </>
                           ) : (
-                            <span className="muted"> · Not on your reader — ask a parent to add this book.</span>
+                            <span className="muted">
+                              {" · Not on your reader — ask a parent to add this book."}
+                              {/* P422 (Matt, Dec 13): a teen with no linked parent is pointed to the Link to a parent card above. */}
+                              {!kid.household_id && " No parent linked yet? Tap “Link to a parent” above first."}
+                            </span>
                           )
                         )}
                         {due ? ` · ${due}` : ""}
