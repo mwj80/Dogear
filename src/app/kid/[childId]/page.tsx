@@ -491,7 +491,8 @@ export default async function KidHomePage({
       )}
 
       {isOwnSession && kid.username && !kid.household_id && (
-        <details style={{ marginBottom: "0.5rem" }}>
+        // P420: open after a username save, so "Username saved." or the reason it failed is seen (like Change my PIN).
+        <details open={!!query.uname} style={{ marginBottom: "0.5rem" }}>
           <summary className="btn btn-secondary kid-setting-toggle">
             Change my username
           </summary>
