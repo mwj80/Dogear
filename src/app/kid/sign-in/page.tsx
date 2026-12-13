@@ -130,6 +130,9 @@ export default async function KidSignInPage({
           ? "Too many tries. This account is locked for an hour."
           : params.error === "locked24"
             ? "Too many tries today. This account is locked for 24 hours. Ask a grown-up for help."
+          // P429: a picture-and-PIN sign-in whose remembered-device cookie was gone landed here with no word.
+          : params.error === "device"
+            ? "This device isn't remembered anymore. Sign in with your username and PIN."
           : null;
 
   return (
