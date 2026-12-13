@@ -193,6 +193,15 @@ export default async function KidProgressPage({
     max_location: number;
     total_locations: number;
   }[];
+  // P425: a class the kid is in that has no assignments yet was missing here (only classes with assignments were
+  // listed), the same gap P130 closed on Kid Home. Told apart by id, like P363/P364.
+  const enrolledClasses = (await db`
+    SELECT cl.id::text AS class_id, cl.name AS class_name
+    FROM enrollments e JOIN classes cl ON cl.id = e.class_id
+    WHERE e.child_id = ${kid.id}::uuid
+    ORDER BY cl.name, cl.id
+  `) as { class_id: string; class_name: string }[];
+  const emptyClasses = enrolledClasses.filter((c) => !assignments.some((a) => a.class_id === c.class_id));
 
   const rewards = (await db`
     SELECT r.id, r.face_value, r.status, r.criteria_type, r.scope, r.cost_cents, r.reward_type,
@@ -337,7 +346,7 @@ export default async function KidProgressPage({
       <PriorityAlerts alerts={alerts} />
       <p>Colored days met the goal. A green dot is finished. A red dot is overdue.</p>
 
-      {assignments.length > 0 && (
+      {(assignments.length > 0 || emptyClasses.length > 0) && (
         <div className="card">
           <h2>Classes</h2>
           {classIds.map((classId) => {
@@ -381,6 +390,15 @@ export default async function KidProgressPage({
               </div>
             );
           })}
+          {emptyClasses.length > 0 && (
+            <ul className="reward-list">
+              {emptyClasses.map((c) => (
+                <li key={c.class_id}>
+                  {c.class_name} <span className="muted">· no assignments yet</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
