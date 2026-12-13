@@ -37,7 +37,7 @@ function dueLabel(due: string | null, today: string, done: boolean) {
 export default async function TeacherPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; es?: string; added?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; added?: string; removed?: string }>;
 }) {
   const params = await searchParams;
   const formError = shownError(params.error, params.es);
@@ -142,6 +142,8 @@ export default async function TeacherPage({
       <TeacherHeader dual={teacher.dual} />
       <h1>Teacher</h1>
       {formError && <div className="warning" role="alert">{formError}</div>}
+      {params.removed === "assignment" && <div className="banner unlocked" role="status">Assignment removed.</div>}
+      {params.removed === "class" && <div className="banner unlocked" role="status">Class removed.</div>}
       {added && (
         <div className="banner unlocked">{added.title ? <>Assignment {added.title} added.</> : <>Assignment added.</>}</div>
       )}

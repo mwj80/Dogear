@@ -139,7 +139,8 @@ export async function removeClass(formData: FormData) {
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");
-  redirect("/teacher");
+  // P433: say so on the dashboard (only a fixed word travels in the URL).
+  redirect(owned[0] ? "/teacher?removed=class" : "/teacher");
 }
 
 export async function enrollKid(formData: FormData) {
@@ -325,7 +326,8 @@ export async function removeAssignment(formData: FormData) {
   if (removed[0]) await endClassBooks(await classKidIds(removed[0].class_id));
   revalidatePath("/teacher");
   revalidatePath("/kid");
-  redirect("/teacher");
+  // P433: the teacher used to land on the dashboard with no word that the assignment was removed.
+  redirect(removed[0] ? `/teacher?removed=assignment#class-${removed[0].class_id}` : "/teacher");
 }
 
 /** P244: makes the class's join code, or replaces it with a new one ("New join code"). The old code stops working at
