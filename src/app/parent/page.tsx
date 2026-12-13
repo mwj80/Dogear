@@ -808,7 +808,7 @@ export default async function ParentPage({
                         {kid.display_name}
                       </span>
                       <span className={kidStatus === "overdue" ? "overdue" : kidStatus === "done" ? "unlocked" : "muted"}>
-                        {kidStatus === "overdue" ? "Behind" : kidStatus === "done" ? "Caught up" : "In progress"}
+                        {kidStatus === "overdue" ? countText(overdueCount, "overdue assignment") : kidStatus === "done" ? "Caught up" : "In progress"}
                       </span>
                       <Link href={`/parent/kid/${kid.id}`}>Open</Link>
                       <Link href={`/kid/${kid.id}`} className="muted">Open kid view</Link>
