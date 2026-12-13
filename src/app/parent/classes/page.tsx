@@ -7,7 +7,6 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { joinClassByCode } from "@/app/teacher/actions";
-import { claimKid } from "@/app/kid/create/actions";
 import { leaveClass } from "@/app/parent/leave-class";
 import { isUuid } from "@/lib/ids";
 
@@ -82,7 +81,7 @@ export default async function ClassesPage({
 
   const claimBanner =
     claim === "ok"
-      ? `Linked ${claimedName || "kid"}. They now have rewards access.`
+      ? `Linked! ${claimedName || "Your teen"} now shows on your dashboard.`
       : claim === "bad"
         ? "That link code was not found, was already used, or has expired. Ask the teen to make a new one."
         : claim === "locked"
@@ -163,7 +162,8 @@ export default async function ClassesPage({
       <div className="card">
         <h2>Link a teen account</h2>
         <p className="muted">If a teen made their own account, ask them to tap &quot;Link to a parent&quot; on their page and give you the code. It works once and expires after 24 hours.</p>
-        <form action={claimKid} className="inline-form">
+        {/* P414: a plain form POST, so the browser loads the answer page in full and the Linked!/error banner always shows. */}
+        <form action="/parent/classes/link" method="post" className="inline-form">
           <input name="link_code" placeholder="Link code" aria-label="Link code" required maxLength={12} autoComplete="off" style={{ textTransform: "uppercase" }} />
           <button type="submit" className="btn">Link</button>
         </form>
