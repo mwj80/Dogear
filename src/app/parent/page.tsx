@@ -18,7 +18,7 @@ import { RETURN_CREDIT_NOTE } from "@/lib/return-failed-card";
 import { isUuid } from "@/lib/ids";
 import { chooseFailedCard } from "./choose-failed-card";
 import { failedCardChoices } from "@/lib/failed-card-choice";
-import { markReleaseSent, restoreRewardUsed } from "./kid/actions";
+import { restoreRewardUsed } from "./kid/actions";
 import { FundsBanner } from "./funds-banner";
 import { FrozenNotice } from "./frozen-notice";
 import { ParentHeader } from "./header";
@@ -626,7 +626,7 @@ export default async function ParentPage({
                         {" · "}
                         <CopyCode code={release.code} />
                         {release.status === "pending" && (
-                          <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
+                          <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
                             <input type="hidden" name="release_id" value={release.id} />
                             <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
                           </form>
@@ -648,7 +648,7 @@ export default async function ParentPage({
                     {" · "}
                     {etDayOf(item.unlocked_at)}
                     {item.cost_cents === 0 && !item.has_release && (
-                      <form action={markReleaseSent} style={{ display: "inline", marginLeft: "0.4rem" }}>
+                      <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
                         <input type="hidden" name="reward_id" value={item.id} />
                         <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
                       </form>
