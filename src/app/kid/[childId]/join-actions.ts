@@ -98,6 +98,9 @@ export async function joinClassAsKid(formData: FormData) {
   revalidatePath("/parent");
   revalidatePath(`/kid/${childId}`);
   // P203: the kid page looks the class up from this id (a class this kid is enrolled in); no name text in the URL.
+  // P424: a kid already in the class was told "Joined X. Your parent has been notified." though nothing changed and
+  // no notice was sent; that case now says the kid is already in the class.
+  if (!newlyEnrolled) redirect(`/kid/${childId}?join=already&class=${klass.id}`);
   redirect(`/kid/${childId}?join=ok&class=${klass.id}`);
 }
 

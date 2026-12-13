@@ -312,7 +312,7 @@ export default async function KidHomePage({
   // P203: "Joined X." names the class from its id (?class=<class id>), only if this kid is enrolled in it.
   // No class text is taken from the URL; a failed lookup says "the class".
   let joinedClass = "";
-  if (query.join === "ok" && isUuid(String(query.class ?? ""))) {
+  if ((query.join === "ok" || query.join === "already") && isUuid(String(query.class ?? ""))) {
     try {
       const joined = (await db`
         SELECT cl.name FROM enrollments e JOIN classes cl ON cl.id = e.class_id
@@ -575,6 +575,11 @@ export default async function KidHomePage({
       {join === "ok" && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           <p className="unlocked" role="status">Joined {joinedClass || "the class"}.{kid.household_id ? " Your parent has been notified." : ""}</p>
+        </div>
+      )}
+      {join === "already" && (
+        <div className="card" style={{ borderColor: "#2e7d32" }}>
+          <p className="unlocked" role="status">You&apos;re already in {joinedClass || "that class"}.</p>
         </div>
       )}
       {join === "bad" && (
