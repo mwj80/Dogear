@@ -94,7 +94,7 @@ export default async function KidHomePage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string; avatar?: string; uname?: string; pin?: string; used?: string }>;
+  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string; avatar?: string; uname?: string; pin?: string; used?: string; created?: string }>;
 }) {
   const { childId } = await params;
   await assertKidAccess(childId);
@@ -427,6 +427,12 @@ export default async function KidHomePage({
         <Avatar id={kid.id} name={kid.display_name} avatar={kid.avatar} size={44} />
         <span>Hi, {kid.display_name}</span>
       </h1>
+      {/* P432 (Matt, Dec 13): right after a teen makes their own account (kid/create sends ?created=1). Fixed text only. */}
+      {isOwnSession && !kid.household_id && query.created === "1" && (
+        <div className="card" style={{ borderColor: "#2e7d32" }}>
+          <p className="unlocked" role="status">Account created! Link to a parent so they can add books and rewards.</p>
+        </div>
+      )}
       {isOwnSession && (
         <details open={!kid.avatar} style={{ marginBottom: "0.5rem" }}>
           <summary className="btn btn-secondary kid-setting-toggle">
