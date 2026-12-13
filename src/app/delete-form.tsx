@@ -14,14 +14,19 @@ import { useFormStatus } from "react-dom";
 export function DeleteForm({
   action,
   blocked = false,
-  pendingLabel
+  pendingLabel,
+  hidden
 }: {
   action: (formData: FormData) => void | Promise<void>;
   blocked?: boolean;
   pendingLabel: string;
+  /** P412: extra hidden fields the action needs (the teen delete sends child_id). None for the parent and teacher pages. */
+  hidden?: Record<string, string>;
 }) {
   return (
     <form action={action}>
+      {hidden &&
+        Object.entries(hidden).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
       <Fields blocked={blocked} pendingLabel={pendingLabel} />
     </form>
   );

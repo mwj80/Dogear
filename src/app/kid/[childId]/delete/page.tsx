@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
 import { deleteTeenAccount } from "./actions";
+import { DeleteForm } from "@/app/delete-form";
 
 export const metadata = { title: "Delete account" };
 
@@ -41,16 +42,12 @@ export default async function KidDeletePage({
           <p className="overdue">Type DELETE exactly to confirm.</p>
         </div>
       )}
-      <form action={deleteTeenAccount}>
-        <input type="hidden" name="child_id" value={childId} />
-        <label>
-          Type DELETE to confirm
-          <input name="confirm" autoComplete="off" required />
-        </label>
-        <button type="submit" className="btn" style={{ background: "#c62828" }}>
-          Delete my account
-        </button>
-      </form>
+      {/* P412: the same form as the parent and teacher delete pages: the button stays disabled until DELETE is typed. */}
+      <DeleteForm
+        action={deleteTeenAccount}
+        pendingLabel="Deleting…"
+        hidden={{ child_id: childId }}
+      />
     </main>
   );
 }
