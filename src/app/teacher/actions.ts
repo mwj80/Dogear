@@ -109,7 +109,8 @@ export async function renameClass(formData: FormData) {
   const teacher = await teacherOfUser();
   const classId = String(formData.get("class_id") ?? "");
   const name = clip(oneLine(formData.get("name")), 40);
-  if (!classId || !name) fail("/teacher", "Class and name are required");
+  // P426: a blank (spaces-only) new name used to bounce the teacher from the class page to the dashboard; stay on the class page.
+  if (!classId || !name) fail(classId && isUuid(classId) ? "/teacher/class/" + classId + "/add" : "/teacher", "Class and name are required");
   requireUuid(classId, "/teacher", "Class");
   const db = sql();
   await db`
