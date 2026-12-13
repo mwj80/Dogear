@@ -9,7 +9,7 @@ import { ensureClassics } from "@/lib/ensure-classics";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
-import { dayIn } from "@/lib/today";
+import { dayIn, dayOfIn } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
 import Reader from "./reader";
 import { OfflineBook } from "./offline-book";
@@ -101,7 +101,8 @@ export default async function BookPage({
   const readAcross = Number((read[0] as { across: number } | undefined)?.across ?? 0);
 
   // P186: the reading day follows the family's time zone.
-  const today = dayIn(await childTimeZone(kid.id));
+  const timeZone = await childTimeZone(kid.id);
+  const today = dayIn(timeZone);
   const dayRows = await db`
     SELECT day::text AS day, book_id::text AS book_id, SUM(pages)::int AS pages
     FROM page_log
@@ -121,7 +122,8 @@ export default async function BookPage({
            (criteria_json->>'pages')::int AS pages,
            (criteria_json->>'days')::int AS days,
            criteria_json->>'mode' AS mode,
-           (criteria_json->>'pages_at_create')::int AS pages_at_create
+           (criteria_json->>'pages_at_create')::int AS pages_at_create,
+           created_at::text AS created_at
     FROM rewards
     WHERE child_id = ${kid.id}::uuid
       AND criteria_type IN ('finish_book', 'total_pages', 'daily_streak')
@@ -138,6 +140,7 @@ export default async function BookPage({
     days: number | null;
     mode: string | null;
     pages_at_create: number | null;
+    created_at: string | null;
   }[];
 
   const assignments = (await db`
@@ -162,7 +165,11 @@ export default async function BookPage({
     if (reward.criteria_type !== "daily_streak" || !reward.pages) {
       return { ...reward, streak: 0, todayPages: 0 };
     }
-    const source = reward.scope === "any" ? anyByDay : thisByDay;
+    // P418: count only days from the reward's start day (family time zone), like the kid home and the unlock check
+    // (P35/P186). The reader showed older reading days as part of a new streak reward's progress.
+    const all = reward.scope === "any" ? anyByDay : thisByDay;
+    const since = dayOfIn(timeZone, reward.created_at);
+    const source = since ? new Map([...all].filter(([day]) => day >= since)) : all;
     return {
       ...reward,
       streak: streakEndingToday(source, today, reward.pages),
