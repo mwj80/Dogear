@@ -857,6 +857,13 @@ export default async function KidHomePage({
                 {unlocked && reward.release_status === "held" && (
                   <p className="muted" style={{ margin: "0.45rem 0 0" }}>{KID_HELD_MESSAGE}</p>
                 )}
+                {/* P427: with codes shown to the kid, say why a gift card isn't here yet (display only; held keeps its own line). */}
+                {unlocked && kid.show_reward_codes && (reward.release_status === "ordering" || reward.release_status === "awaiting_funds") && (
+                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>Your gift card is on its way.</p>
+                )}
+                {unlocked && kid.show_reward_codes && (reward.release_status === "failed" || reward.release_status === "canceled") && (
+                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>Ask a parent about this reward.</p>
+                )}
                 {unlocked && !kid.show_reward_codes && reward.release_status !== "held" && (
                   <p className="muted" style={{ margin: "0.45rem 0 0" }}>Unlocked — ask a parent</p>
                 )}
