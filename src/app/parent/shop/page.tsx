@@ -181,6 +181,13 @@ export default async function ParentShopPage({
           {books.length === 0 && freshCatalog.length === 0 && catalogResult.error ? null : books.length === 0 && freshCatalog.length === 0 ? (
             <div className="card">
               <p>{q || genre ? "No books match that search." : "No books yet."}</p>
+              {/* P512 (Matt, Dec 14): same hint and Clear search link as the kid shop's no-match card. */}
+              {(q || genre) && (
+                <>
+                  <p className="muted">Try a different title, author, or genre.</p>
+                  <p><a href="/parent/shop">Clear search</a></p>
+                </>
+              )}
             </div>
           ) : (
             books.map((book) => {
