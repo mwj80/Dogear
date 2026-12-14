@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { AlertBookButton } from "./alert-book-button";
+import { centsText } from "@/lib/book-pricing";
 
 export type BookAction = {
   childId: string;
@@ -104,7 +105,8 @@ export function bookAlert(row: Missing, today: string, potCents: number, returnT
       return {
         ...base,
         href: "/parent/funds",
-        linkLabel: `Add funds to buy ($${(cents / 100).toFixed(2)})`
+        // P457 (Matt, Dec 14): prices under $1 read as cents (50¢), like the shop (P456).
+        linkLabel: `Add funds to buy (${centsText(cents)})`
       };
     }
     return {
