@@ -243,7 +243,7 @@ export default async function RewardAdminPage({
       <div className="card">
         <h2 style={{ fontWeight: 700 }}>Existing rewards</h2>
         <p style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", margin: "0.4rem 0 0.8rem" }}>
-          <Link href="/parent/reward/new?status=active" className={statusFilter === "active" ? "btn btn-sm" : "btn btn-secondary btn-sm"}>Active</Link>
+          <Link href="/parent/reward/new?status=active" className={statusFilter === "active" ? "btn btn-sm" : "btn btn-secondary btn-sm"}>Waiting</Link>
           <Link href="/parent/reward/new?status=unlocked" className={statusFilter === "unlocked" ? "btn btn-sm" : "btn btn-secondary btn-sm"}>Unlocked</Link>
           <Link href="/parent/reward/new?status=all" className={statusFilter === "all" ? "btn btn-sm" : "btn btn-secondary btn-sm"}>All</Link>
         </p>
