@@ -127,7 +127,7 @@ function copyHelpText(releases: { code?: string | null; status: string }[]) {
 export default async function ParentPage({
   searchParams
 }: {
-  searchParams: Promise<{ funds?: string; error?: string; es?: string; updated?: string; returned?: string }>;
+  searchParams: Promise<{ funds?: string; error?: string; es?: string; updated?: string; returned?: string; added?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -480,6 +480,26 @@ export default async function ParentPage({
   const admin = await isAdmin();
   const frozen = household ? await isHouseholdFrozen(household.household_id) : false;
 
+  // P460: a book added from this page's Needs attention alert returns here with ?added=<book id>;
+  // show the same confirmation the shop shows. The title comes from this family's own shelf, never from the URL.
+  let addedTitle: string | null = null;
+  let showAdded = false;
+  if (household && isUuid(String(params.added ?? ""))) {
+    showAdded = true;
+    try {
+      const addedRows = (await sql()`
+        SELECT b.title FROM books b
+        WHERE b.id = ${String(params.added)}::uuid
+          AND EXISTS (SELECT 1 FROM kid_books kb JOIN children c ON c.id = kb.child_id
+                      WHERE kb.book_id = b.id AND c.household_id = ${household.household_id}::uuid)
+        LIMIT 1
+      `) as { title: string }[];
+      if (addedRows[0]) addedTitle = String(addedRows[0].title ?? "").trim() || null;
+    } catch {
+      // lookup failed: the generic message below
+    }
+  }
+
   return (
     <main>
       <ParentHeader admin={admin} />
@@ -510,6 +530,14 @@ export default async function ParentPage({
       {formError && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
           <p className="overdue">{formError}</p>
+        </div>
+      )}
+      {/* P460: confirmation after adding a book from the Needs attention alert (same wording as the shop). */}
+      {showAdded && (
+        <div className="warning" role="status" style={{ borderColor: "#2e7d32", color: "#2e7d32" }}>
+          {addedTitle
+            ? <>Added {addedTitle} to your family library. All your kids can read it.</>
+            : <>Book added to your family library.</>}
         </div>
       )}
       <PriorityAlerts alerts={alerts} />
