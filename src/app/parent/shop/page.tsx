@@ -121,7 +121,7 @@ export default async function ParentShopPage({
   return (
     <main>
       <ParentHeader back />
-      <h1>Shop for Books</h1>
+      <h1>Shop for books</h1>
       <p className="muted">
         Every book is {priceText} from your LitLoot balance and is shared by all your kids. Your family&apos;s
         first 2 books are free. Kids you allow can buy for the family themselves.
