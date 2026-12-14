@@ -100,7 +100,7 @@ export default function RewardEditor({
           {goal === "streak" && (
             <label>
               Days in a row
-              <input name="days" type="number" min="1" step="1" defaultValue={defaults.days ?? reward.days ?? 3} required />
+              <input name="days" type="number" min="1" max="3650" step="1" defaultValue={defaults.days ?? reward.days ?? 3} required />
             </label>
           )}
           {reward.reward_type === "gift_card" ? (

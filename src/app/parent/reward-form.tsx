@@ -167,7 +167,7 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
       {showDays && (
         <label>
           Days in a row
-          <input name="days" type="number" min="1" step="1" defaultValue={defaults.days ?? "3"} required />
+          <input name="days" type="number" min="1" max="3650" step="1" defaultValue={defaults.days ?? "3"} required />
         </label>
       )}
       {error && (
