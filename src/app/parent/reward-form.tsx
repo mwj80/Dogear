@@ -6,6 +6,7 @@ import { createFinishReward } from "./actions";
 import { SubmitButton } from "../submit-button";
 import { GIFT_OPTIONS } from "@/lib/curated-rewards";
 import { GOAL_PAGES_NOTE, MAX_GOAL_PAGES } from "@/lib/goal-pages";
+import { moneyText } from "@/lib/book-pricing";
 import type { RewardFormValues } from "@/lib/reward-form-state";
 
 type Kid = { id: string; display_name: string };
@@ -106,7 +107,9 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
         const over = cost > 0 && left - cost < 0;
         // P318: say the numbers, so the note is not mistaken for a warning about the reward just saved (the form comes
         // back after "Reward added" with its first gift card pre-selected, and the saved reward is already set aside).
-        const dollars = (cents: number) => `$${(Math.max(0, cents) / 100).toFixed(2)}`;
+        // P443: a negative "balance not yet set aside" (active rewards already promise more than the balance) showed $0.00;
+        // show it as -$5.00, like the parent dashboard does since P390. Amounts of zero or more are unchanged.
+        const dollars = (cents: number) => moneyText(cents);
         return over ? (
           <p className="muted" style={{ color: "#b45309" }}>
             This costs more than the remaining balance. You can still save it; add funds before it unlocks. (This one: {dollars(cost)}.
