@@ -441,6 +441,13 @@ export default async function KidHomePage({
           <AvatarPicker childId={kid.id} current={kid.avatar} action={setMyAvatar} />
         </details>
       )}
+      {/* P439: saving an avatar sent ?avatar=saved, but Kid Home never read it, so the kid got no word that it saved
+          (the "Change my avatar" section also closes again once the kid has an avatar). Only the kid's own session. */}
+      {isOwnSession && query.avatar === "saved" && (
+        <div className="card" style={{ borderColor: "#2e7d32" }}>
+          <p className="unlocked" role="status">Avatar saved.</p>
+        </div>
+      )}
       <p>{kid.household_id ? "Pick a book and earn your rewards." : "Pick a book. Join a class with your teacher’s code for assignments."}</p>
       {isOwnSession && !kid.household_id && (
         <p className="muted" style={{ marginTop: "0.5rem" }}>
