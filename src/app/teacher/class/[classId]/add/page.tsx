@@ -1,3 +1,5 @@
+export const metadata = { title: "Class administration" };
+
 import { notFound } from "next/navigation";
 import { TeacherHeader } from "../../../header";
 import { sql } from "@/lib/db";
