@@ -19,7 +19,7 @@ import { clip, oneLine } from "@/lib/form-text";
 import { APP_SHOP_NOTE, FILTERED_SHOP_SLUGS, shopGenres } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
 
-export const metadata = { title: "Shop" };
+export const metadata = { title: "Shop for books" };
 
 export default async function ParentShopPage({
   searchParams
