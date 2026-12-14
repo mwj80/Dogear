@@ -21,7 +21,7 @@ export default function SupportPage() {
         <h2>Who sees a gift card link?</h2>
         <p>Parents always see the link on the parent dashboard. A kid sees it only when the parent turns on &quot;see gift card links&quot; for that kid.</p>
         <h2>How do I add funds?</h2>
-        <p>On Add Funds, enter a whole dollar amount within the range shown and pay by card through Stripe. The charge shows as “LitLoot balance.” New families have a limit on how much they can add during their first days. Your balance isn’t cash and can’t be transferred.</p>
+        <p>On Add funds, enter a whole dollar amount within the range shown and pay by card through Stripe. The charge shows as “LitLoot balance.” New families have a limit on how much they can add during their first days. Your balance isn’t cash and can’t be transferred.</p>
         <h2>Why can&apos;t my new funds pay for a gift card yet?</h2>
         <p>Funds show in your balance right away, but gift cards are paid only from funds that have cleared. New families, and payments from a card you haven’t used before, may wait a while. A payment much larger than your usual one may get a quick check by LitLoot first.</p>
         <h2>Why does a gift card cost more than its value?</h2>

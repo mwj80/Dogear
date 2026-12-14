@@ -26,7 +26,7 @@ export default function TermsPage() {
 
       <h3>Adding funds and your balance</h3>
       <p>
-        Parents add funds to their family balance by card through Stripe Checkout, in US dollars, within the range shown on the Add Funds page. The charge appears on the card statement as “LitLoot balance.” New families have a limit on how much they can add during their first days. Adding funds is not available while an account is paused.
+        Parents add funds to their family balance by card through Stripe Checkout, in US dollars, within the range shown on the Add funds page. The charge appears on the card statement as “LitLoot balance.” New families have a limit on how much they can add during their first days. Adding funds is not available while an account is paused.
       </p>
       <p>
         Your balance is not cash, has no cash value outside LitLoot, and cannot be transferred to another person or account, except as these Terms say. Funds appear in your balance as soon as the payment completes, but they may need time to clear before they can pay for gift cards.
@@ -48,7 +48,7 @@ export default function TermsPage() {
         Gift cards are issued through Tremendous. An unlocked gift card can be held before it is issued, for example while it is reviewed by LitLoot, while funds clear, or while a daily or weekly gift card limit applies to the family or to LitLoot as a whole. A held gift card is issued when the hold ends or the review is approved.
       </p>
       <p>
-        Limits, waiting periods and reviews help prevent fraud. They can change. The app shows the limits, waits and reasons that apply to you when they apply, for example on the Add Funds page and on your dashboard.
+        Limits, waiting periods and reviews help prevent fraud. They can change. The app shows the limits, waits and reasons that apply to you when they apply, for example on the Add funds page and on your dashboard.
       </p>
       <p>
         If LitLoot does not approve a gift card it reviewed, the card is canceled and what the family paid for it is returned to the family balance. If a gift card can never be issued, what the family paid for it is returned to the family balance.
