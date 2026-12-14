@@ -34,17 +34,21 @@ export default async function ClassAdminPage({
 
   // P454 (Matt, Dec 14): confirmations after renaming the class, or adding / removing a kid. The kid is named from
   // its id (?added= / ?removed=), looked up by that id (a removed kid may be from another family and no longer enrolled).
+  // P474 (Matt, Dec 14): only name a kid who is enrolled in this class right now. Any other id in the link gets the
+  // generic message with no name, so a changed link can't show another kid's name.
   const kidNameFor = async (id: unknown) => {
     if (!isUuid(String(id ?? ""))) return null;
     const rows = (await db`
       SELECT c.display_name FROM children c
+      JOIN enrollments e ON e.child_id = c.id AND e.class_id = ${klass.id}::uuid
       WHERE c.id = ${String(id)}::uuid
       LIMIT 1
     `) as { display_name: string }[];
     return rows[0] ? String(rows[0].display_name ?? "").trim() || null : null;
   };
   const addedKid = !formError && errorParams.added ? await kidNameFor(errorParams.added) : null;
-  const removedKid = !formError && errorParams.removed ? await kidNameFor(errorParams.removed) : null;
+  // P474: a removed kid is no longer enrolled, and nothing records the removal, so the removal message never names the kid.
+  const removedShown = !formError && isUuid(String(errorParams.removed ?? ""));
   const alreadyKid = !formError && errorParams.already ? await kidNameFor(errorParams.already) : null;
 
   const enrolled = (await db`
@@ -80,14 +84,14 @@ export default async function ClassAdminPage({
       {!formError && errorParams.renamed === "1" && (
         <p className="unlocked" role="status">Class renamed.</p>
       )}
-      {!formError && addedKid && (
-        <p className="unlocked" role="status">Added {addedKid} to the class.</p>
+      {!formError && errorParams.added && (
+        <p className="unlocked" role="status">{addedKid ? <>Added {addedKid} to the class.</> : <>Kid added to the class.</>}</p>
       )}
-      {!formError && removedKid && (
-        <p className="unlocked" role="status">Removed {removedKid} from the class.</p>
+      {removedShown && (
+        <p className="unlocked" role="status">Kid removed from the class.</p>
       )}
-      {!formError && alreadyKid && (
-        <p className="unlocked" role="status">{alreadyKid} is already in the class.</p>
+      {!formError && errorParams.already && (
+        <p className="unlocked" role="status">{alreadyKid ? <>{alreadyKid} is already in the class.</> : <>Already in the class.</>}</p>
       )}
       <h1>Class Administration</h1>
       <p className="muted">{klass.name}</p>
