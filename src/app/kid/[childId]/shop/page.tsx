@@ -168,6 +168,7 @@ export default async function KidShopPage({
           type="search"
           name="q"
           defaultValue={q}
+          maxLength={100}
           placeholder="Search title or author"
           aria-label="Search title or author"
           style={{ flex: "1 1 12rem" }}
