@@ -120,7 +120,7 @@ export default async function ClassesPage({
       )}
       {leftBanner && (
         <div className="card" style={{ borderColor: left === "ok" ? "#2e7d32" : "#c62828" }}>
-          <p className={left === "ok" ? "unlocked" : "overdue"}>{leftBanner}</p>
+          <p className={left === "ok" ? "unlocked" : "overdue"} role={left === "ok" ? "status" : "alert"}>{leftBanner}</p>
         </div>
       )}
       {claimBanner && (
