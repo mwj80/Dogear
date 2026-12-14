@@ -72,7 +72,7 @@ export default async function CreateKidPage({
           </label>
           <label>
             Your age
-            <input name="age" type="number" min={1} max={18} required />
+            <input name="age" type="number" min={1} max={18} step={1} required />
           </label>
           <label>
             PIN (4 digits)
