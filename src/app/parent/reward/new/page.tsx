@@ -211,7 +211,7 @@ export default async function RewardAdminPage({
       <h1>Rewards</h1>
       {added && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked">Reward added.</p>
+          <p className="unlocked" role="status">Reward added.</p>
         </div>
       )}
       {/* P455 (Matt, Dec 14): confirm a removed reward. */}

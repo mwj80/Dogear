@@ -147,7 +147,7 @@ export default async function TeacherPage({
       {/* P461: confirmation after createClass. */}
       {params.created === "class" && <div className="banner unlocked" role="status">Class created.</div>}
       {added && (
-        <div className="banner unlocked">{added.title ? <>Assignment {added.title} added.</> : <>Assignment added.</>}</div>
+        <div className="banner unlocked" role="status">{added.title ? <>Assignment {added.title} added.</> : <>Assignment added.</>}</div>
       )}
       <p>Create a class and share the join code. Parents add their kids.</p>
 
