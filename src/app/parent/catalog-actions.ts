@@ -28,7 +28,7 @@ export async function addCatalogBook(formData: FormData) {
   const publisher = String(formData.get("publisher") ?? "").trim() || null;
   const source = String(formData.get("source") ?? "manual").trim() || "manual";
   const teaser = String(formData.get("teaser") ?? "").trim() || null;
-  coverUrl = String(formData.get("cover_url") ?? "").trim() || null;
+  const coverUrl = String(formData.get("cover_url") ?? "").trim() || null;
   const priceRaw = String(formData.get("price_cents") ?? "").trim();
   const priceCents = priceRaw ? Number(priceRaw) : 0;
   const ageMin = formData.get("age_min") ? Number(formData.get("age_min")) : null;
@@ -72,6 +72,7 @@ export async function addCatalogBook(formData: FormData) {
       author = EXCLUDED.author,
       epub_path = EXCLUDED.epub_path,
       price_cents = EXCLUDED.price_cents,
+      genre = EXCLUDED.genre,
       publisher = EXCLUDED.publisher,
       source = EXCLUDED.source,
       teaser = EXCLUDED.teaser,
