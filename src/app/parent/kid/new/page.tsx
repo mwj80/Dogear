@@ -357,7 +357,7 @@ export default async function FamilyAdminPage({
                 <input type="hidden" name="child_id" value={kid.id} />
                 <label>
                   Pages a day
-                  <input name="pages" type="number" min={MIN_DAILY_GOAL_PAGES} max={MAX_DAILY_GOAL_PAGES} step="1" defaultValue={dailyGoalPages(kid.daily_goal_pages)} />
+                  <input name="pages" type="number" min={MIN_DAILY_GOAL_PAGES} max={MAX_DAILY_GOAL_PAGES} step="1" defaultValue={dailyGoalPages(kid.daily_goal_pages)} required />
                 </label>
                 <SubmitButton pendingLabel="Saving…">
                   Save goal
