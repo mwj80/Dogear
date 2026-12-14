@@ -175,7 +175,7 @@ export default async function ClassesPage({
         <h2>Join a class</h2>
         <p className="muted">Enter the code the teacher gave you to enroll one of your kids.</p>
         {kids.length === 0 ? (
-          <p>Add a kid first.</p>
+          <p><Link href="/parent/kid/new">Add a kid first.</Link></p>
         ) : (
           <form action={joinClassByCode} className="stack">
             <label>

@@ -224,7 +224,7 @@ export default async function RewardAdminPage({
       <div className="card">
         <h2 style={{ fontWeight: 700 }}>Set a reward</h2>
         {kids.length === 0 ? (
-          <p>Add a kid first.</p>
+          <p><Link href="/parent/kid/new">Add a kid first.</Link></p>
         ) : (
           <RewardForm
             key={createError ? `err-${String(params.n ?? "")}` : "new"}
