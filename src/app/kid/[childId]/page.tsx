@@ -588,7 +588,7 @@ export default async function KidHomePage({
       )}
       {requested && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked">Request sent. A parent will approve it before it is used.</p>
+          <p className="unlocked" role="status">Request sent. A parent will approve it before it is used.</p>
         </div>
       )}
       {join === "ok" && (
