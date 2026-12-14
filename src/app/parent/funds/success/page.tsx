@@ -15,7 +15,7 @@ function NotCompleted() {
   return (
     <main>
       <h1>Payment not completed</h1>
-      <p><Link href="/parent/funds">Back to Add Funds</Link></p>
+      <p><Link href="/parent/funds">Back to Add funds</Link></p>
     </main>
   );
 }
@@ -60,7 +60,7 @@ export default async function FundsSuccessPage({
     return (
       <main>
         <h1>Could not apply funds</h1>
-        <p><Link href="/parent/funds">Back to Add Funds</Link></p>
+        <p><Link href="/parent/funds">Back to Add funds</Link></p>
       </main>
     );
   }

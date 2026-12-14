@@ -454,7 +454,7 @@ export default async function ParentPage({
           id: `funds-${release.id}`,
           text: `${release.display_name}'s ${decodeEscapes(release.face_value)} reward is unlocked but waiting for funds.`,
           href: "/parent/funds",
-          linkLabel: "Add Funds"
+          linkLabel: "Add funds"
         });
       }
     }
@@ -482,7 +482,7 @@ export default async function ParentPage({
         id: "overdrawn",
         text: `Waiting rewards are promised ${money(Math.abs(remainingCents))} more than your available balance. A reward may unlock short.`,
         href: "/parent/funds",
-        linkLabel: "Add Funds"
+        linkLabel: "Add funds"
       });
     }
   }
@@ -778,7 +778,7 @@ export default async function ParentPage({
               </div>
             )}
             <p style={{ margin: "0.6rem 0 0" }}>
-              <Link href="/parent/funds" className="btn btn-sm">Add Funds</Link>
+              <Link href="/parent/funds" className="btn btn-sm">Add funds</Link>
             </p>
           </>
         )}

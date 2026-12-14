@@ -55,7 +55,7 @@ export default async function AddFundsPage({
   return (
     <main className="narrow">
       <ParentHeader back />
-      <h1>Add Funds</h1>
+      <h1>Add funds</h1>
       {frozen && <FrozenNotice />}
       <p>Available balance: {money(available)}</p>
       {isTestMode() && (
