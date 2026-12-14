@@ -1,3 +1,5 @@
+export const metadata = { title: "Shop" };
+
 import Link from "next/link";
 import CoverTile from "@/app/cover-tile";
 import { notFound } from "next/navigation";
