@@ -75,7 +75,11 @@ function decodeEscapes(s: string) {
 function sourceBadge(source: string | null, drm: boolean) {
   if (drm) return "DRM · native reader soon";
   if (source === "gutenberg" || !source) return "Public domain";
-  return source;
+  // P463 (Matt, Dec 14): a friendly label instead of the raw source name.
+  const known: Record<string, string> = { standardebooks: "Standard Ebooks", "standard-ebooks": "Standard Ebooks", standard_ebooks: "Standard Ebooks", licensed: "Licensed" };
+  const key = source.trim().toLowerCase();
+  if (known[key]) return known[key];
+  return key.split(/[\s_-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") || source;
 }
 
 export async function generateMetadata({
