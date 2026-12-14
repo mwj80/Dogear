@@ -383,14 +383,17 @@ export async function removeReward(formData: FormData) {
   if (!rewardId) fail("/parent", "Missing reward");
   if (!isUuid(rewardId)) fail("/parent", "Reward is not valid");
   const db = sql();
-  await db`
+  const removed = (await db`
     DELETE FROM rewards
     WHERE id = ${rewardId}::uuid
       AND household_id = ${household.household_id}::uuid
       AND status = 'active'
-  `;
+    RETURNING id
+  `) as { id: string }[];
   revalidatePath("/parent");
   revalidatePath("/kid");
+  // P455 (Matt, Dec 14): confirm on the Rewards page.
+  if (removed[0]) redirect("/parent/reward/new?removed=1");
 }
 
 export async function updateReward(formData: FormData) {

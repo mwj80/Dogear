@@ -80,6 +80,7 @@ export default async function RewardAdminPage({
 }) {
   const params = await searchParams;
   const added = params.added === "1";
+  const removed = params.removed === "1";
   // P448 (Matt, Dec 14): "Reward saved." next to the reward just saved with "Save changes" (?saved=<reward id>).
   const savedId = typeof params.saved === "string" && isUuid(params.saved) ? params.saved : "";
   // P194: only a message LitLoot signed is shown; made-up ?error= text is ignored.
@@ -203,6 +204,12 @@ export default async function RewardAdminPage({
       {added && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           <p className="unlocked">Reward added.</p>
+        </div>
+      )}
+      {/* P455 (Matt, Dec 14): confirm a removed reward. */}
+      {removed && (
+        <div className="card" style={{ borderColor: "#2e7d32" }}>
+          <p className="unlocked" role="status">Reward removed.</p>
         </div>
       )}
 
