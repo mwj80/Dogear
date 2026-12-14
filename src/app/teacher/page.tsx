@@ -266,7 +266,7 @@ export default async function TeacherPage({
 
               <p style={{ display: "flex", alignItems: "baseline", gap: "1.25rem", flexWrap: "wrap", marginTop: "1rem" }}>
                 <span className="section-head" style={{ margin: 0 }}>Assignments</span>
-                <Link href={`/teacher/class/${klass.id}/assign`}>Add an Assignment</Link>
+                <Link href={`/teacher/class/${klass.id}/assign`}>Add an assignment</Link>
               </p>
               {classAssignments.length === 0 && <p className="muted">No assignments yet.</p>}
               {classAssignments.map((assignment) => {
