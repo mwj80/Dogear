@@ -185,6 +185,7 @@ export default async function ParentPage({
     max_location: number;
     total_locations: number;
   }[] = [];
+  let enrolledClasses: { child_id: string; class_id: string; class_name: string }[] = [];
   let dueToday = etDay();
   // P186: reading days on this page follow the family's time zone (America/New_York until saved).
   let familyZones: string[] = [];
@@ -322,6 +323,16 @@ export default async function ParentPage({
       WHERE c.household_id = ${household.household_id}::uuid
       ORDER BY a.due_date NULLS LAST, a.created_at
     `) as typeof classes;
+    // P440: a class a kid is in that has no assignments yet was missing from the dashboard's Classes list
+    // (only classes with assignments were listed), the same gap P425 closed on the parent kid page.
+    enrolledClasses = (await db`
+      SELECT e.child_id::text AS child_id, cl.id::text AS class_id, cl.name AS class_name
+      FROM enrollments e
+      JOIN classes cl ON cl.id = e.class_id
+      JOIN children c ON c.id = e.child_id
+      WHERE c.household_id = ${household.household_id}::uuid
+      ORDER BY cl.name, cl.id
+    `) as typeof enrolledClasses;
     recentUnlocks = (await db`
       SELECT r.id::text AS id, r.face_value, c.display_name, r.unlocked_at::text AS unlocked_at,
              r.cost_cents, EXISTS (SELECT 1 FROM reward_releases rr WHERE rr.reward_id = r.id) AS has_release
@@ -760,6 +771,10 @@ export default async function ParentPage({
                 const kidRewards = rewards.filter((r) => r.child_id === kid.id);
                 const kidLog = log.filter((l) => l.child_id === kid.id);
                 const kidClasses = classes.filter((c) => c.child_id === kid.id);
+                // P440: classes this kid is in that have no assignments yet.
+                const emptyKidClasses = enrolledClasses.filter(
+                  (e) => e.child_id === kid.id && !kidClasses.some((c) => c.class_id === e.class_id)
+                );
                 const today = days[days.length - 1];
                 const goal = dailyGoalPages(kid.daily_goal_pages);
                 const todayPages = kidLog
@@ -917,6 +932,18 @@ export default async function ParentPage({
                           );
                         })}
                       </>
+                    )}
+                    {kidClasses.length === 0 && emptyKidClasses.length > 0 && (
+                      <p className="section-head">Classes</p>
+                    )}
+                    {emptyKidClasses.length > 0 && (
+                      <ul className="reward-list">
+                        {emptyKidClasses.map((c) => (
+                          <li key={c.class_id}>
+                            {c.class_name} <span className="muted">· no assignments yet</span>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                     {kidRewards.length > 0 && (
                       <>
