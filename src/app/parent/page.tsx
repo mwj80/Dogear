@@ -114,6 +114,16 @@ function criteriaLabel(
   return `finishing ${title}`;
 }
 
+// P438: matches the CopyCode button labels (a link starts with http:// or https://). Only releases that show the button count.
+function copyHelpText(releases: { code?: string | null; status: string }[]) {
+  const shown = releases.filter((r) => r.code && !["held", "ordering", "awaiting_funds", "failed"].includes(r.status));
+  const links = shown.some((r) => /^https?:\/\//i.test(String(r.code)));
+  const codes = shown.some((r) => !/^https?:\/\//i.test(String(r.code)));
+  if (links && !codes) return "Copy Link copies the link. Open opens the gift-card page.";
+  if (codes && !links) return "Copy Code copies the code.";
+  return "Copy Link copies the link and Copy Code copies the code. Open opens the gift-card page when there is a link.";
+}
+
 export default async function ParentPage({
   searchParams
 }: {
@@ -527,7 +537,8 @@ export default async function ParentPage({
           <h2>Rewards</h2>
           {releases.length > 0 && (
             <>
-              <p className="muted">Copy Code copies the code or link. Open opens the gift-card page when there is a link.</p>
+              {/* P438 (Matt, Dec 13): the help text names the button as the button labels itself: "Copy Link" for a link, "Copy Code" for a code. */}
+              <p className="muted">{copyHelpText(releases)}</p>
               <ul className="reward-list">
                 {releases.map((release) => (
                   <li key={release.id}>
