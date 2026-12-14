@@ -129,5 +129,8 @@ export const HINT_ALREADY_READ = "You\u2019ve already read this part \u2014 keep
 export function alreadyReadPart(i: { atLoc: number; credited: number; locTotal: number; pagesReady: boolean }) {
   if (!i.pagesReady || !(i.locTotal > 1)) return false;
   if (!Number.isFinite(i.atLoc) || !Number.isFinite(i.credited) || i.atLoc < 0) return false;
+  // P442 (Matt, Dec 14): hidden until the kid has read past the start, so a book opened at the very start
+  // (counted spot still 0) does not say "already read" before any real progress.
+  if (!(i.credited > 0)) return false;
   return i.atLoc <= i.credited && i.atLoc < i.locTotal - 1;
 }
