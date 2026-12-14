@@ -142,9 +142,9 @@ export default async function FamilyAdminPage({
                   : accountNotice === "rejected"
                     ? "Rejected a game account request."
                     : codes === "on"
-                            ? `${changedName || "Kid"} can now see reward codes.`
+                            ? `${changedName || "Kid"} can now see gift card links and codes.`
                             : codes === "off"
-                              ? `${changedName || "Kid"} can no longer see reward codes.`
+                              ? `${changedName || "Kid"} can no longer see gift card links and codes.`
                               : null;
 
   return (
