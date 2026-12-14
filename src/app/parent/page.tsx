@@ -480,7 +480,7 @@ export default async function ParentPage({
     if (overdrawn) {
       alerts.push({
         id: "overdrawn",
-        text: `Active rewards are promised ${money(Math.abs(remainingCents))} more than your available balance. A reward may unlock short.`,
+        text: `Waiting rewards are promised ${money(Math.abs(remainingCents))} more than your available balance. A reward may unlock short.`,
         href: "/parent/funds",
         linkLabel: "Add Funds"
       });
@@ -774,7 +774,7 @@ export default async function ParentPage({
             </div>
             {overdrawn && (
               <div className="warning">
-                Active rewards are allocated {money(Math.abs(remainingCents))} more than the available balance. Add funds, or a reward may unlock short.
+                Waiting rewards are allocated {money(Math.abs(remainingCents))} more than the available balance. Add funds, or a reward may unlock short.
               </div>
             )}
             <p style={{ margin: "0.6rem 0 0" }}>

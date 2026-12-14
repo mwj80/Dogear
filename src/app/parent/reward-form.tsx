@@ -113,7 +113,7 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
         return over ? (
           <p className="muted" style={{ color: "#b45309" }}>
             This costs more than the remaining balance. You can still save it; add funds before it unlocks. (This one: {dollars(cost)}.
-            Balance not yet set aside for your other active rewards: {dollars(left)}.){" "}
+            Balance not yet set aside for your other waiting rewards: {dollars(left)}.){" "}
             <Link href="/parent/funds">Add funds</Link>
           </p>
         ) : null;
