@@ -73,6 +73,14 @@ function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
+// P469 (Matt, Dec 14): friendly reward status labels instead of the raw status words.
+function rewardStatusLabel(status: string) {
+  if (status === "active") return "Waiting";
+  if (status === "unlocked") return "Unlocked";
+  const words = String(status ?? "").replace(/_/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : "";
+}
+
 export default async function RewardAdminPage({
   searchParams
 }: {
@@ -268,7 +276,7 @@ export default async function RewardAdminPage({
                         color: reward.status === "unlocked" ? "#2e7d32" : "var(--muted)"
                       }}
                     >
-                      {reward.status}
+                      {rewardStatusLabel(reward.status)}
                     </span>
                   </div>
                   <div style={{ fontSize: "0.85rem", color: "var(--muted)", marginTop: "0.15rem" }}>

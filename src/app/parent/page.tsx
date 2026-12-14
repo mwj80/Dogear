@@ -124,6 +124,14 @@ function copyHelpText(releases: { code?: string | null; status: string }[]) {
   return "Copy Link copies the link and Copy Code copies the code. Open opens the gift-card page when there is a link.";
 }
 
+// P469 (Matt, Dec 14): friendly reward status labels instead of the raw status words.
+function rewardStatusLabel(status: string) {
+  if (status === "active") return "Waiting";
+  if (status === "unlocked") return "Unlocked";
+  const words = String(status ?? "").replace(/_/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : "";
+}
+
 export default async function ParentPage({
   searchParams
 }: {
@@ -998,7 +1006,7 @@ export default async function ParentPage({
                                   reward.scope,
                                   reward.mode,
                                   reward.days
-                                )} · {reward.status}
+                                )} · {rewardStatusLabel(reward.status)}
                                 {Number(reward.shortfall_cents) > 0
                                   ? ` (short ${money(Number(reward.shortfall_cents))})`
                                   : ""}
