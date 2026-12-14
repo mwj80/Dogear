@@ -43,7 +43,7 @@ export default async function TeacherDeletePage({
       </p>
       {isParent && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-teacher-parent="">
-          <p className="overdue">
+          <p className="overdue" role="alert">
             This account is also a parent account, so it can&apos;t be deleted here. Open Delete account in the parent Settings instead; that also removes your classes. Questions: admin@litloot.net.
           </p>
           <p><Link href="/parent/delete">Go to parent Delete account</Link></p>
@@ -51,12 +51,12 @@ export default async function TeacherDeletePage({
       )}
       {error === "confirm" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">Type DELETE exactly to confirm.</p>
+          <p className="overdue" role="alert">Type DELETE exactly to confirm.</p>
         </div>
       )}
       {error === "parent" && !isParent && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">This account can&apos;t be deleted here. Nothing was deleted. Contact admin@litloot.net.</p>
+          <p className="overdue" role="alert">This account can&apos;t be deleted here. Nothing was deleted. Contact admin@litloot.net.</p>
         </div>
       )}
       <DeleteForm action={deleteTeacherAccount} blocked={isParent} pendingLabel="Deleting…" />

@@ -39,7 +39,7 @@ export default async function KidDeletePage({
       </p>
       {error === "confirm" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">Type DELETE exactly to confirm.</p>
+          <p className="overdue" role="alert">Type DELETE exactly to confirm.</p>
         </div>
       )}
       {/* P412: the same form as the parent and teacher delete pages: the button stays disabled until DELETE is typed. */}

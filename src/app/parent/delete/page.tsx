@@ -67,7 +67,7 @@ export default async function DeleteAccountPage({
       </p>
       {inFlight > 0 && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-issuing="">
-          <p className="overdue">
+          <p className="overdue" role="alert">
             {undelivered.processing > 0
               ? "Your reward is still being issued, try again in a few minutes."
               : "A gift card is still waiting to be sent (on hold, or waiting for funds)."}
@@ -102,50 +102,50 @@ export default async function DeleteAccountPage({
       )}
       {error === "confirm" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">Type DELETE exactly to confirm.</p>
+          <p className="overdue" role="alert">Type DELETE exactly to confirm.</p>
         </div>
       )}
       {error === "issuing" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">A reward is still being issued, so nothing was deleted. Try again in a few minutes.</p>
+          <p className="overdue" role="alert">A reward is still being issued, so nothing was deleted. Try again in a few minutes.</p>
         </div>
       )}
       {error === "cards_email" && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-cards-email-error="">
-          <p className="overdue">
+          <p className="overdue" role="alert">
             We couldn&apos;t email your gift cards, so nothing was deleted{refunded > 0 ? ` (${money(refunded)} was already refunded to your card; it takes 5–10 business days to show up)` : ""}. Try again, or email admin@litloot.net.
           </p>
         </div>
       )}
       {error === "cards_changed" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">Your gift cards changed while we were emailing them, so nothing was deleted. Try again.</p>
+          <p className="overdue" role="alert">Your gift cards changed while we were emailing them, so nothing was deleted. Try again.</p>
         </div>
       )}
       {error === "refund" && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-refund-error="">
-          <p className="overdue">
+          <p className="overdue" role="alert">
             We couldn&apos;t refund your whole balance to your card automatically, so nothing was deleted.{refunded > 0 ? ` ${money(refunded)} was refunded to your card (it takes 5–10 business days to show up).` : ""} Balance still in your account: {money(pot)}. Email admin@litloot.net and we&apos;ll refund the rest and finish deleting your account.
           </p>
         </div>
       )}
       {error === "refund_pending" && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-refund-pending="">
-          <p className="overdue">
+          <p className="overdue" role="alert">
             A refund to your card is still processing, so your account can&apos;t be deleted yet. Nothing was deleted. Try again later, or email admin@litloot.net.
           </p>
         </div>
       )}
       {error === "frozen" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">
+          <p className="overdue" role="alert">
             This account has a payment issue under review, so it can&apos;t be deleted yet. Contact support at admin@litloot.net. Nothing was deleted.
           </p>
         </div>
       )}
       {error === "clerk" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">
+          <p className="overdue" role="alert">
             Your household data was removed, but the sign-in account may still exist. Contact support so we can finish removing it.
           </p>
         </div>
