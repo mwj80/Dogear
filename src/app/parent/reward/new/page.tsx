@@ -61,6 +61,13 @@ function progressText(reward: {
   return `${shown} of ${pagesText(goal)} · `;
 }
 
+// P446: same as Kid Home, the parent dashboard and the parent kid page: an old reward name stored with a literal
+// arrow escape is shown as the arrow.
+function decodeEscapes(s: string) {
+  if (!s) return s;
+  return s.split("\\u2192").join("\u2192").split("\u2192").join("\u2192");
+}
+
 function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }
@@ -231,7 +238,7 @@ export default async function RewardAdminPage({
               {list.map((reward) => (
                 <div key={reward.id} id={`reward-${reward.id}`} className="reward-item" style={{ marginBottom: "0.6rem" }}>
                   <div>
-                    <span>{reward.face_value}</span>
+                    <span>{decodeEscapes(reward.face_value)}</span>
                     {" for "}
                     {criteriaLabel(
                       reward.criteria_type,
