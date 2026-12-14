@@ -49,11 +49,11 @@ export default async function ForgotPinPage({
           </label>
           <label>
             New PIN
-            <input name="pin" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
+            <input name="pin" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
           </label>
           <label>
             New PIN again
-            <input name="pin2" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
+            <input name="pin2" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
           </label>
           <button type="submit" className="btn btn-lg btn-block">
             Set new PIN
