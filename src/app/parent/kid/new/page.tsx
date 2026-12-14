@@ -160,7 +160,7 @@ export default async function FamilyAdminPage({
       </p>
       {banner && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked">{banner}</p>
+          <p className="unlocked" role="status">{banner}</p>
         </div>
       )}
 
