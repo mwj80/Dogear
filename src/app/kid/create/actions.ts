@@ -31,6 +31,13 @@ export async function createKidAccount(formData: FormData) {
   const age = Number(ageRaw);
   const usernameRaw = String(formData.get("username") ?? "");
   // P218: a whole number of years (the form takes a whole number; "13.5" or "1e12" ended in a database error page).
+  // P475 (Matt, Dec 14): only the name blank, and the PIN, age and username otherwise fine: say "Enter a name."
+  if (
+    !name && pin && pin === pin2 && !pinProblem(pin) && Number.isInteger(age) && age >= 13 && age <= MAX_SIGN_UP_AGE &&
+    !usernameProblem(usernameRaw, "Kid")
+  ) {
+    redirect("/kid/create?error=noname");
+  }
   if (!name || !pin || !Number.isInteger(age) || age > MAX_SIGN_UP_AGE) {
     redirect("/kid/create?error=missing");
   }

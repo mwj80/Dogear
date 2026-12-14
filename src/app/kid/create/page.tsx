@@ -13,6 +13,8 @@ export default async function CreateKidPage({
   const error =
     params.error === "missing"
       ? "Enter a username, name, age, and a 4-digit PIN."
+      : params.error === "noname"
+          ? "Enter a name."
       : params.error === "young"
           ? "You must be 13 or older to create an account without a parent. Ask a parent to set one up for you."
           : params.error === "limit"
