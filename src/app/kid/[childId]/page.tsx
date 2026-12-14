@@ -14,6 +14,8 @@ import { activePaidRewardsPassingCheck, streakEndingToday } from "@/lib/check-un
 import { dayIn, dayOfIn, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
 import { countText, dailyGoalPages, pagesText } from "@/lib/goal-pages";
+// P456 (Matt, Dec 14): book prices under $1 read as cents (50¢), like the shop.
+import { centsText } from "@/lib/book-pricing";
 import { KID_HELD_MESSAGE } from "@/lib/payout-rules";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { KID_DAILY_LIMIT_MESSAGE, paidUnlocksToday, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
@@ -736,7 +738,7 @@ export default async function KidHomePage({
                             <>
                               {" · "}
                               <Link href={`/kid/${kid.id}/shop?q=${encodeURIComponent(assignment.book_title)}`}>
-                                Get this book (${(Number(assignment.price_cents) / 100).toFixed(2)})
+                                Get this book ({centsText(Number(assignment.price_cents))})
                               </Link>
                             </>
                           ) : (

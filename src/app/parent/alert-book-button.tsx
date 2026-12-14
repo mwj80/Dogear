@@ -2,6 +2,7 @@
 
 import { useFormStatus } from "react-dom";
 import { addOrBuyBook } from "./purchase-actions";
+import { centsText } from "@/lib/book-pricing";
 
 function Submit({ label }: { label: string }) {
   const { pending } = useFormStatus();
@@ -31,8 +32,9 @@ export function AlertBookButton({
   bookTitle: string;
   returnTo: string;
 }) {
-  const price = (priceCents / 100).toFixed(2);
-  const label = priceCents > 0 ? `Add for $${price}` : "Add for free";
+  // P456 (Matt, Dec 14): prices under $1 read as cents (50¢), like the shop; $1 and up unchanged.
+  const price = centsText(priceCents);
+  const label = priceCents > 0 ? `Add for ${price}` : "Add for free";
   return (
     <form
       action={addOrBuyBook}
@@ -40,7 +42,7 @@ export function AlertBookButton({
       onSubmit={(event) => {
         if (priceCents <= 0) return;
         const ok = window.confirm(
-          `Spend $${price} of your LitLoot balance so ${kidName} gets ${bookTitle}?`
+          `Spend ${price} of your LitLoot balance so ${kidName} gets ${bookTitle}?`
         );
         if (!ok) event.preventDefault();
       }}
