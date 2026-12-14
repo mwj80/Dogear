@@ -25,7 +25,7 @@ type Rates = {
   updated_at: string | Date | null;
 };
 
-export default async function AdminPage({ searchParams }: { searchParams?: Promise<{ done?: string; r?: string; error?: string; es?: string; dispute?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams?: Promise<{ done?: string; r?: string; error?: string; es?: string; dispute?: string; added?: string }> }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   if (!(await isAdmin())) redirect("/parent");
@@ -110,6 +110,17 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
     console.error("admin won disputes failed", e instanceof Error ? e.message : e);
   }
   const sp = (await searchParams) ?? {};
+  // P447 (Matt, Dec 14): confirmation after "Add to catalog". ?added=<book id>; the title is looked up from the
+  // book id, never taken from the URL, and React escapes it when shown.
+  let catalogAdded: string | null = null;
+  if (isUuid(String(sp.added ?? ""))) {
+    try {
+      const rows = (await db`SELECT title FROM books WHERE id = ${String(sp.added)}::uuid LIMIT 1`) as { title: string }[];
+      catalogAdded = String(rows[0]?.title ?? "").trim() || null;
+    } catch {
+      // lookup failed: no confirmation
+    }
+  }
   const formError = shownError(sp.error, sp.es);
   let flash: string | null = null;
   if (sp.done && sp.r && isUuid(sp.r)) {
@@ -317,6 +328,9 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
       )}
 
       <h2 style={{ marginTop: "2rem" }}>Catalog</h2>
+      {catalogAdded && (
+        <p role="status" className="card" style={{ background: "#e8f5e9", borderColor: "#2e7d32", fontWeight: 600 }}>Added {catalogAdded} to the catalog.</p>
+      )}
       <details open>
         <summary style={{ cursor: "pointer", fontWeight: 600 }}>Add a book to the catalog</summary>
         <form action={addCatalogBook} style={{ display: "grid", gap: "0.5rem", marginTop: "0.75rem", maxWidth: "36rem" }}>

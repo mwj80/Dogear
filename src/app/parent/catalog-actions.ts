@@ -56,7 +56,9 @@ export async function addCatalogBook(formData: FormData) {
   if (ageMin !== null && ageMax !== null && ageMin > ageMax) fail("/parent/shop", "Min age can't be more than max age.");
   if (!wholeIn(seriesNumber, 1, 1000)) fail("/parent/shop", "Series # must be a whole number from 1 to 1000.");
 
-  await db`
+  // P447 (Matt, Dec 14): go back to the admin page with the book id, so it can say "Added <title> to the catalog."
+  // (the old /parent/shop?added=1 showed nothing, because the shop only reads a book id there since P197).
+  const saved = (await db`
     INSERT INTO books (
       title, author, slug, epub_path, price_cents, genre, publisher, source,
       teaser, cover_url, age_min, age_max, drm_required, series, series_number
@@ -80,8 +82,10 @@ export async function addCatalogBook(formData: FormData) {
       drm_required = EXCLUDED.drm_required,
       series = EXCLUDED.series,
       series_number = EXCLUDED.series_number
-  `;
+    RETURNING id::text AS id
+  `) as { id: string }[];
 
   revalidatePath("/parent/shop");
-  redirect("/parent/shop?added=1");
+  revalidatePath("/admin");
+  redirect(saved[0]?.id ? `/admin?added=${saved[0].id}` : "/admin");
 }
