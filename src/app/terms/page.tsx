@@ -42,7 +42,7 @@ export default function TermsPage() {
 
       <h3>Unlocking and issuing gift cards</h3>
       <p>
-        A reward unlocks when the kid meets its goal and the balance covers its cost. If the balance is short, the gift card waits until funds are added. Paid rewards need a minimum reading goal. A kid can have a limited number of paid rewards active at once, and can unlock a limited number of paid rewards in a day.
+        A reward unlocks when the kid meets its goal and the balance covers its cost. If the balance is short, the gift card waits until funds are added. Paid rewards need a minimum reading goal. A kid can have a limited number of paid rewards waiting at once, and can unlock a limited number of paid rewards in a day.
       </p>
       <p>
         Gift cards are issued through Tremendous. An unlocked gift card can be held before it is issued, for example while it is reviewed by LitLoot, while funds clear, or while a daily or weekly gift card limit applies to the family or to LitLoot as a whole. A held gift card is issued when the hold ends or the review is approved.
