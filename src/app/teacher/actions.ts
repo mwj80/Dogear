@@ -223,6 +223,8 @@ export async function createAssignment(formData: FormData) {
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);
   const assignBack = classId && isUuid(classId) ? `/teacher/class/${classId}/assign` : "/teacher";
+  // P477 (Matt, Dec 14): only the title blank, with a valid class and book: say "Enter a title."
+  if (!title && classId && isUuid(classId) && bookId && (gutenbergId || isUuid(bookId))) fail(assignBack, "Enter a title.");
   if (!classId || !bookId || !title) fail(assignBack, "Class, book, and title are required");
   requireUuid(classId, "/teacher", "Class");
   if (!gutenbergId) requireUuid(bookId, assignBack, "Book");
@@ -277,6 +279,8 @@ export async function updateAssignment(formData: FormData) {
   const pages = Number(formData.get("pages") ?? 0);
   const due = dueDate(formData);
   const editBack = assignmentId && isUuid(assignmentId) ? `/teacher/assignment/${assignmentId}/edit` : "/teacher";
+  // P477 (Matt, Dec 14): only the title blank, with a valid assignment and book: say "Enter a title."
+  if (!title && assignmentId && isUuid(assignmentId) && bookId && (gutenbergId || isUuid(bookId))) fail(editBack, "Enter a title.");
   if (!assignmentId || !bookId || !title) fail(editBack, "Assignment, book, and title are required");
   requireUuid(assignmentId, "/teacher", "Assignment");
   if (!gutenbergId) requireUuid(bookId, editBack, "Book");
