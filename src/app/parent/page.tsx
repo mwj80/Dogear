@@ -127,7 +127,7 @@ function copyHelpText(releases: { code?: string | null; status: string }[]) {
 export default async function ParentPage({
   searchParams
 }: {
-  searchParams: Promise<{ funds?: string; error?: string; es?: string; updated?: string; returned?: string; added?: string }>;
+  searchParams: Promise<{ funds?: string; error?: string; es?: string; updated?: string; returned?: string; added?: string; tz?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -524,6 +524,12 @@ export default async function ParentPage({
       {returnedCents != null && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           <p className="unlocked" style={{ margin: 0 }}>{money(returnedCents)} returned to your balance. The gift card was canceled.</p>
+        </div>
+      )}
+      {/* P462 (Matt, Dec 14): confirmation after saving the family time zone. */}
+      {!formError && params.tz === "saved" && (
+        <div className="card" style={{ borderColor: "#2e7d32" }}>
+          <p className="unlocked" role="status" style={{ margin: 0 }}>Time zone saved.</p>
         </div>
       )}
       <TimeZoneNotice zones={familyZones} changeAllowedOn={zoneChangeDate} />

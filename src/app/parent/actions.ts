@@ -697,4 +697,6 @@ export async function saveFamilyTimeZone(formData: FormData) {
   revalidatePath("/parent");
   revalidatePath("/parent/kid", "layout");
   revalidatePath("/kid", "layout");
+  // P462 (Matt, Dec 14): confirm the saved family time zone on the parent dashboard.
+  redirect("/parent?tz=saved");
 }
