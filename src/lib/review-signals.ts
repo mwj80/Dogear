@@ -499,7 +499,8 @@ export async function loadReviewSignals(releaseIds: string[]): Promise<Map<strin
           stripeLoadCount: c.stripeLoads.length,
           reversalNotes: c.reversals.map((r) => r.note ?? "reversal"),
           reward: {
-            faceValue: String(c.card.face_value),
+            // P450: an old label stored with a literal arrow escape is shown as the arrow.
+            faceValue: String(c.card.face_value).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))),
             costCents: Number(c.card.cost_cents),
             createdAt: String(c.card.reward_created),
             unlockedAt: (c.card.unlocked_at as string | null) ?? null,

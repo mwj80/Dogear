@@ -25,6 +25,11 @@ type Rates = {
   updated_at: string | Date | null;
 };
 
+// P450: an old reward label stored with a literal arrow escape is shown as the arrow, like the parent pages (P446).
+function decodeEscapes(s: string) {
+  return s.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+
 export default async function AdminPage({ searchParams }: { searchParams?: Promise<{ done?: string; r?: string; error?: string; es?: string; dispute?: string; added?: string }> }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -136,6 +141,8 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
           WHERE rr.id = ${sp.r}::uuid
         `)[0] as Record<string, unknown>) ?? null;
       }
+      // P450: show an old label's literal arrow escape as the arrow in the confirmation too.
+      if (row && typeof row.face_value === "string") row = { ...row, face_value: decodeEscapes(row.face_value) };
       flash = flashMessage(sp.done, row as Parameters<typeof flashMessage>[1]);
     } catch (e) {
       console.error("admin flash failed", e instanceof Error ? e.message : e);
@@ -257,7 +264,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
                         : r.identifier}
               <br />
               <span className="muted">
-                Parent&apos;s label: &ldquo;{r.face_value}&rdquo;
+                Parent&apos;s label: &ldquo;{decodeEscapes(r.face_value)}&rdquo;
               </span>
               <br />
               <span className="muted">
