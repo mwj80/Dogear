@@ -107,7 +107,7 @@ export default async function SettingsPage({
           </p>
           {sp.offline === "unavailable" && <div className="warning" role="alert">This setting can&apos;t be changed right now. Try again later.</div>}
           {(sp.offline === "on" || sp.offline === "off") && (
-            <p className="unlocked" role="status">Saved.</p>
+            <p className="unlocked" role="status">{sp.offline === "on" ? "Offline reading credit is now on for all your kids." : "Offline reading credit is now off for all your kids."}</p>
           )}
           <form action={setOfflineCredit}>
             <input type="hidden" name="offline_credit" value={offlineCreditOn ? "off" : "on"} />
