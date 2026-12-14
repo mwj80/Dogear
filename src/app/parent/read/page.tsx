@@ -43,7 +43,7 @@ export default async function ParentReadPage() {
       <h1>Read</h1>
       <p className="muted">Books in your family library. Your reading progress is kept separate from your kids&apos;.</p>
       {books.length === 0 ? (
-        <div className="card"><p>No books in your family library yet. Add some from the shop.</p></div>
+        <div className="card"><p>No books in your family library yet. Add some from the <Link href="/parent/shop">shop</Link>.</p></div>
       ) : (
         <div style={{ display: "grid", gap: "0.75rem" }}>
           {books.map((book) => (
