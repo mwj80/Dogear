@@ -39,7 +39,7 @@ export function TeacherGutenbergSearch({
       )}
       {q && hitCount > 0 && (
         <p className="muted">
-          Found {hitCount} on Project Gutenberg. Choose one in the Book list under &ldquo;From Project Gutenberg&rdquo;.
+          Found {hitCount} {hitCount === 1 ? "book" : "books"} on Project Gutenberg. Choose one in the Book list under &ldquo;From Project Gutenberg&rdquo;.
         </p>
       )}
     </div>
