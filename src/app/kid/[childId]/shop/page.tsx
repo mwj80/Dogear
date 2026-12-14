@@ -1,4 +1,4 @@
-export const metadata = { title: "Shop" };
+export const metadata = { title: "Shop for books" };
 
 import Link from "next/link";
 import CoverTile from "@/app/cover-tile";
@@ -91,7 +91,7 @@ export default async function KidShopPage({
         <header className="top">
           <Link href={`/kid/${kid.id}`}>Back</Link>
         </header>
-        <h1>Shop</h1>
+        <h1>Shop for books</h1>
         <p>You don’t have permission to buy books. Ask a parent.</p>
       </main>
     );
@@ -150,7 +150,7 @@ export default async function KidShopPage({
       <header className="top">
         <Link href={`/kid/${kid.id}`}>Back</Link>
       </header>
-      <h1>Shop</h1>
+      <h1>Shop for books</h1>
       <p>Available balance: {money(balance)}{freeNow ? ` · your family has ${freeLeftText(status.freeLeft)}` : ""}</p>
       <p className="muted">Books cost {priceText} from your family&apos;s balance and are shared with your family.</p>
 
