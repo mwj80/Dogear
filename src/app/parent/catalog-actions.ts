@@ -28,7 +28,7 @@ export async function addCatalogBook(formData: FormData) {
   const publisher = String(formData.get("publisher") ?? "").trim() || null;
   const source = String(formData.get("source") ?? "manual").trim() || "manual";
   const teaser = String(formData.get("teaser") ?? "").trim() || null;
-  const coverUrl = String(formData.get("cover_url") ?? "").trim() || null;
+  coverUrl = String(formData.get("cover_url") ?? "").trim() || null;
   const priceRaw = String(formData.get("price_cents") ?? "").trim();
   const priceCents = priceRaw ? Number(priceRaw) : 0;
   const ageMin = formData.get("age_min") ? Number(formData.get("age_min")) : null;
@@ -38,7 +38,7 @@ export async function addCatalogBook(formData: FormData) {
   const seriesNumber = formData.get("series_number") ? Number(formData.get("series_number")) : null;
 
   if (!title || !author || !slug || !epubPath) {
-    fail("/parent/shop", "Title, author, slug, and epub path are required.");
+    fail("/admin", "Title, author, slug, and epub path are required.");
   }
 
   // P367: the add-book form checks its numbers and text lengths and says what is wrong, instead of a
@@ -48,13 +48,13 @@ export async function addCatalogBook(formData: FormData) {
     ["Genre", genre, 60], ["Publisher", publisher, 120], ["Source", source, 30], ["Teaser", teaser, 500],
     ["Cover image URL", coverUrl, 500], ["Series name", series, 120],
   ] as [string, string | null, number][]) {
-    if (value && value.length > max) fail("/parent/shop", `${label} can be at most ${max} characters.`);
+    if (value && value.length > max) fail("/admin", `${label} can be at most ${max} characters.`);
   }
   const wholeIn = (n: number | null, lo: number, hi: number) => n === null || (Number.isInteger(n) && n >= lo && n <= hi);
-  if (!wholeIn(priceCents, 0, 100000)) fail("/parent/shop", "Price must be a whole number of cents from 0 to 100000.");
-  if (!wholeIn(ageMin, 0, 18) || !wholeIn(ageMax, 0, 18)) fail("/parent/shop", "Ages must be whole numbers from 0 to 18.");
-  if (ageMin !== null && ageMax !== null && ageMin > ageMax) fail("/parent/shop", "Min age can't be more than max age.");
-  if (!wholeIn(seriesNumber, 1, 1000)) fail("/parent/shop", "Series # must be a whole number from 1 to 1000.");
+  if (!wholeIn(priceCents, 0, 100000)) fail("/admin", "Price must be a whole number of cents from 0 to 100000.");
+  if (!wholeIn(ageMin, 0, 18) || !wholeIn(ageMax, 0, 18)) fail("/admin", "Ages must be whole numbers from 0 to 18.");
+  if (ageMin !== null && ageMax !== null && ageMin > ageMax) fail("/admin", "Min age can't be more than max age.");
+  if (!wholeIn(seriesNumber, 1, 1000)) fail("/admin", "Series # must be a whole number from 1 to 1000.");
 
   // P447 (Matt, Dec 14): go back to the admin page with the book id, so it can say "Added <title> to the catalog."
   // (the old /parent/shop?added=1 showed nothing, because the shop only reads a book id there since P197).
@@ -72,7 +72,6 @@ export async function addCatalogBook(formData: FormData) {
       author = EXCLUDED.author,
       epub_path = EXCLUDED.epub_path,
       price_cents = EXCLUDED.price_cents,
-      genre = EXCLUDED.genre,
       publisher = EXCLUDED.publisher,
       source = EXCLUDED.source,
       teaser = EXCLUDED.teaser,
