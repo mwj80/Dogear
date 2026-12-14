@@ -9,7 +9,7 @@ export function AmountForm() {
         Amount
         <span style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
           <span>$</span>
-          <input name="dollars" type="number" min="1" max="500" step="1" defaultValue="10" style={{ flex: 1 }} />
+          <input name="dollars" type="number" min="1" max="500" step="1" defaultValue="10" required style={{ flex: 1 }} />
         </span>
       </label>
       <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
