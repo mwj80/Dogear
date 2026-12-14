@@ -94,7 +94,9 @@ export function bookAlert(row: Missing, today: string, potCents: number, returnT
   if (available) {
     const cents = Number(row.price_cents);
     const base = {
-      id: `book-${row.display_name}-${row.book_title}`,
+      // P444: the id (React key) used the kid name and book title, so two kids with the same name who need the same
+      // book shared one key. Use the kid and book ids, which are unique per alert (same idea as P441).
+      id: `book-${row.child_id}-${row.book_id}`,
       text: `${row.display_name} needs ${row.book_title} for ${row.class_name}${due}.`,
       overdue
     };
@@ -118,7 +120,7 @@ export function bookAlert(row: Missing, today: string, potCents: number, returnT
     };
   }
   return {
-    id: `book-${row.display_name}-${row.book_title}`,
+    id: `book-${row.child_id}-${row.book_id}`,
     text: `${row.display_name} needs ${row.book_title} for ${row.class_name}, but it isn't available in the LitLoot catalog. Check with the teacher.`,
     overdue
   };
