@@ -113,13 +113,16 @@ export async function renameClass(formData: FormData) {
   if (!classId || !name) fail(classId && isUuid(classId) ? "/teacher/class/" + classId + "/add" : "/teacher", "Class and name are required");
   requireUuid(classId, "/teacher", "Class");
   const db = sql();
-  await db`
+  const renamed = (await db`
     UPDATE classes
     SET name = ${name}
     WHERE id = ${classId}::uuid AND teacher_user_id = ${teacher.user_id}::uuid
-  `;
+    RETURNING id
+  `) as { id: string }[];
   revalidatePath("/teacher");
   revalidatePath("/parent");
+  // P454 (Matt, Dec 14): confirm the rename on the class page.
+  if (renamed[0]) redirect(`/teacher/class/${classId}/add?renamed=1`);
 }
 
 export async function removeClass(formData: FormData) {
@@ -163,15 +166,18 @@ export async function enrollKid(formData: FormData) {
     LIMIT 1
   `;
   if (!kid[0]) fail(`/teacher/class/${classId}/add`, "Kid not in this household");
-  await db`
+  const enrolled = (await db`
     INSERT INTO enrollments (class_id, child_id)
     VALUES (${classId}::uuid, ${childId}::uuid)
     ON CONFLICT DO NOTHING
-  `;
+    RETURNING child_id
+  `) as { child_id: string }[];
   await grantFreeAssignmentBooks(childId, classId);
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");
+  // P454 (Matt, Dec 14): confirm on the class page, naming the kid from its id.
+  if (enrolled[0]) redirect(`/teacher/class/${classId}/add?added=${childId}`);
 }
 
 export async function removeEnrollment(formData: FormData) {
@@ -182,18 +188,21 @@ export async function removeEnrollment(formData: FormData) {
   requireUuid(classId, "/teacher", "Class");
   requireUuid(childId, `/teacher/class/${classId}/add`, "Kid");
   const db = sql();
-  await db`
+  const removed = (await db`
     DELETE FROM enrollments e
     USING classes cl
     WHERE e.class_id = ${classId}::uuid
       AND e.child_id = ${childId}::uuid
       AND e.class_id = cl.id
       AND cl.teacher_user_id = ${teacher.user_id}::uuid
-  `;
+    RETURNING e.child_id
+  `) as { child_id: string }[];
   await endClassBooks([childId]);
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");
+  // P454 (Matt, Dec 14): confirm on the class page, naming the kid from its id.
+  if (removed[0]) redirect(`/teacher/class/${classId}/add?removed=${childId}`);
 }
 
 export async function createAssignment(formData: FormData) {

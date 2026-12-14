@@ -13,7 +13,7 @@ export default async function ClassAdminPage({
   searchParams
 }: {
   params: Promise<{ classId: string }>;
-  searchParams: Promise<{ error?: string; es?: string; joincode?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; joincode?: string; renamed?: string; added?: string; removed?: string }>;
 }) {
   const errorParams = await searchParams;
   const formError = shownError(errorParams.error, errorParams.es);
@@ -31,6 +31,20 @@ export default async function ClassAdminPage({
   `;
   if (!classes[0]) notFound();
   const klass = classes[0] as { id: string; name: string; code: string | null };
+
+  // P454 (Matt, Dec 14): confirmations after renaming the class, or adding / removing a kid. The kid is named from
+  // its id (?added= / ?removed=), looked up by that id (a removed kid may be from another family and no longer enrolled).
+  const kidNameFor = async (id: unknown) => {
+    if (!isUuid(String(id ?? ""))) return null;
+    const rows = (await db`
+      SELECT c.display_name FROM children c
+      WHERE c.id = ${String(id)}::uuid
+      LIMIT 1
+    `) as { display_name: string }[];
+    return rows[0] ? String(rows[0].display_name ?? "").trim() || null : null;
+  };
+  const addedKid = !formError && errorParams.added ? await kidNameFor(errorParams.added) : null;
+  const removedKid = !formError && errorParams.removed ? await kidNameFor(errorParams.removed) : null;
 
   const enrolled = (await db`
     SELECT c.id::text AS child_id, c.display_name
@@ -61,6 +75,15 @@ export default async function ClassAdminPage({
       )}
       {!formError && klass.code && errorParams.joincode === "made" && (
         <p className="unlocked" role="status">Join code is ready.</p>
+      )}
+      {!formError && errorParams.renamed === "1" && (
+        <p className="unlocked" role="status">Class renamed.</p>
+      )}
+      {!formError && addedKid && (
+        <p className="unlocked" role="status">Added {addedKid} to the class.</p>
+      )}
+      {!formError && removedKid && (
+        <p className="unlocked" role="status">Removed {removedKid} from the class.</p>
       )}
       <h1>Class Administration</h1>
       <p className="muted">{klass.name}</p>
