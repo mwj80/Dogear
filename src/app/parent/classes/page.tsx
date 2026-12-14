@@ -70,7 +70,7 @@ export default async function ClassesPage({
 
   const joinBanner =
     join === "ok"
-      ? `Enrolled ${claimedName || "kid"} in ${joinedClass || "the class"}.`
+      ? `Enrolled ${claimedName || "Kid"} in ${joinedClass || "the class"}.`
       : join === "already"
         ? `${claimedName || "Your kid"} is already in ${joinedClass || "that class"}.`
       : join === "bad"
