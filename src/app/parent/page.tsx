@@ -893,7 +893,7 @@ export default async function ParentPage({
                       {pendingAssignments} pending assignment{pendingAssignments === 1 ? "" : "s"}
                       {overdueCount > 0 ? <span className="overdue">, {overdueCount} overdue</span> : null}
                       {"; "}
-                      {pendingRewards} active reward{pendingRewards === 1 ? "" : "s"}
+                      {pendingRewards} waiting reward{pendingRewards === 1 ? "" : "s"}
                     </p>
                     {overdueCount === 0 && kidClasses.length > 0 && (
                       <p className="unlocked" style={{ margin: "0.25rem 0" }}>All caught up</p>
