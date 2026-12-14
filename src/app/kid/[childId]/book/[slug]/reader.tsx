@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveProgress } from "./actions";
 import { countText, pagesText } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
-import { REREAD_AFTER_MS, aheadHint, countedText, pickHint, rereadStalled, type HintKind } from "@/lib/reader-hints";
+import { HINT_ALREADY_READ, REREAD_AFTER_MS, aheadHint, alreadyReadPart, countedText, pickHint, rereadStalled, type HintKind } from "@/lib/reader-hints";
 
 type RewardInfo = {
   id: string;
@@ -1679,6 +1679,12 @@ export default function Reader({
           {pickHint(hintKind, hint, hintBack) && (
             <p className="muted" style={{ margin: 0, overflowWrap: "anywhere" }}>
               {pickHint(hintKind, hint, hintBack)}
+            </p>
+          )}
+          {/* P437: only when no other hint is showing. Reads display state only; credit never reads it. */}
+          {!pickHint(hintKind, hint, hintBack) && alreadyReadPart({ atLoc, credited: highest, locTotal, pagesReady }) && (
+            <p className="muted" style={{ margin: 0, overflowWrap: "anywhere" }} data-already-read="">
+              {HINT_ALREADY_READ}
             </p>
           )}
         </div>

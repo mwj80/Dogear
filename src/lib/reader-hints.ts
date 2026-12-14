@@ -122,3 +122,12 @@ export function countedText(
   const today = `Counted today: ${n === 1 ? "1 page" : `${n} pages`}`;
   return opts.afterGoal ? `Goal reached \u2713 \u00b7 ${today}` : today;
 }
+
+/** P437 (Matt, Dec 13): display only. The kid is on a spot at or below the counted spot, so this screen earns
+ * nothing more until they go on to new pages. Not at the very end of the book, where there is nowhere to go. */
+export const HINT_ALREADY_READ = "You\u2019ve already read this part \u2014 keep going to earn more pages.";
+export function alreadyReadPart(i: { atLoc: number; credited: number; locTotal: number; pagesReady: boolean }) {
+  if (!i.pagesReady || !(i.locTotal > 1)) return false;
+  if (!Number.isFinite(i.atLoc) || !Number.isFinite(i.credited) || i.atLoc < 0) return false;
+  return i.atLoc <= i.credited && i.atLoc < i.locTotal - 1;
+}
