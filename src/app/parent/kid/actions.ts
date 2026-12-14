@@ -324,16 +324,19 @@ export async function removeGameAccount(formData: FormData) {
   if (!accountId) fail("/parent/kid/new", "Account not found");
   if (!isUuid(accountId)) fail("/parent/kid/new", "Account not found");
   const db = sql();
-  await db`
+  // P464 (Matt, Dec 14): remember the game name so the Kids page can say "<account> removed."
+  const removedRows = (await db`
     DELETE FROM kid_game_accounts a
     USING children c
     WHERE a.id = ${accountId}::uuid
       AND a.child_id = c.id
       AND c.household_id = ${household.household_id}::uuid
-  `;
+    RETURNING a.provider
+  `) as { provider: string | null }[];
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
-  redirect("/parent/kid/new?account=removed");
+  const removedGame = String(removedRows[0]?.provider ?? "").trim();
+  redirect(removedRows[0] && removedGame ? `/parent/kid/new?account=removed&game=${encodeURIComponent(removedGame)}` : "/parent/kid/new?account=removed");
 }
 
 export async function requestGameAccount(formData: FormData) {

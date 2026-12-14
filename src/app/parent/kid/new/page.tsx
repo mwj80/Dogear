@@ -30,7 +30,7 @@ export const metadata = { title: "Kids" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string; goal?: string; renamed?: string }>;
+  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; game?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string; goal?: string; renamed?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -127,6 +127,10 @@ export default async function FamilyAdminPage({
                 ? `Saved ${accountGame || "account"} for ${changedName || "kid"}.`
                 : accountNotice === "approved"
                   ? `Approved ${accountGame || "account"} for ${changedName || "kid"}.`
+                  : accountNotice === "removed"
+                    // P464 (Matt, Dec 14): name the removed game account. The row is gone, so the game name comes
+                    // from the link the remove action wrote; it is shown as text only (React escapes it).
+                    ? `${String(params.game ?? "").trim().slice(0, 40) || "Account"} removed.`
                   : accountNotice === "rejected"
                     ? "Rejected a game account request."
                     : codes === "on"
