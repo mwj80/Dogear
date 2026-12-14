@@ -262,6 +262,8 @@ export default async function KidShopPage({
                 </p>
                 <p className="muted" style={{ margin: "0 0 0.35rem", fontSize: "0.9rem" }}>{hit.teaser}</p>
                 <p className="muted" style={{ margin: "0 0 0.5rem" }}>{freeNow ? "Free" : priceText}</p>
+                {/* P435 (Matt, Dec 13): same test and lines as the curated books above. The server already refuses. */}
+                {!status.frozen && (freeNow || balance >= SHOP_BOOK_PRICE_CENTS) ? (
                 <form action={addCatalogBook}>
                   <input type="hidden" name="child_id" value={kid.id} />
                   <input type="hidden" name="gutenberg_id" value={hit.gutenbergId} />
@@ -270,6 +272,9 @@ export default async function KidShopPage({
                   <input type="hidden" name="by" value="self" />
                   <button type="submit" className="btn">{freeNow ? "Get it free" : `Buy for ${priceText}`}</button>
                 </form>
+                ) : (
+                  <p className="muted">{status.frozen ? "Books can't be bought right now. Ask your parent." : "Not enough balance."}</p>
+                )}
               </div>
             </div>
           ))}
