@@ -520,7 +520,7 @@ export default async function ParentPage({
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           {notices.map((n) => (
             <div key={n.id} style={{ marginBottom: "0.4rem" }}>
-              <p className="unlocked">{n.message}</p>
+              <p className="unlocked" role="status">{n.message}</p>
               <form action={dismissNotice}>
                 <input type="hidden" name="notice_id" value={n.id} />
                 <button type="submit" className="btn btn-secondary btn-sm">
@@ -534,7 +534,7 @@ export default async function ParentPage({
       <FundsBanner cents={fundsAdded} held={frozen} />
       {returnedCents != null && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked" style={{ margin: 0 }}>{money(returnedCents)} returned to your balance. The gift card was canceled.</p>
+          <p className="unlocked" role="status" style={{ margin: 0 }}>{money(returnedCents)} returned to your balance. The gift card was canceled.</p>
         </div>
       )}
       {/* P462 (Matt, Dec 14): confirmation after saving the family time zone. */}

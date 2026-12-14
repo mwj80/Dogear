@@ -28,7 +28,7 @@ export function FundsBanner({ cents, held = false }: { cents: number; held?: boo
   }
   return (
     <div className="card" style={{ borderColor: "#2e7d32" }}>
-      <p className="unlocked">Added ${(shown / 100).toFixed(2)} to the available balance.</p>
+      <p className="unlocked" role="status">Added ${(shown / 100).toFixed(2)} to the available balance.</p>
     </div>
   );
 }
