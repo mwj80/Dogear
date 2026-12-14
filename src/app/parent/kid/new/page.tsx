@@ -110,19 +110,19 @@ export default async function FamilyAdminPage({
       : isUuid(String(params.kidadded ?? "")) && changedName
       ? `Added ${changedName}.`
       : params.age === "saved"
-      ? `Saved ${changedName || "kid"}'s age.`
+      ? `Saved ${changedName || "Kid"}'s age.`
       : params.avatar === "set"
-      ? `Saved ${changedName || "kid"}'s avatar.`
+      ? `Saved ${changedName || "Kid"}'s avatar.`
       : params.uname === "changed"
-      ? `Changed ${changedName || "kid"}'s username. Their old username is held for 30 days. They'll see a note on their page.`
+      ? `Changed ${changedName || "Kid"}'s username. Their old username is held for 30 days. They'll see a note on their page.`
       : params.device === "on"
       ? "This device is remembered. Kids can now tap their picture at Kid sign in and enter their PIN."
       : params.device === "off"
       ? "Device forgotten."
       : params.uname === "set"
-      ? `Saved a username for ${changedName || "kid"}. They now sign in with their username and PIN.`
+      ? `Saved a username for ${changedName || "Kid"}. They now sign in with their username and PIN.`
       : params.pin === "set"
-      ? `Set a PIN for ${changedName || "kid"}. They can sign in on their own device.`
+      ? `Set a PIN for ${changedName || "Kid"}. They can sign in on their own device.`
       : permission === "allowed"
         ? `${changedName || "Kid"} can now buy books.`
         : permission === "removed"
@@ -132,9 +132,9 @@ export default async function FamilyAdminPage({
             : catalog === "off"
               ? `${changedName || "Kid"} can no longer search the full catalog.`
               : accountNotice === "saved"
-                ? `Saved ${accountGame || "account"} for ${changedName || "kid"}.`
+                ? `Saved ${accountGame || "account"} for ${changedName || "Kid"}.`
                 : accountNotice === "approved"
-                  ? `Approved ${accountGame || "account"} for ${changedName || "kid"}.`
+                  ? `Approved ${accountGame || "account"} for ${changedName || "Kid"}.`
                   : accountNotice === "removed"
                     // P464 (Matt, Dec 14): name the removed game account. The row is gone, so the game name comes
                     // from the link the remove action wrote; it is shown as text only (React escapes it).
