@@ -66,7 +66,7 @@ const MAX_ASSIGNMENTS_PER_CLASS = 100;
 export async function createClass(formData: FormData) {
   const teacher = await teacherOfUser();
   const name = clip(oneLine(formData.get("name")), 40);
-  if (!name) fail("/teacher/class/new", "Class name is required");
+  if (!name) fail("/teacher/class/new", "Enter a name.");
   await ensureSchema();
   const db = sql();
   // P148: a teacher account can have up to MAX_CLASSES_PER_TEACHER classes (each one takes a join code).
@@ -111,7 +111,9 @@ export async function renameClass(formData: FormData) {
   const classId = String(formData.get("class_id") ?? "");
   const name = clip(oneLine(formData.get("name")), 40);
   // P426: a blank (spaces-only) new name used to bounce the teacher from the class page to the dashboard; stay on the class page.
-  if (!classId || !name) fail(classId && isUuid(classId) ? "/teacher/class/" + classId + "/add" : "/teacher", "Class and name are required");
+  // P468 (Matt, Dec 14): a blank new name says "Enter a name."
+  if (!name) fail(classId && isUuid(classId) ? "/teacher/class/" + classId + "/add" : "/teacher", "Enter a name.");
+  if (!classId) fail("/teacher", "Class and name are required");
   requireUuid(classId, "/teacher", "Class");
   const db = sql();
   const renamed = (await db`

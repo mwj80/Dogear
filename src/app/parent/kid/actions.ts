@@ -38,7 +38,9 @@ export async function renameKid(formData: FormData) {
   const household = await householdOfUser();
   const childId = String(formData.get("child_id") ?? "");
   const name = clip(oneLine(formData.get("display_name")), 40);
-  if (!childId || !name) fail("/parent/kid/new", "Name is required");
+  // P468 (Matt, Dec 14): a blank name says "Enter a name."; a missing kid id keeps "Name is required".
+  if (!name) fail("/parent/kid/new", "Enter a name.");
+  if (!childId) fail("/parent/kid/new", "Name is required");
   // P213: an id that is not a uuid is "not found" (it used to reach the database and end in an error page).
   if (!isUuid(childId)) fail("/parent/kid/new", "Kid not found");
   // P348: a rename gets the same rude-word check as a new name. Kids already named are never re-checked.

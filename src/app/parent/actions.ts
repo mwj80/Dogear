@@ -43,7 +43,7 @@ export async function createChild(formData: FormData) {
   }
 
   const name = clip(oneLine(formData.get("display_name")), 40);
-  if (!name) fail("/parent/kid/new", "Name is required");
+  if (!name) fail("/parent/kid/new", "Enter a name.");
   // P348: kids' names are seen by teachers and classmates; the same rude-word check as usernames (new kids only).
   if (displayNameProblem(name)) fail("/parent/kid/new", NAME_BLOCKED_MESSAGE);
   // P322: the age is optional (3 to 17); blank means unknown, which the shop treats as under 13.
