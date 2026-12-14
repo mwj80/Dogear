@@ -636,6 +636,8 @@ export async function updateParentName(formData: FormData) {
   `;
   revalidatePath("/parent");
   revalidatePath("/parent/settings");
+  // P452 (Matt, Dec 14): confirm the save on Settings.
+  redirect("/parent/settings?name=saved");
 }
 
 /**

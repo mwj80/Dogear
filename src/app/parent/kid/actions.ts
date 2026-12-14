@@ -104,6 +104,8 @@ export async function setDailyGoal(formData: FormData) {
 
   revalidatePath("/parent");
   revalidatePath(`/parent/kid/${childId}`);
+  // P452 (Matt, Dec 14): confirm the saved daily goal next to this kid's goal form.
+  redirect(`/parent/kid/new?goal=saved&kid=${childId}#goal-${childId}`);
 }
 
 /**

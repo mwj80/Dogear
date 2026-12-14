@@ -15,7 +15,7 @@ export const metadata = { title: "Settings" };
 export default async function SettingsPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; es?: string; famcode?: string; offline?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; famcode?: string; offline?: string; name?: string }>;
 }) {
   const sp = await searchParams;
   const formError = shownError(sp.error, sp.es);
@@ -56,6 +56,10 @@ export default async function SettingsPage({
         <h2>Account</h2>
         <p style={{ overflowWrap: "anywhere" }}>Email: {email}</p>
         <ChangeName current={parentName} />
+        {/* P452 (Matt, Dec 14): confirm a saved parent name. */}
+        {sp.name === "saved" && (
+          <p className="unlocked" role="status" style={{ margin: "0.35rem 0 0" }}>Name saved.</p>
+        )}
       </div>
 
       {familyCode && (

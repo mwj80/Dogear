@@ -30,7 +30,7 @@ export const metadata = { title: "Kids" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string }>;
+  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string; goal?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -347,6 +347,10 @@ export default async function FamilyAdminPage({
                   Save goal
                 </SubmitButton>
               </form>
+              {/* P452 (Matt, Dec 14): confirm a saved daily goal next to this kid's goal form (kid id from the URL, only if it is this family's kid). */}
+              {params.goal === "saved" && params.kid === kid.id && (
+                <p className="unlocked" role="status" id={`goal-${kid.id}`} style={{ margin: "0.35rem 0 0" }}>Daily goal saved.</p>
+              )}
 
               <p className="section-head">Permissions</p>
 
