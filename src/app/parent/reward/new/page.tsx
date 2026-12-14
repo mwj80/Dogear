@@ -176,11 +176,13 @@ export default async function RewardAdminPage({
     .filter((r) => r.status === "active")
     .reduce((n, r) => n + Number(r.cost_cents), 0);
   const filtered = statusFilter === "all" ? rewards : rewards.filter((r) => r.status === statusFilter);
+  // P441: group by the kid's id, not the name, so two kids in the family with the same name each get
+  // their own heading and their rewards are not mixed together (same idea as P363/P364 for classes).
   const byKid = new Map<string, typeof filtered>();
   for (const r of filtered) {
-    const list = byKid.get(r.display_name) ?? [];
+    const list = byKid.get(r.child_id) ?? [];
     list.push(r);
-    byKid.set(r.display_name, list);
+    byKid.set(r.child_id, list);
   }
 
   return (
@@ -223,9 +225,9 @@ export default async function RewardAdminPage({
         {filtered.length === 0 ? (
           <p>None yet.</p>
         ) : (
-          Array.from(byKid.entries()).map(([name, list]) => (
-            <div key={name} style={{ marginBottom: "1.25rem" }}>
-              <h3 style={{ fontWeight: 700, margin: "0.75rem 0 0.4rem", color: "var(--ink)" }}>{name}</h3>
+          Array.from(byKid.entries()).map(([kidId, list]) => (
+            <div key={kidId} style={{ marginBottom: "1.25rem" }}>
+              <h3 style={{ fontWeight: 700, margin: "0.75rem 0 0.4rem", color: "var(--ink)" }}>{list[0].display_name}</h3>
               {list.map((reward) => (
                 <div key={reward.id} id={`reward-${reward.id}`} className="reward-item" style={{ marginBottom: "0.6rem" }}>
                   <div>
