@@ -7,9 +7,12 @@ import { accountEmail, countUndeliveredCards, listDeliveredCards } from "@/lib/d
 import { sql } from "@/lib/db";
 import { deleteAccount } from "./actions";
 import { DeleteForm } from "@/app/delete-form";
+import { moneyText } from "@/lib/book-pricing";
 
 function money(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
+  // P445: a negative balance was written $-12.50 here; show it as -$12.50, like the parent dashboard and Add Funds page (P390).
+  // Zero and positive amounts are unchanged. Display only.
+  return moneyText(cents);
 }
 
 export default async function DeleteAccountPage({
