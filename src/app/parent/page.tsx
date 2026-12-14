@@ -403,6 +403,9 @@ export default async function ParentPage({
       LEFT JOIN rewards r ON r.id = rr.reward_id
       WHERE c.household_id = ${household.household_id}::uuid
         AND rr.status IN ('pending', 'unmatched', 'failed', 'awaiting_funds', 'ordering', 'held')
+        -- P473 (Matt, Dec 14): an old 'unmatched' card with a code whose reward was marked Reward used is hidden
+        -- from this list, like a used pending card (which becomes 'sent' and drops out). Display only.
+        AND NOT (rr.status = 'unmatched' AND r.used_at IS NOT NULL)
       ORDER BY rr.created_at DESC
     `) as typeof releases;
   } catch (err) {
