@@ -471,7 +471,7 @@ export default async function KidHomePage({
       )}
       {isOwnSession && query.pin === "changed" && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked">PIN saved. From now on sign in with your username and your new PIN.</p>
+          <p className="unlocked" role="status">PIN saved. From now on sign in with your username and your new PIN.</p>
         </div>
       )}
       {isOwnSession && query.pin && query.pin !== "changed" && (
@@ -521,7 +521,7 @@ export default async function KidHomePage({
             change it.
           </p>
           {query.uname === "changed" ? (
-            <p className="unlocked">Username saved. From now on sign in with your new username and your PIN.</p>
+            <p className="unlocked" role="status">Username saved. From now on sign in with your new username and your PIN.</p>
           ) : query.uname === "linked" ? (
             <p className="muted">A parent is linked to this account, so only they can change your username.</p>
           ) : query.uname && query.uname in USERNAME_CHANGE_MESSAGES ? (
