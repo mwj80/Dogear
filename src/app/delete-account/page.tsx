@@ -19,7 +19,7 @@ export default async function DeleteAccountPage({
       <h1>Delete account</h1>
       <div className="card">
         {error === "clerk" && (
-          <p className="overdue">Your teacher data was removed, but the sign-in account may still exist. Email <a href="mailto:admin@litloot.net">admin@litloot.net</a> and we will finish removing it.</p>
+          <p className="overdue" role="alert">Your teacher data was removed, but the sign-in account may still exist. Email <a href="mailto:admin@litloot.net">admin@litloot.net</a> and we will finish removing it.</p>
         )}
         <p>Parents: sign in and open Settings, then Delete account. Teachers: sign in, open the Teacher page, and choose Delete account at the bottom. Both are in the app, and you confirm by typing DELETE.</p>
         <p>Deleting a parent account removes the household, the kids, reading progress, and rewards. A record of payments, refunds, and gift cards is kept for fraud prevention and accounting. Deleting a teacher account removes the teacher’s classes, join codes and assignments; students and their families are not deleted and keep their reading progress.</p>

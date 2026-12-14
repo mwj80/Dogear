@@ -773,7 +773,7 @@ export default async function ParentPage({
               </div>
             </div>
             {overdrawn && (
-              <div className="warning">
+              <div className="warning" role="alert">
                 Waiting rewards are allocated {money(Math.abs(remainingCents))} more than the available balance. Add funds, or a reward may unlock short.
               </div>
             )}

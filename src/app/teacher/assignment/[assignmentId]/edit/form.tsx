@@ -85,7 +85,7 @@ export function EditForm({
           <input name="due_date" type="date" defaultValue={assignment.due_date ?? ""} />
         </label>
         {hasProgress && (
-          <div className="warning">
+          <div className="warning" role="alert">
             Students already have reading progress on this book. Changing the book or the goal keeps their reading history, but whether the assignment is done will be recomputed. A new book goes on each student&apos;s reader free, as a class copy.
           </div>
         )}
