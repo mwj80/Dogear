@@ -40,7 +40,7 @@ function Fields({ blocked, pendingLabel }: { blocked: boolean; pendingLabel: str
     <>
       <label>
         Type DELETE to confirm
-        <input name="confirm" autoComplete="off" required disabled={blocked || pending} onChange={(e) => setTyped(e.target.value)} />
+        <input name="confirm" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} required disabled={blocked || pending} onChange={(e) => setTyped(e.target.value)} />
       </label>
       <button
         type="submit"
