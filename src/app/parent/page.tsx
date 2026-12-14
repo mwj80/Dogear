@@ -23,7 +23,7 @@ import { FundsBanner } from "./funds-banner";
 import { FrozenNotice } from "./frozen-notice";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
-import { dayIn, etDay, etDayOf } from "@/lib/today";
+import { dayIn, dayOfIn, etDay } from "@/lib/today";
 import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
 import { householdTimeZones, timeZoneChangeDateLabel, timeZoneLockedUntil } from "@/lib/family-time-zone";
 import { TimeZoneNotice } from "./time-zone-notice";
@@ -646,7 +646,7 @@ export default async function ParentPage({
                   <li key={item.id} className="unlocked">
                     {item.display_name} unlocked {decodeEscapes(item.face_value)}
                     {" · "}
-                    {etDayOf(item.unlocked_at)}
+                    {dayOfIn(familyZone, item.unlocked_at)}
                     {item.cost_cents === 0 && !item.has_release && (
                       <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
                         <input type="hidden" name="reward_id" value={item.id} />
@@ -665,8 +665,8 @@ export default async function ParentPage({
                 {usedRewards.map((item) => (
                   <li key={item.id}>
                     {item.display_name} · {decodeEscapes(item.face_value)}
-                    {" · unlocked "}{etDayOf(item.unlocked_at)}
-                    {item.used_at ? ` · used ${etDayOf(item.used_at)}` : ""}
+                    {" · unlocked "}{dayOfIn(familyZone, item.unlocked_at)}
+                    {item.used_at ? ` · used ${dayOfIn(familyZone, item.used_at)}` : ""}
                     {item.code && (
                       <>
                         {" · "}

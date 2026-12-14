@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
-import { dayIn, dayOfIn, etDayOf, weekdayOf } from "@/lib/today";
+import { dayIn, dayOfIn, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
 import { countText, dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { ensureHousehold } from "@/lib/ensure-household";
@@ -509,7 +509,7 @@ export default async function KidProgressPage({
                 </p>
                 <p className={unlocked ? "unlocked" : "muted"} style={{ margin: "0 0 0.2rem", fontSize: "0.85rem" }}>
                   {unlocked
-                    ? `Unlocked ${etDayOf(reward.unlocked_at)}${reward.used_at ? ` · Used ${etDayOf(reward.used_at)}` : ""}`
+                    ? `Unlocked ${dayOfIn(timeZone, reward.unlocked_at)}${reward.used_at ? ` · Used ${dayOfIn(timeZone, reward.used_at)}` : ""}`
                     : reward.criteria_type === "finish_book"
                       ? goalProgressLabel("finish_book", current, target)
                       : `${shown} / ${target || "?"}`}

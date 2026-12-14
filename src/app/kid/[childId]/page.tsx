@@ -11,7 +11,7 @@ import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { refreshKidShelf } from "@/lib/family-books";
 import { activePaidRewardsPassingCheck, streakEndingToday } from "@/lib/check-unlocks";
-import { dayIn, dayOfIn, etDayOf, weekdayOf } from "@/lib/today";
+import { dayIn, dayOfIn, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
 import { countText, dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { KID_HELD_MESSAGE } from "@/lib/payout-rules";
@@ -835,7 +835,7 @@ export default async function KidHomePage({
                 </p>
                 <p className={unlocked ? "unlocked" : "muted"} style={{ margin: "0 0 0.2rem", fontSize: "0.85rem" }}>
                   {unlocked
-                    ? `Unlocked ${etDayOf(reward.unlocked_at)}`
+                    ? `Unlocked ${dayOfIn(timeZone, reward.unlocked_at)}`
                     : reward.criteria_type === "finish_book"
                       ? goalProgressLabel("finish_book", current, target)
                       : `${shown} / ${target || "?"}`}
@@ -890,7 +890,7 @@ export default async function KidHomePage({
                     {hidden.map((reward) => (
                       <div key={reward.id} className="reward-card unlocked" style={{ marginTop: "0.5rem" }}>
                         <p className="reward-card-title">{decodeEscapes(reward.face_value)}</p>
-                        <p className="muted" style={{ margin: "0.2rem 0" }}>Unlocked {etDayOf(reward.unlocked_at)}</p>
+                        <p className="muted" style={{ margin: "0.2rem 0" }}>Unlocked {dayOfIn(timeZone, reward.unlocked_at)}</p>
                         {reward.code && kid.show_reward_codes && (
                           <p style={{ margin: "0.45rem 0 0" }}>
                             {/^https?:\/\//.test(reward.code) ? (
