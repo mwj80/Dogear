@@ -15,9 +15,12 @@ import { familyBookStatus } from "@/lib/family-books";
 import { clip, oneLine } from "@/lib/form-text";
 import { FILTERED_SHOP_SLUGS, kidIsUnder13, kidShopNote, shopGenres } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
+import { moneyText } from "@/lib/book-pricing";
 
 function money(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
+  // P449: a negative family balance was written $-12.50 here; show it as -$12.50, like the parent pages (P390/P445).
+  // Zero and positive amounts are unchanged. Display only.
+  return moneyText(cents);
 }
 
 export default async function KidShopPage({
