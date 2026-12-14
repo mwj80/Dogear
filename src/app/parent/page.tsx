@@ -593,7 +593,7 @@ export default async function ParentPage({
                     {" · "}
                     {release.provider === "roblox" || release.provider === "clash_royale" ? "Gift card" : "Gift card"}
                     {" · "}
-                    <span style={{ textTransform: "capitalize" }}>{release.status === "pending" ? "Ready" : release.status === "held" ? "On hold" : release.status.replace(/_/g, " ")}</span>
+                    <span style={{ textTransform: "capitalize" }}>{release.status === "pending" || (release.status === "unmatched" && !!release.code) ? "Ready" : release.status === "held" ? "On hold" : release.status.replace(/_/g, " ")}</span>
                     {release.status === "held" ? (
                       <>
                         {" · "}
@@ -681,7 +681,7 @@ export default async function ParentPage({
                       <>
                         {" · "}
                         <CopyCode code={release.code} />
-                        {release.status === "pending" && (
+                        {(release.status === "pending" || release.status === "unmatched") && (
                           <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
                             <input type="hidden" name="release_id" value={release.id} />
                             <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>

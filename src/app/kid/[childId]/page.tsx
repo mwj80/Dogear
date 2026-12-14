@@ -889,7 +889,7 @@ export default async function KidHomePage({
                 {/* P340: only once the gift card is ready (or for a reward with no gift card); it just hides the card here.
                     P419: also when the gift card was canceled (rejected or its cost returned), which is final, so the card
                     no longer stays on the kid's list for good. */}
-                {unlocked && (reward.release_status == null || reward.release_status === "pending" || reward.release_status === "sent" || reward.release_status === "canceled") && (
+                {unlocked && (reward.release_status == null || reward.release_status === "pending" || (reward.release_status === "unmatched" && !!reward.code) || reward.release_status === "sent" || reward.release_status === "canceled") && (
                   <form action={hideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
                     <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
                   </form>
