@@ -105,6 +105,8 @@ export async function createChild(formData: FormData) {
 
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
+  // P466: confirm the new kid on the Kids page; the page looks the name up from the kid id.
+  if (childId) redirect(`/parent/kid/new?kidadded=${childId}`);
 }
 
 /**

@@ -30,7 +30,7 @@ export const metadata = { title: "Kids" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; game?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string; goal?: string; renamed?: string }>;
+  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; game?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string; goal?: string; renamed?: string; kidadded?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -57,6 +57,12 @@ export default async function FamilyAdminPage({
         WHERE a.id = ${String(params.acct)}::uuid AND c.household_id = ${household.household_id}::uuid LIMIT 1
       `) as { provider: string; display_name: string }[];
       if (rows[0]) { changedName = String(rows[0].display_name ?? ""); accountGame = String(rows[0].provider ?? ""); }
+    } else if (isUuid(String(params.kidadded ?? ""))) {
+      // P466: the new kid's name, only if it is in this family.
+      const rows = (await db`
+        SELECT display_name FROM children WHERE id = ${String(params.kidadded)}::uuid AND household_id = ${household.household_id}::uuid LIMIT 1
+      `) as { display_name: string }[];
+      if (rows[0]) changedName = String(rows[0].display_name ?? "");
     } else if (isUuid(String(params.kid ?? ""))) {
       const rows = (await db`
         SELECT display_name FROM children WHERE id = ${String(params.kid)}::uuid AND household_id = ${household.household_id}::uuid LIMIT 1
@@ -101,6 +107,8 @@ export default async function FamilyAdminPage({
       ? "Teen unlinked. They keep their own account, books and reading progress, and your balance and history are unchanged."
       : params.gone === "removed"
       ? "Kid removed."
+      : isUuid(String(params.kidadded ?? "")) && changedName
+      ? `Added ${changedName}.`
       : params.age === "saved"
       ? `Saved ${changedName || "kid"}'s age.`
       : params.avatar === "set"
