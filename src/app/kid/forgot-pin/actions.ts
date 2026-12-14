@@ -55,5 +55,6 @@ export async function resetPinWithCode(formData: FormData) {
   `;
   await limit.release();
   await setKidSession(childId);
-  redirect(`/kid/${childId}`);
+  // P465: confirm the new PIN on Kid Home, the same message as a PIN change ("PIN saved. ...").
+  redirect(`/kid/${childId}?pin=changed`);
 }
