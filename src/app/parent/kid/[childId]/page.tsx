@@ -360,7 +360,7 @@ export default async function KidProgressPage({
       </h1>
       {formError && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue">{formError}</p>
+          <p className="overdue" role="alert">{formError}</p>
         </div>
       )}
       {/* P460: confirmation after adding a book from the Needs attention alert (same wording as the shop). */}

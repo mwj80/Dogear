@@ -466,7 +466,7 @@ export default async function KidHomePage({
 
       {query.used === "paused" && (
         <div className="card" style={{ borderColor: "#c62828" }}>
-          <p className="overdue">Rewards can&apos;t be marked used right now. Ask your parent.</p>
+          <p className="overdue" role="alert">Rewards can&apos;t be marked used right now. Ask your parent.</p>
         </div>
       )}
       {isOwnSession && query.pin === "changed" && (
@@ -476,7 +476,7 @@ export default async function KidHomePage({
       )}
       {isOwnSession && query.pin && query.pin !== "changed" && (
         <div className="card" style={{ borderColor: "#c62828" }}>
-          <p className="overdue">
+          <p className="overdue" role="alert">
             {query.pin === "mismatch"
               ? "The two PINs don't match."
               : query.pin === "easy"
@@ -525,7 +525,7 @@ export default async function KidHomePage({
           ) : query.uname === "linked" ? (
             <p className="muted">A parent is linked to this account, so only they can change your username.</p>
           ) : query.uname && query.uname in USERNAME_CHANGE_MESSAGES ? (
-            <p className="overdue">{USERNAME_CHANGE_MESSAGES[query.uname as UsernameChangeError]}</p>
+            <p className="overdue" role="alert">{USERNAME_CHANGE_MESSAGES[query.uname as UsernameChangeError]}</p>
           ) : null}
           <form action={changeMyUsername} className="inline-form">
             <input type="hidden" name="child_id" value={kid.id} />
@@ -578,12 +578,12 @@ export default async function KidHomePage({
             </form>
           )}
           {linkCode && <p className="muted">The parent enters it under Classes → &quot;Link a teen account&quot;. This code is shown here for 15 minutes; make a new one any time.</p>}
-          {linkLimited && <p className="overdue">Too many codes today. Try again tomorrow.</p>}
+          {linkLimited && <p className="overdue" role="alert">Too many codes today. Try again tomorrow.</p>}
         </div>
       )}
       {requestProblem && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-request-problem="">
-          <p className="overdue">{requestProblem}</p>
+          <p className="overdue" role="alert">{requestProblem}</p>
         </div>
       )}
       {requested && (
