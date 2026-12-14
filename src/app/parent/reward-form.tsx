@@ -129,7 +129,7 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
       </label>
       {showBook && (
         shelfEmpty ? (
-          <p className="muted">Add a book to this kid first (Shop), or choose Any book.</p>
+          <p className="muted">Add a book to this kid first (<Link href="/parent/shop">Shop</Link>), or choose Any book.</p>
         ) : (
           <label>
             Book
