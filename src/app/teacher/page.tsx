@@ -261,7 +261,7 @@ export default async function TeacherPage({
                 </ul>
               )}
               <p style={{ marginTop: "0.5rem" }}>
-                <Link href={`/teacher/class/${klass.id}/add`}>Class Administration</Link>
+                <Link href={`/teacher/class/${klass.id}/add`}>Class administration</Link>
               </p>
 
               <p style={{ display: "flex", alignItems: "baseline", gap: "1.25rem", flexWrap: "wrap", marginTop: "1rem" }}>

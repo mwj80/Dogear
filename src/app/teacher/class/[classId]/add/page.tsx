@@ -93,7 +93,7 @@ export default async function ClassAdminPage({
       {!formError && errorParams.already && (
         <p className="unlocked" role="status">{alreadyKid ? <>{alreadyKid} is already in the class.</> : <>Already in the class.</>}</p>
       )}
-      <h1>Class Administration</h1>
+      <h1>Class administration</h1>
       <p className="muted">{klass.name}</p>
 
       <div className="card">
