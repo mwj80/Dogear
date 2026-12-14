@@ -18,6 +18,7 @@ export function PinForm({
         {hasPin ? "New PIN" : "PIN"}
         <input
           name="pin"
+          type="password"
           required
           inputMode="numeric"
           pattern="[0-9]{4}"
