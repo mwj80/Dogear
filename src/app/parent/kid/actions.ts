@@ -44,15 +44,18 @@ export async function renameKid(formData: FormData) {
   // P348: a rename gets the same rude-word check as a new name. Kids already named are never re-checked.
   if (displayNameProblem(name)) fail("/parent/kid/new", NAME_BLOCKED_MESSAGE);
   const db = sql();
-  await db`
+  const renamed = (await db`
     UPDATE children
     SET display_name = ${name}
     WHERE id = ${childId}::uuid AND household_id = ${household.household_id}::uuid
-  `;
+    RETURNING id
+  `) as { id: string }[];
   revalidatePath("/parent");
   revalidatePath("/teacher");
   revalidatePath(`/parent/kid/${childId}`);
   revalidatePath(`/kid/${childId}`);
+  // P453 (Matt, Dec 14): confirm the rename next to this kid's Name form; the page looks the new name up from the kid id.
+  if (renamed[0]) redirect(`/parent/kid/new?renamed=${childId}#name-${childId}`);
 }
 
 /** P322: set (or clear) the age of a kid in this family. 3 to 17, or blank = unknown (the shop treats that as under 13).

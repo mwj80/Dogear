@@ -30,7 +30,7 @@ export const metadata = { title: "Kids" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string; goal?: string }>;
+  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string; goal?: string; renamed?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
@@ -318,6 +318,10 @@ export default async function FamilyAdminPage({
                   Rename
                 </SubmitButton>
               </form>
+              {/* P453 (Matt, Dec 14): confirm a rename next to this kid's Name form, naming the kid by its saved name (kid id from the URL, only if it is this family's kid). */}
+              {params.renamed === kid.id && (
+                <p className="unlocked" role="status" id={`name-${kid.id}`} style={{ margin: "0.35rem 0 0" }}>Renamed to {kid.display_name}.</p>
+              )}
 
               <p className="section-head">Age</p>
               <p className="muted">
