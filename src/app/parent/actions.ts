@@ -442,7 +442,7 @@ export async function updateReward(formData: FormData) {
         criteria_json: unknown;
       }
     | undefined;
-  if (!current) fail("/parent/reward/new", "Active reward not found");
+  if (!current) fail("/parent/reward/new", "Waiting reward not found");
 
   let goal = String(formData.get("goal") ?? "reach");
   if (current.scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";
