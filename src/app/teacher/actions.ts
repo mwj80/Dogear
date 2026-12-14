@@ -102,7 +102,8 @@ export async function createClass(formData: FormData) {
   if (!inserted) fail("/teacher/class/new", "Could not create a join code. Try again.");
   revalidatePath("/teacher");
   revalidatePath("/parent");
-  redirect("/teacher");
+  // P461: confirm the new class on the teacher dashboard (like "Class removed.").
+  redirect("/teacher?created=class");
 }
 
 export async function renameClass(formData: FormData) {

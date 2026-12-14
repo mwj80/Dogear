@@ -37,7 +37,7 @@ function dueLabel(due: string | null, today: string, done: boolean) {
 export default async function TeacherPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; es?: string; added?: string; removed?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; added?: string; removed?: string; created?: string }>;
 }) {
   const params = await searchParams;
   const formError = shownError(params.error, params.es);
@@ -144,6 +144,8 @@ export default async function TeacherPage({
       {formError && <div className="warning" role="alert">{formError}</div>}
       {params.removed === "assignment" && <div className="banner unlocked" role="status">Assignment removed.</div>}
       {params.removed === "class" && <div className="banner unlocked" role="status">Class removed.</div>}
+      {/* P461: confirmation after createClass. */}
+      {params.created === "class" && <div className="banner unlocked" role="status">Class created.</div>}
       {added && (
         <div className="banner unlocked">{added.title ? <>Assignment {added.title} added.</> : <>Assignment added.</>}</div>
       )}
