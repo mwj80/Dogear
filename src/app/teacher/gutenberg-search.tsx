@@ -20,7 +20,7 @@ export function TeacherGutenbergSearch({
         Search for any free public-domain book. Pick it in the Book list below; it is added to LitLoot when you
         save, and every kid in the class gets it.
       </p>
-      <form method="get" style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+      <form key={q} method="get" style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
         <input
           type="search"
           name="q"
