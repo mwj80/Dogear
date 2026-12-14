@@ -60,6 +60,10 @@ export default async function SettingsPage({
         {sp.name === "saved" && (
           <p className="unlocked" role="status" style={{ margin: "0.35rem 0 0" }}>Name saved.</p>
         )}
+        {/* P459 (Matt, Dec 14): a blank name was not saved. */}
+        {sp.name === "blank" && (
+          <p className="warning" role="alert" style={{ margin: "0.35rem 0 0" }}>Enter a name.</p>
+        )}
       </div>
 
       {familyCode && (

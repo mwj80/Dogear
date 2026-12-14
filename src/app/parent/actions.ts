@@ -628,7 +628,8 @@ export async function updateParentName(formData: FormData) {
   const { userId } = await auth();
   if (!userId) return;
   const name = clip(oneLine(formData.get("display_name")), 60);
-  if (!name) return;
+  // P459 (Matt, Dec 14): a blank (or spaces-only) name is not saved, and Settings says "Enter a name."
+  if (!name) redirect("/parent/settings?name=blank");
 
   await ensureSchema();
   const db = sql();
