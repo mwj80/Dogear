@@ -548,6 +548,9 @@ export async function updateReward(formData: FormData) {
   revalidatePath("/kid", "layout");
   // P199: the editor came back open from a failed save, so the address still carries that old ?error=.
   // After a good save, go to the plain reward page (same reward anchor) so a reload does not show it again.
+  // P448 (Matt, Dec 14): after a successful "Save changes", go to the rewards page with ?saved=<reward id> so that
+  // reward can say "Reward saved.". Only when the save actually updated the reward. Display only.
+  if (updated[0] && isUuid(rewardId)) redirect(`/parent/reward/new?saved=${rewardId}#reward-${rewardId}`);
   if (formData.get("clear_error") === "1" && isUuid(rewardId)) redirect(`/parent/reward/new#reward-${rewardId}`);
 }
 

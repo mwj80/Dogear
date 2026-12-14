@@ -11,6 +11,7 @@ import { countText, pagesText } from "@/lib/goal-pages";
 import { ensurePageLog } from "@/lib/page-log";
 import { parseRewardEditDefaults, parseRewardFormDefaults } from "@/lib/reward-form-state";
 import { shownError } from "@/lib/form-error";
+import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "Rewards" };
 
@@ -75,10 +76,12 @@ function money(cents: number) {
 export default async function RewardAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ added?: string; status?: string; error?: string; src?: string; n?: string; [key: string]: string | string[] | undefined }>;
+  searchParams: Promise<{ added?: string; saved?: string; status?: string; error?: string; src?: string; n?: string; [key: string]: string | string[] | undefined }>;
 }) {
   const params = await searchParams;
   const added = params.added === "1";
+  // P448 (Matt, Dec 14): "Reward saved." next to the reward just saved with "Save changes" (?saved=<reward id>).
+  const savedId = typeof params.saved === "string" && isUuid(params.saved) ? params.saved : "";
   // P194: only a message LitLoot signed is shown; made-up ?error= text is ignored.
   const rawError = shownError(params.error, params.es);
   // P99: a failed "Set a reward" save (src=new) shows its message in the form, beside Save, with the
@@ -278,6 +281,9 @@ export default async function RewardAdminPage({
                     />
                   ) : (
                     <RewardEditor key={reward.id} reward={reward} markup={markup} />
+                  )}
+                  {savedId && savedId === reward.id && reward.status === "active" && (
+                    <p className="unlocked" role="status" style={{ margin: "0.3rem 0 0" }}>Reward saved.</p>
                   )}
                 </div>
               ))}
