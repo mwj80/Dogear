@@ -1,3 +1,4 @@
+import { TabTitle } from "@/app/tab-title";
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
@@ -14,6 +15,7 @@ const SUCCESS_LOOKUPS_PER_HOUR = 30;
 function NotCompleted() {
   return (
     <main>
+      <TabTitle title="Payment not completed" />
       <h1>Payment not completed</h1>
       <p><Link href="/parent/funds">Back to Add funds</Link></p>
     </main>
@@ -59,6 +61,7 @@ export default async function FundsSuccessPage({
   if (!session.amount_total || hid !== household.household_id) {
     return (
       <main>
+        <TabTitle title="Could not apply funds" />
         <h1>Could not apply funds</h1>
         <p><Link href="/parent/funds">Back to Add funds</Link></p>
       </main>

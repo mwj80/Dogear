@@ -1,3 +1,4 @@
+import { TabTitle } from "../../../../tab-title";
 import { notFound } from "next/navigation";
 import { TeacherHeader } from "../../../header";
 import { sql } from "@/lib/db";
@@ -64,6 +65,7 @@ export default async function AssignPage({
     <main>
       <TeacherHeader dual={teacher.dual} />
       {formError && <div className="warning" role="alert">{formError}</div>}
+      <TabTitle title={`Assign to ${klass.name}`} />
       <h1>Assign to {klass.name}</h1>
       <p className="muted">Assigned books are free for the students in this class while the assignment is open.</p>
 
