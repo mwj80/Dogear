@@ -178,6 +178,8 @@ export async function enrollKid(formData: FormData) {
   revalidatePath("/kid");
   // P454 (Matt, Dec 14): confirm on the class page, naming the kid from its id.
   if (enrolled[0]) redirect(`/teacher/class/${classId}/add?added=${childId}`);
+  // P458 (Matt, Dec 14): a kid who was already in the class: say so on the class page, naming the kid from its id.
+  redirect(`/teacher/class/${classId}/add?already=${childId}`);
 }
 
 export async function removeEnrollment(formData: FormData) {

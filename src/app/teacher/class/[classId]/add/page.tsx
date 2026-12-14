@@ -13,7 +13,7 @@ export default async function ClassAdminPage({
   searchParams
 }: {
   params: Promise<{ classId: string }>;
-  searchParams: Promise<{ error?: string; es?: string; joincode?: string; renamed?: string; added?: string; removed?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; joincode?: string; renamed?: string; added?: string; removed?: string; already?: string }>;
 }) {
   const errorParams = await searchParams;
   const formError = shownError(errorParams.error, errorParams.es);
@@ -45,6 +45,7 @@ export default async function ClassAdminPage({
   };
   const addedKid = !formError && errorParams.added ? await kidNameFor(errorParams.added) : null;
   const removedKid = !formError && errorParams.removed ? await kidNameFor(errorParams.removed) : null;
+  const alreadyKid = !formError && errorParams.already ? await kidNameFor(errorParams.already) : null;
 
   const enrolled = (await db`
     SELECT c.id::text AS child_id, c.display_name
@@ -84,6 +85,9 @@ export default async function ClassAdminPage({
       )}
       {!formError && removedKid && (
         <p className="unlocked" role="status">Removed {removedKid} from the class.</p>
+      )}
+      {!formError && alreadyKid && (
+        <p className="unlocked" role="status">{alreadyKid} is already in the class.</p>
       )}
       <h1>Class Administration</h1>
       <p className="muted">{klass.name}</p>
