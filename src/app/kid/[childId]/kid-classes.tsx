@@ -2,17 +2,33 @@
 import Link from "next/link";
 import { countText } from "@/lib/goal-pages";
 // P456 (Matt, Dec 14): book prices under $1 read as cents (50¢), like the shop.
-import { centsText } from "@/lib/book-pricing";
+import { SHOP_BOOK_PRICE_CENTS, centsText } from "@/lib/book-pricing";
+import { isNinePlusSafe } from "@/lib/nine-plus";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { dueLabel } from "@/lib/due-label";
 import type { KidAssignmentRow, KidRow, KidClassStatus } from "./kid-home-types";
 
-export function KidClasses({ assignments, classIds, classStatuses, emptyClasses, kid, today }: {
+/**
+ * P557 (Matt, Dec 15, card t489s4034): a book stored at $0 (every curated classic and imported Gutenberg book) gets the
+ * standard shop price link when the existing shop could actually sell it to this kid. Same checks as addOrBuyBook: a
+ * family to buy for, not DRM or unavailable, curated classics only in the iPhone app or under 13, and an imported book
+ * only with full catalog search on. Otherwise the kid still sees "ask a parent".
+ */
+function shopCanSell(a: KidAssignmentRow, kid: KidRow, shopFiltered: boolean): boolean {
+  if (!kid.can_self_purchase || !kid.household_id) return false;
+  if (a.drm_required || a.license_status !== "available") return false;
+  if (shopFiltered) return isNinePlusSafe({ slug: a.slug });
+  if (String(a.slug ?? "").startsWith("gutenberg-")) return kid.can_browse_adult;
+  return true;
+}
+
+export function KidClasses({ assignments, classIds, classStatuses, emptyClasses, kid, shopFiltered, today }: {
   assignments: KidAssignmentRow[];
   classIds: string[];
   classStatuses: KidClassStatus[];
   emptyClasses: { class_id: string; class_name: string }[];
   kid: KidRow;
+  shopFiltered: boolean;
   today: string;
 }) {
   return (
@@ -62,6 +78,9 @@ export function KidClasses({ assignments, classIds, classStatuses, emptyClasses,
                         ? `Finish ${assignment.book_title}`
                         : `Read ${countText(target, "page")} in ${assignment.book_title}`;
                     const due = dueLabel(assignment.due_date, today, done);
+                    const buyCents = Number(assignment.price_cents) > 0
+                      ? Number(assignment.price_cents)
+                      : shopCanSell(assignment, kid, shopFiltered) ? SHOP_BOOK_PRICE_CENTS : 0;
                     const fill = assignment.criteria_type === "finish_book"
                       ? bookPercent(max, total)
                       : target > 0 ? Math.round((Math.min(max, target) / target) * 100) : 0;
@@ -75,11 +94,11 @@ export function KidClasses({ assignments, classIds, classStatuses, emptyClasses,
                         {" · "}
                         {goalText}
                         {!assignment.owned && (
-                          Number(assignment.price_cents) > 0 && kid.can_self_purchase ? (
+                          buyCents > 0 && kid.can_self_purchase ? (
                             <>
                               {" · "}
                               <Link href={`/kid/${kid.id}/shop?q=${encodeURIComponent(assignment.book_title)}`}>
-                                Get this book ({centsText(Number(assignment.price_cents))})
+                                Get this book ({centsText(buyCents)})
                               </Link>
                             </>
                           ) : (

@@ -26,6 +26,8 @@ import { USERNAME_CHANGE_MESSAGES, usernameChangeNotice, type UsernameChangeErro
 import { Avatar, AvatarPicker } from "@/app/avatar";
 import { dueLabel } from "@/lib/due-label";
 import { KidClasses } from "./kid-classes";
+import { kidIsUnder13 } from "@/lib/nine-plus";
+import { requestFromApp } from "@/lib/nine-plus-server";
 import { KidRewards } from "./kid-rewards";
 import type { KidLogRow, KidProgressRow, KidRewardRow, KidAssignmentRow, KidRow } from "./kid-home-types";
 
@@ -83,6 +85,7 @@ export default async function KidHomePage({
   const kids = await db`
     SELECT id, display_name, daily_goal_pages,
            COALESCE(can_self_purchase, false) AS can_self_purchase,
+           COALESCE(can_browse_adult, false) AS can_browse_adult, age,
            COALESCE(show_reward_codes, false) AS show_reward_codes,
            household_id, username, avatar, linked_at::text AS linked_at,
            (linked_at IS NOT NULL AND linked_at > now() - interval '14 days') AS recently_linked
@@ -167,6 +170,8 @@ export default async function KidHomePage({
            (a.criteria_json->>'pages')::int AS pages,
            a.due_date::text AS due_date,
            b.title AS book_title, b.slug, b.price_cents,
+           COALESCE(b.drm_required, false) AS drm_required,
+           COALESCE(b.license_status, 'available') AS license_status,
            EXISTS (
              SELECT 1 FROM kid_books kb
              WHERE kb.child_id = e.child_id AND kb.book_id = a.book_id
@@ -200,6 +205,8 @@ export default async function KidHomePage({
     }
   }
   const linkLimited = query.link === "limit";
+  // P557: same rule as the shop and addOrBuyBook (P321): the iPhone app and kids under 13 get only the curated classics.
+  const shopFiltered = (await requestFromApp()) || kidIsUnder13(kid.age);
   const goal = dailyGoalPages(kid.daily_goal_pages);
   const pagesToday = byDay.get(today) ?? 0;
   const goalMet = pagesToday >= goal;
@@ -588,7 +595,7 @@ export default async function KidHomePage({
           })}
         </div>
       </div>
-      <KidClasses assignments={assignments} classIds={classIds} classStatuses={classStatuses} emptyClasses={emptyClasses} kid={kid} today={today} />
+      <KidClasses assignments={assignments} classIds={classIds} classStatuses={classStatuses} emptyClasses={emptyClasses} kid={kid} shopFiltered={shopFiltered} today={today} />
       <KidRewards across={across} byBook={byBook} hidden={hidden} kid={kid} log={log} paidToday={paidToday} passingCheck={passingCheck} progressByBook={progressByBook} rewards={rewards} timeZone={timeZone} today={today} visible={visible} />
       <div className="card">
         <p style={{ display: "flex", alignItems: "baseline", gap: "1rem", flexWrap: "wrap" }}>

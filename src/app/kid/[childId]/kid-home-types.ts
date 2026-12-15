@@ -42,6 +42,8 @@ export type KidAssignmentRow = {
   book_title: string;
   slug: string;
   price_cents: number;
+  drm_required: boolean;
+  license_status: string;
   owned: boolean;
   max_location: number;
   total_locations: number;
@@ -51,6 +53,8 @@ export type KidRow = {
   id: string;
   display_name: string;
   can_self_purchase: boolean;
+  can_browse_adult: boolean;
+  age: number | null;
   daily_goal_pages: number;
   show_reward_codes: boolean;
   household_id: string | null;
