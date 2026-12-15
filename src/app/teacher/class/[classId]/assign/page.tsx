@@ -67,7 +67,7 @@ export default async function AssignPage({
       {formError && <div className="warning" role="alert">{formError}</div>}
       <TabTitle title={`Assign to ${klass.name}`} />
       <h1>Assign to {klass.name}</h1>
-      <p className="muted">Assigned books are free for the students in this class while the assignment is open.</p>
+      <p className="muted">Once kids from 3 or more families join, assigned books are free for the students in this class while the assignment is open.</p>
 
       <TeacherGutenbergSearch
         q={q}
