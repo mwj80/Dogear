@@ -1,6 +1,7 @@
 "use client";
 
 import { createCheckoutSession } from "./actions";
+import { SubmitButton } from "@/app/submit-button";
 
 export function AmountForm() {
   return (
@@ -30,9 +31,10 @@ export function AmountForm() {
         ))}
       </div>
       <p className="muted" style={{ margin: 0 }}>$1 to $500. Charged as “LitLoot balance.”</p>
-      <button type="submit" className="btn">
-        Continue to payment
-      </button>
+      {/* P531: a second tap while the first is still opening Stripe used to start a second checkout, and a new family's
+          second checkout cancels the first (one open checkout at a time), which could leave the parent on an expired
+          Stripe page. The button now turns into "Opening payment…" and can't be pressed again until the page changes. */}
+      <SubmitButton pendingLabel="Opening payment…">Continue to payment</SubmitButton>
     </form>
   );
 }
