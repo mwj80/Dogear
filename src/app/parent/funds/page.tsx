@@ -66,7 +66,7 @@ export default async function AddFundsPage({
 
       {canceled && (
         <div className="card">
-          <p>Payment canceled.</p>
+          <p role="status">Payment canceled.</p>
         </div>
       )}
       {error === "amount" && (
