@@ -8,7 +8,7 @@ import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
-import { refreshKidShelf } from "@/lib/family-books";
+import { familyBookStatus, refreshKidShelf } from "@/lib/family-books";
 import { activePaidRewardsPassingCheck, streakEndingToday } from "@/lib/check-unlocks";
 import { dayIn, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
@@ -207,6 +207,16 @@ export default async function KidHomePage({
   const linkLimited = query.link === "limit";
   // P557: same rule as the shop and addOrBuyBook (P321): the iPhone app and kids under 13 get only the curated classics.
   const shopFiltered = (await requestFromApp()) || kidIsUnder13(kid.age);
+  // P558 (Matt, Dec 15, card t490s4045): the buy link says "free" while the family has free books left, from the shop's
+  // own check (familyBookStatus). Display only; if the check fails the link shows the price as before.
+  let familyFreeBooksLeft = false;
+  if (kid.can_self_purchase && kid.household_id) {
+    try {
+      familyFreeBooksLeft = (await familyBookStatus(kid.household_id)).freeLeft > 0;
+    } catch (e) {
+      console.error("family free books check failed", e instanceof Error ? e.message : e);
+    }
+  }
   const goal = dailyGoalPages(kid.daily_goal_pages);
   const pagesToday = byDay.get(today) ?? 0;
   const goalMet = pagesToday >= goal;
@@ -595,7 +605,7 @@ export default async function KidHomePage({
           })}
         </div>
       </div>
-      <KidClasses assignments={assignments} classIds={classIds} classStatuses={classStatuses} emptyClasses={emptyClasses} kid={kid} shopFiltered={shopFiltered} today={today} />
+      <KidClasses assignments={assignments} classIds={classIds} classStatuses={classStatuses} emptyClasses={emptyClasses} familyFreeBooksLeft={familyFreeBooksLeft} kid={kid} shopFiltered={shopFiltered} today={today} />
       <KidRewards across={across} byBook={byBook} hidden={hidden} kid={kid} log={log} paidToday={paidToday} passingCheck={passingCheck} progressByBook={progressByBook} rewards={rewards} timeZone={timeZone} today={today} visible={visible} />
       <div className="card">
         <p style={{ display: "flex", alignItems: "baseline", gap: "1rem", flexWrap: "wrap" }}>

@@ -22,11 +22,12 @@ function shopCanSell(a: KidAssignmentRow, kid: KidRow, shopFiltered: boolean): b
   return true;
 }
 
-export function KidClasses({ assignments, classIds, classStatuses, emptyClasses, kid, shopFiltered, today }: {
+export function KidClasses({ assignments, classIds, classStatuses, emptyClasses, familyFreeBooksLeft, kid, shopFiltered, today }: {
   assignments: KidAssignmentRow[];
   classIds: string[];
   classStatuses: KidClassStatus[];
   emptyClasses: { class_id: string; class_name: string }[];
+  familyFreeBooksLeft: boolean;
   kid: KidRow;
   shopFiltered: boolean;
   today: string;
@@ -98,7 +99,7 @@ export function KidClasses({ assignments, classIds, classStatuses, emptyClasses,
                             <>
                               {" · "}
                               <Link href={`/kid/${kid.id}/shop?q=${encodeURIComponent(assignment.book_title)}`}>
-                                Get this book ({centsText(buyCents)})
+                                Get this book ({familyFreeBooksLeft ? "free" : centsText(buyCents)})
                               </Link>
                             </>
                           ) : (
