@@ -52,12 +52,15 @@ export async function signInKid(formData: FormData) {
   const pin = String(formData.get("pin") ?? "").trim();
   const familyCode = oneLine(formData.get("family_code")).toUpperCase();
   const next = String(formData.get("next") ?? "");
-  if (!name || !pin) redirect("/kid/sign-in?error=missing");
+  // P525: a kid who signed in with the family code (the "No username yet?" section) got that section back closed
+  // after an error, so the family code box they had used was hidden. Mark those errors with &fc=1 so the page reopens it.
+  const fcQ = familyCode ? "&fc=1" : "";
+  if (!name || !pin) redirect("/kid/sign-in?error=missing" + fcQ);
 
   const db = sql();
   // P316: a wrong PIN keeps the book link (if any) on the way back to the form.
   const nextQ = carriedNextQuery(next);
-  const back: PinLockBack = nextQ ? (code) => `${plainBack(code)}${nextQ}` : plainBack;
+  const back: PinLockBack = (code) => `${plainBack(code)}${fcQ}${nextQ}`;
   const ipKey = `ip:${await clientIp()}`;
   await pruneOldAttempts();
   await ipGate(db, ipKey, back);

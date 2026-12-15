@@ -15,7 +15,7 @@ export const metadata = { title: "Kid sign in" };
 export default async function KidSignInPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; next?: string; kid?: string; manual?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; kid?: string; manual?: string; fc?: string }>;
 }) {
   const session = await readKidSession();
   if (session) {
@@ -157,7 +157,8 @@ export default async function KidSignInPage({
             Username
             <input name="name" required maxLength={40} autoComplete="username" autoCapitalize="none" />
           </label>
-          <details>
+          {/* P525: reopen the family-code section after an error from a family-code sign-in (?fc=1). */}
+          <details open={params.fc === "1" ? true : undefined}>
             <summary style={{ cursor: "pointer" }}>No username yet? Use your family code</summary>
             <p className="muted" style={{ margin: "0.35rem 0" }}>
               Enter the family code from your parent, and type your first name in the box above.
