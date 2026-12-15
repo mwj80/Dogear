@@ -32,6 +32,7 @@ import { moneyText } from "@/lib/book-pricing";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 import { shownError } from "@/lib/form-error";
+import { clearingFunds, clearingLine, clearingParts, type ClearingFunds } from "@/lib/clearing-funds";
 import { dueLabel } from "@/lib/due-label";
 import { criteriaLabel, decodeEscapes } from "@/lib/reward-text";
 
@@ -402,6 +403,19 @@ export default async function ParentPage({
 
   const remainingCents = availableCents - allocatedCents;
   const overdrawn = remainingCents < 0;
+  // P535: display only. Money still clearing (P529 hold) or under review cannot pay for gift cards yet; say how much.
+  let clearing: ClearingFunds | null = null;
+  if (household && !dbError) {
+    try {
+      clearing = await clearingFunds(household.household_id);
+    } catch {
+      clearing = null;
+    }
+  }
+  const clearingText = clearing ? clearingLine(availableCents, clearing) : null;
+  const parts = clearing ? clearingParts(availableCents, clearing) : null;
+  const leftNotYetCents = parts ? Math.min(Math.max(0, remainingCents), parts.notYet) : 0;
+  const leftNotYetWord = parts && parts.review > 0 ? "not usable yet" : "still clearing";
   const alerts: Alert[] = [];
   if (household && !dbError) {
     let missing: Awaited<ReturnType<typeof missingBookAlerts>> = [];
@@ -735,8 +749,10 @@ export default async function ParentPage({
               <div>
                 <span>Left over</span>
                 <strong>{money(remainingCents)}</strong>
+                {leftNotYetCents > 0 && <span>{money(leftNotYetCents)} {leftNotYetWord}</span>}
               </div>
             </div>
+            {clearingText && <p className="muted" style={{ margin: "0 0 0.5rem", fontSize: "0.85rem" }}>{clearingText}</p>}
             {overdrawn && (
               <div className="warning" role="alert">
                 Waiting rewards are allocated {money(Math.abs(remainingCents))} more than the available balance. Add funds, or a reward may unlock short.

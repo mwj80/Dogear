@@ -13,6 +13,7 @@ import { parseRewardEditDefaults, parseRewardFormDefaults } from "@/lib/reward-f
 import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
 import { criteriaLabel, decodeEscapes } from "@/lib/reward-text";
+import { clearingFunds, clearingLine } from "@/lib/clearing-funds";
 
 export const metadata = { title: "Rewards" };
 
@@ -166,6 +167,13 @@ export default async function RewardAdminPage({
   const allocatedCents = rewards
     .filter((r) => r.status === "active")
     .reduce((n, r) => n + Number(r.cost_cents), 0);
+  // P535: display only, same line as the dashboard: how much can pay for gift cards now vs. still clearing.
+  let clearingText: string | null = null;
+  try {
+    clearingText = clearingLine(availableCents, await clearingFunds(household.household_id));
+  } catch {
+    clearingText = null;
+  }
   const filtered = statusFilter === "all" ? rewards : rewards.filter((r) => r.status === statusFilter);
   // P441: group by the kid's id, not the name, so two kids in the family with the same name each get
   // their own heading and their rewards are not mixed together (same idea as P363/P364 for classes).
@@ -198,17 +206,20 @@ export default async function RewardAdminPage({
         {kids.length === 0 ? (
           <p><Link href="/parent/kid/new">Add a kid first.</Link></p>
         ) : (
-          <RewardForm
-            key={createError ? `err-${String(params.n ?? "")}` : "new"}
-            kids={kids}
-            books={books}
-            shelves={shelves}
-            markup={markup}
-            availableCents={availableCents}
-            allocatedCents={allocatedCents}
-            error={createError}
-            defaults={formDefaults}
-          />
+          <>
+            {clearingText && <p className="muted" style={{ fontSize: "0.85rem" }}>{clearingText}</p>}
+            <RewardForm
+              key={createError ? `err-${String(params.n ?? "")}` : "new"}
+              kids={kids}
+              books={books}
+              shelves={shelves}
+              markup={markup}
+              availableCents={availableCents}
+              allocatedCents={allocatedCents}
+              error={createError}
+              defaults={formDefaults}
+            />
+          </>
         )}
       </div>
 
