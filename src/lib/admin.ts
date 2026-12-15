@@ -1,4 +1,5 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
 import { isClerkUserMissing } from "./clerk-identity";
 
 // P174: fail closed. With ADMIN_EMAILS unset or empty, nobody is an admin (no default address).
@@ -32,11 +33,11 @@ export async function isAdmin(): Promise<boolean> {
   return adminEmails().has(email);
 }
 
+/**
+ * Guard for admin-only server actions. P561 (LIT-107 #3): anyone who is not an admin (signed out, parent, teacher,
+ * kid) is sent to the home page instead of getting an "Admin only" error page. Nothing past the guard runs either way.
+ */
 export async function requireAdmin() {
   const ok = await isAdmin();
-  if (!ok) {
-    const err = new Error("Admin only");
-    (err as { status?: number }).status = 403;
-    throw err;
-  }
+  if (!ok) redirect("/");
 }
