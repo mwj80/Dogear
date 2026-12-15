@@ -1,4 +1,12 @@
-[... earlier output omitted: 9 lines, 399 characters dropped from the start ...]
+import { kidSecret } from "@/lib/kid-secret";
+import Link from "next/link";
+import { SubmitButton } from "@/app/submit-button";
+import { joinClassAsKid } from "./join-actions";
+import { hideReward, unhideReward } from "./reward-actions";
+import { signOutKid } from "../sign-in/actions";
+import { notFound } from "next/navigation";
+import { sql } from "@/lib/db";
+import { isUuid } from "@/lib/ids";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { refreshKidShelf } from "@/lib/family-books";
