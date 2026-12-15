@@ -1021,8 +1021,8 @@ export default async function ParentPage({
                     </div>
                     <div className="legend">
                       <span><span className="swatch met"></span> goal met</span>
-                      <span><span className="swatch overdue"></span> overdue</span>
-                      <span><span className="swatch unlocked"></span> done</span>
+                      <span><span className="swatch overdue">•</span> overdue</span>
+                      <span><span className="swatch unlocked">•</span> done</span>
                       <span><span className="swatch">•</span> open</span>
                     </div>
                     {kidProgress.length === 0 ? (
