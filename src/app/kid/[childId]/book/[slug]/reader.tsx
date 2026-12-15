@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveProgress } from "./actions";
 import { countText, pagesText } from "@/lib/goal-pages";
@@ -55,6 +55,16 @@ declare global {
     ePub?: ((source: string | ArrayBuffer) => EpubBook) & { CFI?: new () => { compare: (a: string, b: string) => number } };
   }
 }
+
+// P548: the parts of JSZip (put on window by its script tag) that the title-page step below uses.
+type ZipEntry = { async(type: "string"): Promise<string>; _data?: { uncompressedSize?: number } };
+type ZipArchive = {
+  files: Record<string, ZipEntry>;
+  file(name: string): ZipEntry | null;
+  file(name: string, data: string): ZipArchive;
+  generateAsync(options: { type: "arraybuffer" }): Promise<ArrayBuffer>;
+};
+type JSZipStatic = { loadAsync(data: ArrayBuffer): Promise<ZipArchive> };
 
 type EpubBook = {
   ready: Promise<unknown>;
@@ -335,10 +345,10 @@ export default function Reader({
   const fixingRef = useRef(false);
   // P168: locsFwd value already saved to ll-spl this visit, so one measurement is blended once.
   const splSavedAtRef = useRef(0);
-  const [total, setTotal] = useState(0);
+  const [, setTotal] = useState(0); // P548: only the setter is used; kept so updates re-render exactly as before
   // The page total is only shown once it rests on a measurement (see the relocated handler),
   // so the unmeasured first guess is never put on screen.
-  const [totalKnown, setTotalKnown] = useState(false);
+  const [, setTotalKnown] = useState(false); // P548: same as above
   const [locTotal, setLocTotal] = useState(0);
   const [status, setStatus] = useState("Loading book\u2026");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -500,6 +510,14 @@ export default function Reader({
     } catch { /* private mode */ }
   }
 
+  // P548 (lint only, no behavior change): the effects below take these helpers and props from this ref at the
+  // moment they run. The layout effect refreshes it on every commit before any effect of that commit runs, so
+  // each effect gets the same values from its own render that it used to capture directly.
+  const renderValuesRef = useRef({ fixLanding, readPosCfi, otherTabMovedOn, storeLiveEnd, storeSpl, title, author });
+  useLayoutEffect(() => {
+    renderValuesRef.current = { fixLanding, readPosCfi, otherTabMovedOn, storeLiveEnd, storeSpl, title, author };
+  });
+
   useEffect(() => {
     function onFullscreen() {
       if (!document.fullscreenElement) setFocus(false);
@@ -538,6 +556,7 @@ export default function Reader({
   }, []);
 
   useEffect(() => {
+    const { fixLanding } = renderValuesRef.current;
     let cancelled = false;
     let lastWidth = 0;
     let restoreTimer: number | undefined;
@@ -671,6 +690,7 @@ export default function Reader({
   }, [focus]);
 
   useEffect(() => {
+    const { fixLanding } = renderValuesRef.current;
     prefs.current = { size, night };
     const rendition = renditionRef.current;
     // P176 (display only): epub.js keeps the screen's place in the chapter when the font size
@@ -709,6 +729,7 @@ export default function Reader({
   }, [hint]);
 
   useEffect(() => {
+    const { readPosCfi, otherTabMovedOn, title, author } = renderValuesRef.current;
     const startLocationAtOpen = startRef.current.location;
     const startCfiAtOpen = startRef.current.cfi;
     let cancelled = false;
@@ -749,7 +770,7 @@ export default function Reader({
         if (cancelled || !hostRef.current) return;
 
         // Inject a LitLoot title page as the first page of the book
-        const JSZip = (window as any).JSZip;
+        const JSZip = (window as unknown as { JSZip?: JSZipStatic }).JSZip;
         // Set when the file is not a readable zip. epub.js uses the same JSZip, so it would hang on
         // it too: a cut-off download or a damaged file should fail at once with a clear message.
         let zipDamaged = false;
@@ -765,7 +786,7 @@ export default function Reader({
             });
             let unpacked = 0;
             for (const [entryName, entry] of Object.entries(zip.files)) {
-              const size = (entry as any)._data?.uncompressedSize ?? 0;
+              const size = (entry as ZipEntry)._data?.uncompressedSize ?? 0;
               unpacked += size;
               if (size > 10 * 1024 * 1024 && /\.(x?html?)$/i.test(entryName)) bookTooBig = true;
             }
@@ -1328,6 +1349,7 @@ export default function Reader({
   }, [bookId, childId, epubPath]);
 
   useEffect(() => {
+    const { otherTabMovedOn, storeLiveEnd, storeSpl } = renderValuesRef.current;
     const LOCATION_MS = 20000;
     const ACTIVITY_MS = 90000;
     // Reading time only earns credit while the kid is within this many locations of the credited
@@ -1488,6 +1510,7 @@ export default function Reader({
   }, [bookId, childId]);
 
   useEffect(() => {
+    const { otherTabMovedOn, storeSpl } = renderValuesRef.current;
     async function leave(href: string) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       storeSpl();

@@ -57,9 +57,6 @@ export async function saveProgressCore(input: {
   const previousMax = Number(
     (prior[0] as { max_location: number } | undefined)?.max_location ?? 0
   );
-  const storedTotal = Number(
-    (prior[0] as { total_locations?: number } | undefined)?.total_locations ?? 0
-  );
   const row = prior[0] as
     | { max_advanced_at?: Date | string | null; updated_at?: Date | string | null }
     | undefined;
