@@ -4,15 +4,19 @@ import { useState } from "react";
 
 export default function CopyCode({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
+  // P523: when the browser refuses to copy (clipboard blocked or unavailable), the code/link itself is shown so it can
+  // still be copied by hand; before, the button just did nothing and the code was nowhere on the page.
+  const [failed, setFailed] = useState(false);
   const isLink = /^https?:\/\//i.test(code);
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
+      setFailed(false);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // ignore
+      setFailed(true);
     }
   }
 
@@ -41,6 +45,12 @@ export default function CopyCode({ code }: { code: string }) {
       >
         {copied ? "Copied" : isLink ? "Copy Link" : "Copy Code"}
       </button>
+      {failed && (
+        <span role="alert" style={{ fontSize: "0.85rem" }}>
+          Couldn&apos;t copy automatically. {isLink ? "Link" : "Code"}:{" "}
+          <span style={{ userSelect: "all", overflowWrap: "anywhere", fontWeight: 600 }}>{code}</span>
+        </span>
+      )}
       {isLink && (
         <button
           type="button"
