@@ -213,13 +213,19 @@ export default async function ParentPage({
         const loaded = (await db`
           SELECT amount_cents,
                  CASE WHEN available_at > now() AND load_review IS DISTINCT FROM 'pending'
-                      THEN to_char(available_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') END AS usable_at
+                      THEN to_char(available_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') END AS usable_at,
+                 (load_review = 'pending') AS in_review
           FROM ledger
           WHERE household_id = ${household.household_id}::uuid AND kind = 'load' AND stripe_session_id = ${fundsSession}
           LIMIT 1
-        `) as { amount_cents: number; usable_at: string | null }[];
+        `) as { amount_cents: number; usable_at: string | null; in_review?: boolean | null }[];
         fundsAdded = Math.max(0, Number(loaded[0]?.amount_cents ?? 0));
         fundsUsableText = fundsAdded > 0 && loaded[0]?.usable_at ? usableForRewardsText(loaded[0].usable_at) : null;
+        // P546 (Matt, Dec 15): display only. A large payment waiting for LitLoot's review (load_review = 'pending',
+        // set when it was recorded) said nothing about the wait; it now says so. No money rule reads this.
+        if (fundsAdded > 0 && loaded[0]?.in_review === true) {
+          fundsUsableText = "This payment is larger than usual, so LitLoot gives it a quick check first. Gift cards it pays for send once it's approved.";
+        }
       } catch {
         fundsAdded = 0;
       }
