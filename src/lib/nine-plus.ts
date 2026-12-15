@@ -30,9 +30,6 @@ const BLOCKED = new Set<string>(SHOP_BLOCKED_SLUGS);
 /** The curated slugs the filtered shop lists: every curated classic except the blocked ones. */
 export const FILTERED_SHOP_SLUGS: readonly string[] = GUTENBERG_CLASSICS.map((b) => b.slug).filter((slug) => !BLOCKED.has(slug));
 
-/** Kept for compatibility with the P321 name: the curated slugs the filtered shop lists. */
-export const NINE_PLUS_SLUGS: readonly string[] = FILTERED_SHOP_SLUGS;
-
 /** True for a curated classic that is not on the block-list (never an imported Gutenberg book). */
 export function isNinePlusSafe(book: { slug?: string | null; genre?: string | null }): boolean {
   const slug = String(book.slug ?? "");

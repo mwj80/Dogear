@@ -5,7 +5,3 @@ export function stripe() {
   if (!key) throw new Error("STRIPE_SECRET_KEY is not set");
   return new Stripe(key);
 }
-
-export function hasStripe() {
-  return Boolean(process.env.STRIPE_SECRET_KEY);
-}
