@@ -7,6 +7,12 @@ export const SHOP_BOOK_PRICE_CENTS = 49;
 /** Books each family gets free (counted per family, never per kid; the counter never goes down). */
 export const FREE_FAMILY_BOOKS = 2;
 
+/** P550 (Matt, Dec 15; LIT-105a): class copies are given only once a class has enrolled kids from at least this many
+ *  different parent households (a teen with no linked parent does not count). Below that, an assigned book works as it
+ *  did before Dec 9: the kid sees "ask a parent", or a buy link if allowed. Copies a kid already has are never taken
+ *  back by this rule; only new grants check it (assignment-books.ts, and grantClassBooks in family-books.ts). */
+export const CLASS_COPY_MIN_HOUSEHOLDS = 3;
+
 /** Books every new kid starts with. In a family they become family books (not counted toward the free ones). */
 export const STARTER_SLUGS = ["alice", "oz", "peter-pan"] as const;
 

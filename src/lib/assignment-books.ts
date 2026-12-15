@@ -1,26 +1,37 @@
 import { sql } from "./db";
 import { pruneClassBooks } from "./family-books";
+import { CLASS_COPY_MIN_HOUSEHOLDS } from "./book-pricing";
 
 /** P238: assignment books are free for the assigned students, whatever the shop price (Matt, Dec 9 2026). They are
  *  class copies: on that student's shelf only (not shared with the family), and they leave the shelf when no class
  *  assigns the book any more, unless the family owns it. DRM or unavailable titles are never given. Never debits. */
 
-/** Grant this class's current assignment books to one newly enrolled kid. */
+/** After a kid joins a class: grant the class's current assignment books to the kids enrolled in it, once the class
+ *  has kids from CLASS_COPY_MIN_HOUSEHOLDS households. The kid who joined gets them; so does everyone already
+ *  enrolled, which only adds anything when this join brought the class up to the threshold. */
 export async function grantFreeAssignmentBooks(childId: string, classId: string) {
   const db = sql();
   await db`
     INSERT INTO kid_books (child_id, book_id, purchased_by, source)
-    SELECT ${childId}::uuid, a.book_id, 'self', 'class'
-    FROM assignments a
+    SELECT e.child_id, a.book_id, 'self', 'class'
+    FROM enrollments e
+    JOIN assignments a ON a.class_id = e.class_id
     JOIN books b ON b.id = a.book_id
-    WHERE a.class_id = ${classId}::uuid
+    WHERE e.class_id = ${classId}::uuid
       AND COALESCE(b.drm_required, false) = false
       AND COALESCE(b.license_status, 'available') = 'available'
+      AND (
+        SELECT count(DISTINCT c.household_id)
+        FROM enrollments ce JOIN children c ON c.id = ce.child_id
+        WHERE ce.class_id = ${classId}::uuid AND c.household_id IS NOT NULL
+      ) >= ${CLASS_COPY_MIN_HOUSEHOLDS}
     ON CONFLICT DO NOTHING
   `;
+  void childId; // the joining kid is one of the enrolled kids above
 }
 
-/** Grant one book to every kid currently enrolled, if it is not DRM and is available. */
+/** Grant one book to every kid currently enrolled, if it is not DRM and is available, and (P550) the class has kids
+ *  from CLASS_COPY_MIN_HOUSEHOLDS households. */
 export async function grantFreeBookToClass(classId: string, bookId: string) {
   const db = sql();
   await db`
@@ -31,6 +42,11 @@ export async function grantFreeBookToClass(classId: string, bookId: string) {
     WHERE e.class_id = ${classId}::uuid
       AND COALESCE(b.drm_required, false) = false
       AND COALESCE(b.license_status, 'available') = 'available'
+      AND (
+        SELECT count(DISTINCT c.household_id)
+        FROM enrollments ce JOIN children c ON c.id = ce.child_id
+        WHERE ce.class_id = ${classId}::uuid AND c.household_id IS NOT NULL
+      ) >= ${CLASS_COPY_MIN_HOUSEHOLDS}
     ON CONFLICT DO NOTHING
   `;
 }

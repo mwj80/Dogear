@@ -1,5 +1,5 @@
 import { sql } from "./db";
-import { FREE_FAMILY_BOOKS, SHOP_BOOK_PRICE_CENTS } from "./book-pricing";
+import { CLASS_COPY_MIN_HOUSEHOLDS, FREE_FAMILY_BOOKS, SHOP_BOOK_PRICE_CENTS } from "./book-pricing";
 
 type Db = ReturnType<typeof sql>;
 
@@ -268,6 +268,12 @@ export async function grantClassBooks(childId: string) {
     WHERE e.child_id = ${childId}::uuid
       AND COALESCE(b.drm_required, false) = false
       AND COALESCE(b.license_status, 'available') = 'available'
+      -- P550: only classes with kids from CLASS_COPY_MIN_HOUSEHOLDS parent households (see book-pricing.ts)
+      AND (
+        SELECT count(DISTINCT c.household_id)
+        FROM enrollments ce JOIN children c ON c.id = ce.child_id
+        WHERE ce.class_id = e.class_id AND c.household_id IS NOT NULL
+      ) >= ${CLASS_COPY_MIN_HOUSEHOLDS}
     ON CONFLICT (child_id, book_id) DO NOTHING
   `;
 }
