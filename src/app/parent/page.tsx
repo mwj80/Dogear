@@ -27,11 +27,13 @@ import { dayIn, dayOfIn, etDay } from "@/lib/today";
 import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
 import { householdTimeZones, timeZoneChangeDateLabel, timeZoneLockedUntil } from "@/lib/family-time-zone";
 import { TimeZoneNotice } from "./time-zone-notice";
-import { countText, dailyGoalPages, pagesText } from "@/lib/goal-pages";
+import { countText, dailyGoalPages } from "@/lib/goal-pages";
 import { moneyText } from "@/lib/book-pricing";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 import { shownError } from "@/lib/form-error";
+import { dueLabel } from "@/lib/due-label";
+import { criteriaLabel, decodeEscapes } from "@/lib/reward-text";
 
 export const metadata = { title: "Parent" };
 
@@ -62,10 +64,6 @@ function cardChoicesFor(release: {
   });
 }
 
-function decodeEscapes(s: string) {
-  return s.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-}
-
 function lastSevenDays(timeZone: string) {
   return Array.from({ length: 7 }, (_, i) => dayIn(timeZone, i - 6));
 }
@@ -74,44 +72,6 @@ const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
 function money(cents: number) {
   return moneyText(cents);
-}
-
-function daysUntil(due: string, today: string) {
-  return Math.round(
-    (Date.parse(`${due}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000
-  );
-}
-
-function dueLabel(due: string | null, today: string, done: boolean) {
-  if (!due) return "";
-  const days = daysUntil(due, today);
-  if (done) return `due ${due}`;
-  if (days < 0) return `due ${due} · overdue`;
-  if (days === 0) return "due today";
-  if (days === 1) return "due tomorrow · 1 day left";
-  return `due ${due} · ${days} days left`;
-}
-
-function criteriaLabel(
-  type: string,
-  pages: number | null,
-  title: string | null,
-  scope: string,
-  mode: string | null,
-  days: number | null
-) {
-  if (type === "daily_streak") {
-    const where = scope === "any" ? "in any book" : `in ${title}`;
-    return `reading ${countText(pages, "page")} a day for ${countText(days, "day")} ${where}`;
-  }
-  const read = mode === "read" || scope === "any";
-  if (scope === "any") {
-    return pages ? `reading ${pagesText(Number(pages))} in any book` : "reading pages in any book";
-  }
-  if (type === "finish_book") return `finishing ${title}`;
-  if (read && pages) return `reading ${pagesText(Number(pages))} in ${title}`;
-  if (pages) return `reaching page ${pages} in ${title}`;
-  return `finishing ${title}`;
 }
 
 // P438: matches the CopyCode button labels (a link starts with http:// or https://). Only releases that show the button count.

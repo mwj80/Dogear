@@ -7,35 +7,14 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { sql } from "@/lib/db";
 import RewardForm from "../../reward-form";
 import RewardEditor from "../../reward-editor";
-import { countText, pagesText } from "@/lib/goal-pages";
+import { pagesText } from "@/lib/goal-pages";
 import { ensurePageLog } from "@/lib/page-log";
 import { parseRewardEditDefaults, parseRewardFormDefaults } from "@/lib/reward-form-state";
 import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
+import { criteriaLabel, decodeEscapes } from "@/lib/reward-text";
 
 export const metadata = { title: "Rewards" };
-
-function criteriaLabel(
-  type: string,
-  pages: number | null,
-  title: string | null,
-  scope: string,
-  mode: string | null,
-  days: number | null
-) {
-  if (type === "daily_streak") {
-    const where = scope === "any" ? "in any book" : `in ${title}`;
-    return `reading ${countText(pages, "page")} a day for ${countText(days, "day")} ${where}`;
-  }
-  const read = mode === "read" || scope === "any";
-  if (scope === "any") {
-    return pages ? `reading ${pagesText(Number(pages))} in any book` : "reading pages in any book";
-  }
-  if (type === "finish_book") return `finishing ${title}`;
-  if (read && pages) return `reading ${pagesText(Number(pages))} in ${title}`;
-  if (pages) return `reaching page ${pages} in ${title}`;
-  return `finishing ${title}`;
-}
 
 function progressText(reward: {
   status: string;
@@ -60,13 +39,6 @@ function progressText(reward: {
         : Number(reward.current_page);
   const shown = Math.min(Math.max(0, raw), goal);
   return `${shown} of ${pagesText(goal)} · `;
-}
-
-// P446: same as Kid Home, the parent dashboard and the parent kid page: an old reward name stored with a literal
-// arrow escape is shown as the arrow.
-function decodeEscapes(s: string) {
-  if (!s) return s;
-  return s.split("\\u2192").join("\u2192").split("\u2192").join("\u2192");
 }
 
 function money(cents: number) {

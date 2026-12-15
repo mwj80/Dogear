@@ -29,24 +29,10 @@ import { changeMyUsername } from "./username-actions";
 import { changeMyPin } from "./pin-actions";
 import { USERNAME_CHANGE_MESSAGES, usernameChangeNotice, type UsernameChangeError } from "@/lib/username";
 import { Avatar, AvatarPicker } from "@/app/avatar";
+import { dueLabel } from "@/lib/due-label";
+import { decodeEscapes } from "@/lib/reward-text";
 
 const LINK_COOKIE = "lit_link"; // set by createLinkCode
-
-function daysUntil(due: string, today: string) {
-  return Math.round(
-    (Date.parse(`${due}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000
-  );
-}
-
-function dueLabel(due: string | null, today: string, done: boolean) {
-  if (!due) return "";
-  const days = daysUntil(due, today);
-  if (done) return `due ${due}`;
-  if (days < 0) return `due ${due} · overdue`;
-  if (days === 0) return "due today";
-  if (days === 1) return "due tomorrow · 1 day left";
-  return `due ${due} · ${days} days left`;
-}
 
 function criteriaLabel(
   type: string,
@@ -66,11 +52,6 @@ function criteriaLabel(
   return `reaching page ${pages} in ${title}`;
 }
 
-
-function decodeEscapes(s: string) {
-  if (!s) return s;
-  return s.split("\\u2192").join("→").split("\u2192").join("→");
-}
 
 function sourceBadge(source: string | null, drm: boolean) {
   if (drm) return "DRM · native reader soon";

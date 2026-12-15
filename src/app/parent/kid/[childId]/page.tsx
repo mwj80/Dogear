@@ -16,29 +16,10 @@ import CopyCode from "@/app/copy-code";
 import { PriorityAlerts, missingBookAlerts, bookAlert } from "../../priority-alerts";
 import { shownError } from "@/lib/form-error";
 import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
+import { dueLabel } from "@/lib/due-label";
+import { decodeEscapes } from "@/lib/reward-text";
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-
-function daysUntil(due: string, today: string) {
-  return Math.round(
-    (Date.parse(`${due}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000
-  );
-}
-
-function dueLabel(due: string | null, today: string, done: boolean) {
-  if (!due) return "";
-  const days = daysUntil(due, today);
-  if (done) return `due ${due}`;
-  if (days < 0) return `due ${due} · overdue`;
-  if (days === 0) return "due today";
-  if (days === 1) return "due tomorrow · 1 day left";
-  return `due ${due} · ${days} days left`;
-}
-
-function decodeEscapes(s: string) {
-  if (!s) return s;
-  return s.split("\\u2192").join("→").split("\u2192").join("→");
-}
 
 function criteriaLabel(
   type: string,
