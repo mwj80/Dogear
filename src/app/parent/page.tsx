@@ -782,7 +782,7 @@ export default async function ParentPage({
                 Family this week: {countText(log.reduce((n, l) => n + Number(l.pages), 0), "page")}
               </p>
             )}
-            {kids.length > 0 && classes.length > 0 && !classes.some((c) => {
+            {kids.length > 1 && classes.length > 0 && !classes.some((c) => {
               const max = Number(c.max_location);
               const total = Number(c.total_locations);
               const target = Number(c.pages ?? 0);
