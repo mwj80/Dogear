@@ -15,6 +15,9 @@ export const metadata = { title: "Teacher" };
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
+/** P565: a class with this many kids or fewer shows its assignment kid lists open (no Show/Hide toggle). */
+const AUTO_OPEN_MAX_KIDS = 40;
+
 export default async function TeacherPage({
   searchParams
 }: {
@@ -208,6 +211,9 @@ export default async function TeacherPage({
           // P563 (LIT-107 #5): the week strip is centred on and highlights the class's own day (the latest day among its
           // kids' time zones, the same day the assignment headings use), not New York's. An empty class uses New York.
           const days = Array.from({ length: 7 }, (_, i) => shiftDay(classHeadingToday, i - 3));
+          // P565 (Matt): classes of AUTO_OPEN_MAX_KIDS kids or fewer show every assignment's kid list open, with no
+          // Show/Hide toggle; bigger classes keep the P560 collapsed lists.
+          const autoOpen = enrolled.length <= AUTO_OPEN_MAX_KIDS;
           return (
             <div key={klass.id} className="card">
               <h2 id={`class-${klass.id}`} className={classStatus === "overdue" ? "overdue" : classStatus === "done" ? "unlocked" : ""}>
@@ -288,10 +294,10 @@ export default async function TeacherPage({
                     ? "done"
                     : "open";
                 const due = dueLabel(assignment.due_date, classHeadingToday, status === "done");
-                // P560 (LIT-107 #2): each assignment's kid list starts collapsed and is rendered only when the teacher
-                // opens it (?show=<assignment id>, one at a time). A 500-kid class with 60 assignments rendered every
+                // P560 (LIT-107 #2), P565: in a class over AUTO_OPEN_MAX_KIDS kids, each assignment's kid list starts
+                // collapsed and is rendered only when the teacher opens it (?show=<assignment id>, one at a time). A 500-kid class with 60 assignments rendered every
                 // kid row for every assignment (about 2.5 MB). The counts above still cover every kid.
-                const open = params.show === assignment.id;
+                const open = autoOpen || params.show === assignment.id;
                 return (
                   <div key={assignment.id} id={`assignment-${assignment.id}`} className="kid-block">
                     <p className={`group-head${status === "overdue" ? " overdue" : status === "done" ? " unlocked" : ""}`}>
@@ -317,9 +323,11 @@ export default async function TeacherPage({
                       </p>
                     ) : (
                       <>
-                      <p>
-                        <Link href={`/teacher#assignment-${assignment.id}`}>Hide kids</Link>
-                      </p>
+                      {!autoOpen && (
+                        <p>
+                          <Link href={`/teacher#assignment-${assignment.id}`}>Hide kids</Link>
+                        </p>
+                      )}
                       <ul className="reward-list">
                         {enrolled.map((kid) => {
                           const owns = ownedSet.has(`${kid.child_id}:${assignment.book_id}`);
