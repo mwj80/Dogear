@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useAssignmentDraft } from "../../../assignment-draft";
 import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 import { createAssignment } from "../../../actions";
 import { SubmitButton } from "../../../../submit-button";
@@ -15,9 +16,11 @@ export function AssignForm({
   gutenbergHits?: { gutenbergId: number; title: string; author: string }[];
 }) {
   const [goal, setGoal] = useState("finish");
+  const formRef = useRef<HTMLFormElement>(null);
+  useAssignmentDraft("litloot-assign-draft:" + classId, formRef, goal, setGoal);
 
   return (
-    <form action={createAssignment} className="stack">
+    <form ref={formRef} action={createAssignment} className="stack">
         <input type="hidden" name="class_id" value={classId} />
         <label>
           Assignment title

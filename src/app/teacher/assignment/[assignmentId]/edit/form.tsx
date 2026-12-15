@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useAssignmentDraft } from "../../../assignment-draft";
 import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 import { removeAssignment, updateAssignment } from "../../../actions";
 import { SubmitButton } from "../../../../submit-button";
@@ -26,6 +27,8 @@ export function EditForm({
   const [goal, setGoal] = useState(
     assignment.criteria_type === "finish_book" ? "finish" : "pages"
   );
+  const formRef = useRef<HTMLFormElement>(null);
+  useAssignmentDraft("litloot-edit-draft:" + assignment.id, formRef, goal, setGoal);
   function confirmRemove(e: React.FormEvent<HTMLFormElement>) {
     const ok = window.confirm(`Remove ${assignment.title}? Kids will no longer see this assignment.`);
     if (!ok) e.preventDefault();
@@ -33,7 +36,7 @@ export function EditForm({
 
   return (
     <>
-      <form action={updateAssignment} className="stack">
+      <form ref={formRef} action={updateAssignment} className="stack">
         <input type="hidden" name="assignment_id" value={assignment.id} />
         <label>
           Title
