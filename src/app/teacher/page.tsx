@@ -22,7 +22,7 @@ function weekAroundToday() {
 export default async function TeacherPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; es?: string; added?: string; removed?: string; created?: string }>;
+  searchParams: Promise<{ error?: string; es?: string; added?: string; removed?: string; created?: string; show?: string }>;
 }) {
   const params = await searchParams;
   const formError = shownError(params.error, params.es);
@@ -270,6 +270,7 @@ export default async function TeacherPage({
               {classAssignments.length === 0 && <p className="muted">No assignments yet.</p>}
               {classAssignments.map((assignment) => {
                 let overdueKids = 0;
+                let doneKids = 0;
                 let allDone = enrolled.length > 0;
                 for (const kid of enrolled) {
                   const row = progressFor(kid.child_id, assignment.book_id);
@@ -279,6 +280,7 @@ export default async function TeacherPage({
                     assignment.criteria_type === "finish_book"
                       ? total > 0 && max >= total - 1
                       : max >= Number(assignment.pages ?? 0);
+                  if (done) doneKids += 1;
                   if (!done) allDone = false;
                   if (!done && assignment.due_date && assignment.due_date < todayFor(kid.child_id)) overdueKids += 1;
                 }
@@ -288,14 +290,19 @@ export default async function TeacherPage({
                     ? "done"
                     : "open";
                 const due = dueLabel(assignment.due_date, classHeadingToday, status === "done");
+                // P560 (LIT-107 #2): each assignment's kid list starts collapsed and is rendered only when the teacher
+                // opens it (?show=<assignment id>, one at a time). A 500-kid class with 60 assignments rendered every
+                // kid row for every assignment (about 2.5 MB). The counts above still cover every kid.
+                const open = params.show === assignment.id;
                 return (
-                  <div key={assignment.id} className="kid-block">
+                  <div key={assignment.id} id={`assignment-${assignment.id}`} className="kid-block">
                     <p className={`group-head${status === "overdue" ? " overdue" : status === "done" ? " unlocked" : ""}`}>
                       {assignment.title}
                       {due ? ` · ${due}` : ""}
                     </p>
                     <p className="kid-meta muted">
                       {assignment.book_title}
+                      {enrolled.length > 0 ? ` · ${doneKids} of ${enrolled.length} done` : ""}
                       {" · "}
                       <span className={overdueKids > 0 ? "overdue" : "unlocked"}>
                         {overdueKids} overdue
@@ -306,7 +313,15 @@ export default async function TeacherPage({
                     </p>
                     {enrolled.length === 0 ? (
                       <p className="muted">No kids enrolled yet.</p>
+                    ) : !open ? (
+                      <p>
+                        <Link href={`/teacher?show=${assignment.id}#assignment-${assignment.id}`}>Show kids ({enrolled.length})</Link>
+                      </p>
                     ) : (
+                      <>
+                      <p>
+                        <Link href={`/teacher#assignment-${assignment.id}`}>Hide kids</Link>
+                      </p>
                       <ul className="reward-list">
                         {enrolled.map((kid) => {
                           const owns = ownedSet.has(`${kid.child_id}:${assignment.book_id}`);
@@ -345,6 +360,7 @@ export default async function TeacherPage({
                           );
                         })}
                       </ul>
+                      </>
                     )}
                   </div>
                 );
