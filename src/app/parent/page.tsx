@@ -789,7 +789,7 @@ export default async function ParentPage({
               const done = c.criteria_type === "finish_book" ? total > 0 && max >= total - 1 : max >= target;
               return !done && c.due_date && c.due_date < dueToday;
             }) && (
-              <p className="unlocked" style={{ margin: "0 0 0.6rem" }}>Family is all caught up</p>
+              <p className="unlocked" style={{ margin: "0 0 0.6rem" }}>Nothing overdue.</p>
             )}
             {kids.length > 0 && (
               kids.map((kid) => {
