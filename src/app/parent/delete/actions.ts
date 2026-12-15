@@ -150,7 +150,9 @@ export async function deleteAccount(formData: FormData) {
         INSERT INTO money_records_archive (household_id, user_email, clerk_user_id, source, record)
         SELECT h.id, u.email, u.clerk_user_id, 'household',
                jsonb_build_object('pot_available_cents', h.pot_available_cents, 'pot_loaded_cents', h.pot_loaded_cents,
-                                  'created_at', h.created_at, 'frozen_at', h.frozen_at, 'frozen_reason', h.frozen_reason)
+                                  'created_at', h.created_at, 'frozen_at', h.frozen_at, 'frozen_reason', h.frozen_reason,
+                                  -- P551 (Matt, Dec 15): a new family with this verified email starts with these free books used.
+                                  'free_books_used', to_jsonb(h)->'free_books_used')
         FROM households h
         JOIN users u ON u.id = h.parent_user_id
         WHERE u.id = ${row.id}::uuid
