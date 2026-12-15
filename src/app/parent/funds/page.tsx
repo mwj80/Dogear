@@ -71,39 +71,39 @@ export default async function AddFundsPage({
       )}
       {error === "amount" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>Enter a whole dollar amount from $1 to $500.</p>
+          <p role="alert">Enter a whole dollar amount from $1 to $500.</p>
         </div>
       )}
       {error === "cap" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>
+          <p role="alert">
             New families can add up to {`$${(PAYOUT_RULES.newFamilyFundingCapCents / 100).toFixed(0)}`} in their first {PAYOUT_RULES.fundingWindowDays} days.
           </p>
         </div>
       )}
       {signedMessage && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>{signedMessage}</p>
+          <p role="alert">{signedMessage}</p>
         </div>
       )}
       {error === "busy" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>You&apos;ve started a lot of checkouts in a short time. Please wait a while and try again.</p>
+          <p role="alert">You&apos;ve started a lot of checkouts in a short time. Please wait a while and try again.</p>
         </div>
       )}
       {error === "checkcheck" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>We couldn&apos;t check your earlier checkouts just now. Please try again in a few minutes.</p>
+          <p role="alert">We couldn&apos;t check your earlier checkouts just now. Please try again in a few minutes.</p>
         </div>
       )}
       {error === "stripe_down" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>Payments could not be started just now. Please try again in a few minutes.</p>
+          <p role="alert">Payments could not be started just now. Please try again in a few minutes.</p>
         </div>
       )}
       {error === "stripe" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p>Adding funds is temporarily unavailable. Please try again later.</p>
+          <p role="alert">Adding funds is temporarily unavailable. Please try again later.</p>
         </div>
       )}
 
