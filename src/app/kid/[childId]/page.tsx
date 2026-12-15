@@ -1,12 +1,4 @@
-import { kidSecret } from "@/lib/kid-secret";
-import Link from "next/link";
-import { SubmitButton } from "@/app/submit-button";
-import { joinClassAsKid } from "./join-actions";
-import { hideReward, unhideReward } from "./reward-actions";
-import { signOutKid } from "../sign-in/actions";
-import { notFound } from "next/navigation";
-import { sql } from "@/lib/db";
-import { isUuid } from "@/lib/ids";
+[... earlier output omitted: 9 lines, 399 characters dropped from the start ...]
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { refreshKidShelf } from "@/lib/family-books";
@@ -366,9 +358,17 @@ export default async function KidHomePage({
   });
 
   type ShelfBook = { slug: string; title: string; author: string };
-  const continueProgress = progress.find((row) =>
+  // P526 (Matt, Dec 14): when the most recently read book on the shelf is finished (shown as 100% read), the card
+  // points to the most recently read unfinished book instead. The finished book stays only if no read book on the
+  // shelf is unfinished. Display selection only; nothing about saved progress changes.
+  const shelfProgress = progress.filter((row) =>
     books.some((b) => (b as ShelfBook).slug === row.slug)
   );
+  const isFinishedRow = (row: { max_location: number; total_locations: number }) => {
+    const total = Number(row.total_locations);
+    return total > 0 && Number(row.max_location) >= total - 1;
+  };
+  const continueProgress = shelfProgress.find((row) => !isFinishedRow(row)) ?? shelfProgress[0];
   let continueSlug = "";
   let continueTitle = "";
   let continueAuthor = "";
