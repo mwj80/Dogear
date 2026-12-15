@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { TeacherHeader } from "./header";
-import { dayIn, etDay } from "@/lib/today";
+import { dayIn, shiftDay } from "@/lib/today";
 import { childTimeZones } from "@/lib/family-time-zone";
 import { requireTeacher } from "@/lib/teacher-access";
 import { goalProgressLabel } from "@/lib/progress-pct";
@@ -14,10 +14,6 @@ import { dueLabel } from "@/lib/due-label";
 export const metadata = { title: "Teacher" };
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-
-function weekAroundToday() {
-  return Array.from({ length: 7 }, (_, i) => etDay(i - 3));
-}
 
 export default async function TeacherPage({
   searchParams
@@ -48,7 +44,6 @@ export default async function TeacherPage({
 
   const todayRow = await db`SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today`;
   const today = String((todayRow[0] as { today: string }).today);
-  const days = weekAroundToday();
 
   const classes = (await db`
     SELECT id, name, code
@@ -210,6 +205,9 @@ export default async function TeacherPage({
           const classStatus: "overdue" | "done" | "open" =
             overdueCount > 0 ? "overdue" : allDone ? "done" : "open";
           const classHeadingToday = headingToday(enrolled); // P547: once per class (same for every assignment)
+          // P563 (LIT-107 #5): the week strip is centred on and highlights the class's own day (the latest day among its
+          // kids' time zones, the same day the assignment headings use), not New York's. An empty class uses New York.
+          const days = Array.from({ length: 7 }, (_, i) => shiftDay(classHeadingToday, i - 3));
           return (
             <div key={klass.id} className="card">
               <h2 id={`class-${klass.id}`} className={classStatus === "overdue" ? "overdue" : classStatus === "done" ? "unlocked" : ""}>
@@ -226,7 +224,7 @@ export default async function TeacherPage({
                 {days.map((day) => {
                   const label = WEEKDAY[new Date(day + "T12:00:00").getDay()];
                   const status = dueByDay.get(day);
-                  const isToday = day === today;
+                  const isToday = day === classHeadingToday;
                   return (
                     <div key={day} className={`day${isToday ? " today" : ""}`}>
                       {label}
