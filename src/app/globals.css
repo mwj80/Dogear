@@ -182,17 +182,14 @@ input, select {
   cursor: pointer;
 }
 .btn:hover { background: #8e1515; border-color: #8e1515; }
-.btn.secondary,
-.btn-secondary {
+.btn.secondary {
   background: #fff;
   color: #4a453e;
   border: 2px solid #4a453e;
   width: fit-content;
 }
-.btn.secondary:hover,
-.btn-secondary:hover { background: #f1ebe0; }
-.btn.danger,
-.btn-danger {
+.btn.secondary:hover { background: #f1ebe0; }
+.btn.danger {
   background: #c62828;
   border-color: #c62828;
   color: #fff;
@@ -527,7 +524,7 @@ body.night .progress-fill {
   .top { margin: -2rem -2rem 1.5rem; padding: 0.75rem 2rem; }
 }
 @media (max-width: 600px) {
-  form.stack > .btn:not(.btn-sm):not(.btn-secondary):not(.secondary) {
+  form.stack > .btn:not(.btn-sm):not(.secondary) {
     width: 100%;
     display: flex;
   }

@@ -1725,7 +1725,7 @@ export default function Reader({
             ) : null}
           </div>
           {(assignments.length > 0 || active.length > 0) && (
-            <button type="button" className="btn btn-secondary btn-sm"
+            <button type="button" className="btn secondary btn-sm"
               onClick={() => setShowDetails((v) => !v)}>
               {showDetails ? "Hide" : "Show"} progress & rewards
             </button>
@@ -1763,7 +1763,7 @@ export default function Reader({
                   {assignment.class_name}: {assignment.title} · {goal}
                   {due ? ` · ${due}` : ""}
                 </p>
-                <div className="progress-meta" style={{ display: "block" }}>
+                <div style={{ display: "block" }}>
                   <span className={statusClass}>
                     {done ? "done" : goalProgressLabel(assignment.criteria_type, current, target)}
                   </span>
@@ -1802,7 +1802,7 @@ export default function Reader({
                 </p>
                 {target > 0 && (
                   <>
-                    <div className="progress-meta" style={{ display: "block" }}>
+                    <div style={{ display: "block" }}>
                       <span>
                         {goalProgressLabel(r.criteria_type ?? "", current, target)}
                         {r.criteria_type === "daily_streak" ? " days" : ""}
@@ -1833,17 +1833,17 @@ export default function Reader({
       ) : !focus && status ? <p>{status}</p> : null}
       {!focus && (
       <div className="reader-tools">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => stepSize(-1)} disabled={sizeIdx <= 0}>
+        <button type="button" className="btn secondary btn-sm" onClick={() => stepSize(-1)} disabled={sizeIdx <= 0}>
           A−
         </button>
         <span className="size">{size}%</span>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => stepSize(1)} disabled={sizeIdx >= SIZES.length - 1}>
+        <button type="button" className="btn secondary btn-sm" onClick={() => stepSize(1)} disabled={sizeIdx >= SIZES.length - 1}>
           A+
         </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setNight((on) => !on)}>
+        <button type="button" className="btn secondary btn-sm" onClick={() => setNight((on) => !on)}>
           {night ? "Light" : "Night"}
         </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={enterFocus}>Focus</button>
+        <button type="button" className="btn secondary btn-sm" onClick={enterFocus}>Focus</button>
       </div>
       )}
       {focus && (
@@ -1871,10 +1871,10 @@ export default function Reader({
       </div>
       {focus && (
         <div className="focus-bar">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void updateFromRendition("prev")}>
+          <button type="button" className="btn secondary btn-sm" onClick={() => void updateFromRendition("prev")}>
             Previous
           </button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void updateFromRendition("next")}>
+          <button type="button" className="btn secondary btn-sm" onClick={() => void updateFromRendition("next")}>
             Next
           </button>
         </div>
