@@ -16,6 +16,7 @@ export function ChangeName({ current }: { current: string }) {
         defaultValue={current}
         placeholder="e.g. Mom, Dad, or your name"
         maxLength={60}
+        required
         aria-describedby="parent-name-help"
         style={{ padding: "0.35rem 0.5rem", minHeight: "44px" }}
       />
