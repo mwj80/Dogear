@@ -430,7 +430,7 @@ export default async function KidHomePage({
       )}
       {isOwnSession && (
         <details open={!kid.avatar} style={{ marginBottom: "0.5rem" }}>
-          <summary className="btn btn-secondary kid-setting-toggle">
+          <summary className="btn secondary kid-setting-toggle">
             {kid.avatar ? "Change my avatar" : "Pick my avatar"}
           </summary>
           <AvatarPicker childId={kid.id} current={kid.avatar} action={setMyAvatar} />
@@ -501,7 +501,7 @@ export default async function KidHomePage({
       {isOwnSession && kid.username && !kid.household_id && (
         // P420: open after a username save, so "Username saved." or the reason it failed is seen (like Change my PIN).
         <details open={!!query.uname} style={{ marginBottom: "0.5rem" }}>
-          <summary className="btn btn-secondary kid-setting-toggle">
+          <summary className="btn secondary kid-setting-toggle">
             Change my username
           </summary>
           <p className="muted">
@@ -528,7 +528,7 @@ export default async function KidHomePage({
       )}
       {isOwnSession && kid.username && (!kid.household_id || kid.linked_at) && (
         <details open={!!(query.pin && query.pin !== "changed")} style={{ marginBottom: "0.5rem" }}>
-          <summary className="btn btn-secondary kid-setting-toggle">
+          <summary className="btn secondary kid-setting-toggle">
             Change my PIN
           </summary>
           <p className="muted">Enter your current PIN, then a new 4-digit PIN twice. Other signed-in devices will need to sign in again.</p>
@@ -888,7 +888,7 @@ export default async function KidHomePage({
                     no longer stays on the kid's list for good. */}
                 {unlocked && (reward.release_status == null || reward.release_status === "pending" || (reward.release_status === "unmatched" && !!reward.code) || reward.release_status === "sent" || reward.release_status === "canceled") && (
                   <form action={hideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
-                    <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
+                    <button type="submit" className="btn secondary btn-sm">Reward used</button>
                   </form>
                 )}
               </div>
@@ -911,7 +911,7 @@ export default async function KidHomePage({
                           </p>
                         )}
                         <form action={unhideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
-                          <button type="submit" className="btn btn-secondary btn-sm">Show again</button>
+                          <button type="submit" className="btn secondary btn-sm">Show again</button>
                         </form>
                       </div>
                     ))}

@@ -488,7 +488,7 @@ export default async function ParentPage({
               <p className="unlocked" role="status">{n.message}</p>
               <form action={dismissNotice}>
                 <input type="hidden" name="notice_id" value={n.id} />
-                <button type="submit" className="btn btn-secondary btn-sm">
+                <button type="submit" className="btn secondary btn-sm">
                   Dismiss
                 </button>
               </form>
@@ -542,14 +542,14 @@ export default async function ParentPage({
           {(availableCents > 0 || allocatedCents > 0) ? (
             <p className="unlocked">Done — Add funds</p>
           ) : (
-            <p><Link href="/parent/funds" className={kids.length === 0 ? "btn btn-secondary" : "btn btn-lg"}>Add funds</Link></p>
+            <p><Link href="/parent/funds" className={kids.length === 0 ? "btn secondary" : "btn btn-lg"}>Add funds</Link></p>
           )}
           {rewards.length > 0 ? (
             <p className="unlocked">Done — Set a reward</p>
           ) : kids.length === 0 ? (
             <p className="muted">Set a reward — add a kid first.</p>
           ) : (
-            <p><Link href="/parent/reward/new" className={availableCents > 0 || allocatedCents > 0 ? "btn btn-lg" : "btn btn-secondary"}>Set a reward</Link></p>
+            <p><Link href="/parent/reward/new" className={availableCents > 0 || allocatedCents > 0 ? "btn btn-lg" : "btn secondary"}>Set a reward</Link></p>
           )}
         </div>
       )}
@@ -640,7 +640,7 @@ export default async function ParentPage({
                             {/* P342: give up on this card and get its cost back; a confirm step first. */}
                             {!release.code && release.return_cents != null && (
                               <details style={{ display: "inline-block", marginLeft: "0.4rem", verticalAlign: "top" }}>
-                                <summary className="btn btn-secondary btn-sm">Return to balance</summary>
+                                <summary className="btn secondary btn-sm">Return to balance</summary>
                                 <form action={returnReleaseToBalance.bind(null, release.id)} style={{ marginTop: "0.35rem" }}>
                                   <span className="muted">
                                     Cancel this gift card and put {money(Math.max(0, Number(release.return_cents)))} back in your balance? This can&apos;t be undone.
@@ -660,7 +660,7 @@ export default async function ParentPage({
                         {(release.status === "pending" || release.status === "unmatched") && (
                           <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
                             <input type="hidden" name="release_id" value={release.id} />
-                            <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
+                            <button type="submit" className="btn secondary btn-sm">Reward used</button>
                           </form>
                         )}
                       </>
@@ -682,7 +682,7 @@ export default async function ParentPage({
                     {item.cost_cents === 0 && !item.has_release && (
                       <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
                         <input type="hidden" name="reward_id" value={item.id} />
-                        <button type="submit" className="btn btn-secondary btn-sm">Reward used</button>
+                        <button type="submit" className="btn secondary btn-sm">Reward used</button>
                       </form>
                     )}
                   </li>
@@ -707,7 +707,7 @@ export default async function ParentPage({
                     )}
                     <form action={restoreRewardUsed} style={{ display: "inline", marginLeft: "0.4rem" }}>
                       <input type="hidden" name="reward_id" value={item.id} />
-                      <button type="submit" className="btn btn-secondary btn-sm">Move back</button>
+                      <button type="submit" className="btn secondary btn-sm">Move back</button>
                     </form>
                   </li>
                 ))}

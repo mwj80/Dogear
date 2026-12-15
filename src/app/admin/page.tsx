@@ -288,7 +288,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
                 )}
                 <form action={rejectRelease}>
                   <input type="hidden" name="release_id" value={r.id} />
-                  <button type="submit" className="btn btn-secondary btn-sm">Reject</button>
+                  <button type="submit" className="btn secondary btn-sm">Reject</button>
                 </form>
               </div>
             </li>
@@ -307,7 +307,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
               {h.email} · frozen {day(h.frozen_at)} · {h.frozen_reason} · balance {usd(Number(h.pot_available_cents))}
               <form action={unfreezeHousehold} style={{ display: "inline", marginLeft: "0.4rem" }}>
                 <input type="hidden" name="household_id" value={h.id} />
-                <button type="submit" className="btn btn-secondary btn-sm">Unfreeze</button>
+                <button type="submit" className="btn secondary btn-sm">Unfreeze</button>
               </form>
             </li>
           ))}
@@ -325,7 +325,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
               {d.email} · taken {day(d.at)} · {usd(Number(d.cents))}{d.frozen ? " · still frozen" : ""}
               <form action={restoreWonDisputeAction} style={{ display: "inline", marginLeft: "0.4rem" }}>
                 <input type="hidden" name="dispute_id" value={d.dispute_id} />
-                <button type="submit" className="btn btn-secondary btn-sm">Give money back</button>
+                <button type="submit" className="btn secondary btn-sm">Give money back</button>
               </form>
             </li>
           ))}

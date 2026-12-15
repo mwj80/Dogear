@@ -9,7 +9,7 @@ function Submit({ label }: { label: string }) {
   return (
     <button
       type="submit"
-      className="btn btn-secondary btn-sm"
+      className="btn secondary btn-sm"
       disabled={pending}
     >
       {pending ? "Adding…" : label}
