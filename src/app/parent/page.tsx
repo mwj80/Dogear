@@ -877,7 +877,7 @@ export default async function ParentPage({
                       {pendingRewards} waiting reward{pendingRewards === 1 ? "" : "s"}
                     </p>
                     {overdueCount === 0 && kidClasses.length > 0 && (
-                      <p className="unlocked" style={{ margin: "0.25rem 0" }}>All caught up</p>
+                      <p className="unlocked" style={{ margin: "0.25rem 0" }}>Nothing overdue.</p>
                     )}
                     <details style={{ marginTop: "0.5rem" }}>
                       <summary style={{ cursor: "pointer", color: "var(--accent)", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Details</summary>
