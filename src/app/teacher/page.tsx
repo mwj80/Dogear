@@ -9,6 +9,7 @@ import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
 import { countText } from "@/lib/goal-pages";
 import { clip } from "@/lib/form-text";
+import { dueLabel } from "@/lib/due-label";
 
 export const metadata = { title: "Teacher" };
 
@@ -16,22 +17,6 @@ const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
 function weekAroundToday() {
   return Array.from({ length: 7 }, (_, i) => etDay(i - 3));
-}
-
-function daysUntil(due: string, today: string) {
-  return Math.round(
-    (Date.parse(`${due}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000
-  );
-}
-
-function dueLabel(due: string | null, today: string, done: boolean) {
-  if (!due) return "";
-  const days = daysUntil(due, today);
-  if (done) return `due ${due}`;
-  if (days < 0) return `due ${due} · overdue`;
-  if (days === 0) return "due today";
-  if (days === 1) return "due tomorrow · 1 day left";
-  return `due ${due} · ${days} days left`;
 }
 
 export default async function TeacherPage({

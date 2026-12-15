@@ -9,24 +9,9 @@ import { childTimeZone } from "@/lib/family-time-zone";
 import { enrolledKid, teacherUser } from "@/lib/teacher-access";
 import { ensurePageLog } from "@/lib/page-log";
 import { goalProgressLabel } from "@/lib/progress-pct";
+import { dueLabel } from "@/lib/due-label";
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-
-function daysUntil(due: string, today: string) {
-  return Math.round(
-    (Date.parse(`${due}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000
-  );
-}
-
-function dueLabel(due: string | null, today: string, done: boolean) {
-  if (!due) return "";
-  const days = daysUntil(due, today);
-  if (done) return `due ${due}`;
-  if (days < 0) return `due ${due} · overdue`;
-  if (days === 0) return "due today";
-  if (days === 1) return "due tomorrow · 1 day left";
-  return `due ${due} · ${days} days left`;
-}
 
 function lastSevenDays(timeZone: string) {
   return Array.from({ length: 7 }, (_, i) => dayIn(timeZone, i - 6));
