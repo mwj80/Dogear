@@ -41,7 +41,7 @@ export default async function KidShopPage({
   const q = clip(oneLine(filters.q), 100); // P401: never cut an emoji in half
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const terms = localSearchTerms(q).join(" ");
-  const genre = String(filters.genre ?? "").trim();
+  let genre = String(filters.genre ?? "").trim();
   const error = shownError(filters.error, filters.es);
   const db = sql();
   await ensureSchema();
@@ -106,6 +106,9 @@ export default async function KidShopPage({
   // (except blocked ones) and no full-catalog search, whatever the parent's full-catalog switch says.
   const inApp = await requestFromApp();
   const filtered = inApp || kidIsUnder13(kid.age);
+  // P520: a genre in the URL that this kid's genre list does not offer (an old or edited link) is ignored, so the
+  // list and the "All genres" choice in the dropdown agree instead of showing no matches for a hidden filter.
+  if (genre && !shopGenres(BOOK_GENRES, filtered).includes(genre)) genre = "";
   const allowAdult = filtered ? false : Boolean(kid.can_browse_adult);
   const shopNote = kidShopNote({ inApp, age: kid.age, canBrowseAdult: Boolean(kid.can_browse_adult) });
 

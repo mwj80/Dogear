@@ -34,10 +34,13 @@ export default async function ParentShopPage({
   const q = clip(oneLine(params.q), 100); // P401: never cut an emoji in half
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const terms = localSearchTerms(q).join(" ");
-  const genre = String(params.genre ?? "").trim();
+  let genre = String(params.genre ?? "").trim();
   // P321/P324: in the iPhone app the shop lists the curated classics except blocked ones, has no full-catalog search,
   // and does not show books imported from the full catalog.
   const inApp = await requestFromApp();
+  // P520: a genre in the URL that the genre list does not offer (an old or edited link) is ignored, so the
+  // list and the "All genres" choice in the dropdown agree instead of showing no matches for a hidden filter.
+  if (genre && !shopGenres(BOOK_GENRES, inApp).includes(genre)) genre = "";
   const error = shownError(params.error, params.es);
 
   const { email, verified } = await clerkIdentity();
