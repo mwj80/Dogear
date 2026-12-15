@@ -257,14 +257,20 @@ export async function createAssignment(formData: FormData) {
   if (gutenbergId) bookId = await importGutenbergChoice(gutenbergId, assignBack, teacher.user_id);
   const type = goal === "pages" ? "total_pages" : "finish_book";
   const criteria = goal === "pages" ? JSON.stringify({ pages }) : "{}";
-  const createdRows = await db`
-    INSERT INTO assignments (class_id, title, book_id, criteria_type, criteria_json, due_date)
-    SELECT ${classId}::uuid, ${title}::text, ${bookId}::uuid, ${type}::text, ${criteria}::jsonb, ${due}::date
-    WHERE (SELECT count(*) FROM assignments WHERE class_id = ${classId}::uuid) < ${MAX_ASSIGNMENTS_PER_CLASS}
-    RETURNING id::text AS id
-  `;
-  if (!createdRows[0]) fail(assignBack, tooMany);
-  const createdId = (createdRows[0] as { id?: string } | undefined)?.id ?? "";
+  // P559 (LIT-107 #1): saves to the same class take turns on a per-class lock held for the whole transaction, so the
+  // count read by the insert sees every save that went before it. Two or three saves at the same moment could all pass
+  // the count and take a class past the cap (99 + 3 gave 101).
+  const [, createdRows] = await db.transaction([
+    db`SELECT pg_advisory_xact_lock(hashtext(${`assigncap:${classId}`}))`,
+    db`
+      INSERT INTO assignments (class_id, title, book_id, criteria_type, criteria_json, due_date)
+      SELECT ${classId}::uuid, ${title}::text, ${bookId}::uuid, ${type}::text, ${criteria}::jsonb, ${due}::date
+      WHERE (SELECT count(*) FROM assignments WHERE class_id = ${classId}::uuid) < ${MAX_ASSIGNMENTS_PER_CLASS}
+      RETURNING id::text AS id
+    `
+  ]);
+  if (!(createdRows as unknown[])[0]) fail(assignBack, tooMany);
+  const createdId = ((createdRows as unknown[])[0] as { id?: string } | undefined)?.id ?? "";
 
   await grantFreeBookToClass(classId, bookId);
 
