@@ -2,7 +2,6 @@ import { kidSecret } from "@/lib/kid-secret";
 import Link from "next/link";
 import { SubmitButton } from "@/app/submit-button";
 import { joinClassAsKid } from "./join-actions";
-import { hideReward, unhideReward } from "./reward-actions";
 import { signOutKid } from "../sign-in/actions";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -11,16 +10,12 @@ import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { refreshKidShelf } from "@/lib/family-books";
 import { activePaidRewardsPassingCheck, streakEndingToday } from "@/lib/check-unlocks";
-import { dayIn, dayOfIn, weekdayOf } from "@/lib/today";
+import { dayIn, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
-import { countText, dailyGoalPages, pagesText } from "@/lib/goal-pages";
-// P456 (Matt, Dec 14): book prices under $1 read as cents (50¢), like the shop.
-import { centsText } from "@/lib/book-pricing";
-import { KID_HELD_MESSAGE } from "@/lib/payout-rules";
-import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
-import { KID_DAILY_LIMIT_MESSAGE, paidUnlocksToday, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
+import { countText, dailyGoalPages } from "@/lib/goal-pages";
+import { bookPercent } from "@/lib/progress-pct";
+import { paidUnlocksToday } from "@/lib/daily-unlock-wait";
 import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
-import CopyCode from "@/app/copy-code";
 import { createHmac } from "crypto";
 import { cookies } from "next/headers";
 import { createLinkCode } from "./link-actions";
@@ -30,28 +25,11 @@ import { changeMyPin } from "./pin-actions";
 import { USERNAME_CHANGE_MESSAGES, usernameChangeNotice, type UsernameChangeError } from "@/lib/username";
 import { Avatar, AvatarPicker } from "@/app/avatar";
 import { dueLabel } from "@/lib/due-label";
-import { decodeEscapes } from "@/lib/reward-text";
+import { KidClasses } from "./kid-classes";
+import { KidRewards } from "./kid-rewards";
+import type { KidLogRow, KidProgressRow, KidRewardRow, KidAssignmentRow, KidRow } from "./kid-home-types";
 
 const LINK_COOKIE = "lit_link"; // set by createLinkCode
-
-function criteriaLabel(
-  type: string,
-  pages: number | null,
-  title: string | null,
-  scope: string,
-  mode: string | null,
-  days: number | null
-) {
-  if (type === "daily_streak") {
-    const where = scope === "any" ? "in any book" : `in ${title}`;
-    return `reading ${countText(pages, "page")} a day for ${countText(days, "day")} ${where}`;
-  }
-  if (scope === "any") return `reading ${pagesText(Number(pages))} in any book`;
-  if (type === "finish_book") return `finishing ${title}`;
-  if (mode === "read") return `reading ${pagesText(Number(pages))} in ${title}`;
-  return `reaching page ${pages} in ${title}`;
-}
-
 
 function sourceBadge(source: string | null, drm: boolean) {
   if (drm) return "DRM · native reader soon";
@@ -139,7 +117,7 @@ export default async function KidHomePage({
     FROM page_log
     WHERE child_id = ${childId}::uuid
     GROUP BY day, book_id
-  `) as { day: string; book_id: string; pages: number }[];
+  `) as KidLogRow[];
   const byDay = new Map<string, number>();
   const byBook = new Map<string, number>();
   let across = 0;
@@ -157,13 +135,7 @@ export default async function KidHomePage({
     JOIN books b ON b.id = p.book_id
     WHERE p.child_id = ${childId}::uuid
     ORDER BY p.updated_at DESC
-  `) as {
-    book_id: string;
-    slug: string;
-    title: string;
-    max_location: number;
-    total_locations: number;
-  }[];
+  `) as KidProgressRow[];
   const progressByBook = new Map(progress.map((p) => [p.book_id, p]));
 
   const rewards = (await db`
@@ -183,27 +155,7 @@ export default async function KidHomePage({
     LEFT JOIN reward_releases rr ON rr.reward_id = r.id
     WHERE r.child_id = ${childId}::uuid
     ORDER BY r.status, r.created_at
-  `) as {
-    id: string;
-    face_value: string;
-    status: string;
-    criteria_type: string;
-    scope: string;
-    cost_cents: number | null;
-    reward_type: string | null;
-    book_id: string | null;
-    pages: number | null;
-    days: number | null;
-    mode: string | null;
-    pages_at_create: number | null;
-    created_at: string | null;
-    unlocked_at: string | null;
-    kid_hidden_at: string | null;
-    title: string | null;
-    slug: string | null;
-    code: string | null;
-    release_status: string | null;
-  }[];
+  `) as KidRewardRow[];
   const paidToday = paidUnlocksToday(rewards);
   // P206: the message only shows for a reward the unlock check would unlock but for the daily limit (same tests as the check).
   const passingCheck = paidToday > 0 && rewards.some((r) => r.status === "active") ? await activePaidRewardsPassingCheck(childId) : new Set<string>();
@@ -228,33 +180,9 @@ export default async function KidHomePage({
     LEFT JOIN progress p ON p.child_id = e.child_id AND p.book_id = a.book_id
     WHERE e.child_id = ${childId}::uuid
     ORDER BY a.due_date NULLS LAST, a.created_at
-  `) as {
-    class_id: string;
-    class_name: string;
-    title: string;
-    criteria_type: string;
-    pages: number | null;
-    due_date: string | null;
-    book_title: string;
-    slug: string;
-    price_cents: number;
-    owned: boolean;
-    max_location: number;
-    total_locations: number;
-  }[];
+  `) as KidAssignmentRow[];
 
-  const kid = kids[0] as {
-    id: string;
-    display_name: string;
-    can_self_purchase: boolean;
-    daily_goal_pages: number;
-    show_reward_codes: boolean;
-    household_id: string | null;
-    username: string | null;
-    avatar: string | null;
-    linked_at: string | null;
-    recently_linked: boolean;
-  };
+  const kid = kids[0] as KidRow;
   // P133: the one-time parent link code is only ever in the teen's own short-lived cookie. Show it while
   // it is still unused and unexpired.
   let linkCode = "";
@@ -660,249 +588,8 @@ export default async function KidHomePage({
           })}
         </div>
       </div>
-      {emptyClasses.length > 0 && (
-        <div className="card">
-          <h2>{assignments.length > 0 ? "Other classes" : "Classes"}</h2>
-          <ul className="reward-list">
-            {emptyClasses.map((c) => (
-              <li key={c.class_id}>
-                {c.class_name} <span className="muted">· no assignments yet</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {assignments.length > 0 && (
-        <div className="card">
-          <h2>Classes</h2>
-          {classIds.map((classId) => {
-            const classItems = assignments.filter((a) => a.class_id === classId);
-            const className = classItems[0]?.class_name ?? "";
-            const summary = classStatuses.find((k) => k.id === classId);
-            const classOverdue = summary?.overdue ?? 0;
-            return (
-              <div key={classId}>
-                <p className="group-head">
-                  {className}
-                  <span className={`count${classOverdue > 0 ? " overdue" : " unlocked"}`}>
-                    {" · "}
-                    {classOverdue} overdue
-                  </span>
-                </p>
-                <ul className="reward-list">
-                  {classItems.map((assignment, i) => {
-                    const max = Number(assignment.max_location);
-                    const total = Number(assignment.total_locations);
-                    const target = Number(assignment.pages ?? 0);
-                    const done =
-                      assignment.criteria_type === "finish_book"
-                        ? total > 0 && max >= total - 1
-                        : max >= target;
-                    const overdue = !done && !!assignment.due_date && assignment.due_date < today;
-                    const shown = goalProgressLabel(assignment.criteria_type, max, assignment.criteria_type === "finish_book" ? total : target);
-                    const goalText =
-                      assignment.criteria_type === "finish_book"
-                        ? `Finish ${assignment.book_title}`
-                        : `Read ${countText(target, "page")} in ${assignment.book_title}`;
-                    const due = dueLabel(assignment.due_date, today, done);
-                    const fill = assignment.criteria_type === "finish_book"
-                      ? bookPercent(max, total)
-                      : target > 0 ? Math.round((Math.min(max, target) / target) * 100) : 0;
-                    return (
-                      <li key={`${assignment.slug}-${assignment.title}-${i}`}>
-                        {assignment.owned ? (
-                          <Link href={`/kid/${kid.id}/book/${assignment.slug}`}>{assignment.title}</Link>
-                        ) : (
-                          <span>{assignment.title}</span>
-                        )}
-                        {" · "}
-                        {goalText}
-                        {!assignment.owned && (
-                          Number(assignment.price_cents) > 0 && kid.can_self_purchase ? (
-                            <>
-                              {" · "}
-                              <Link href={`/kid/${kid.id}/shop?q=${encodeURIComponent(assignment.book_title)}`}>
-                                Get this book ({centsText(Number(assignment.price_cents))})
-                              </Link>
-                            </>
-                          ) : (
-                            <span className="muted">
-                              {" · Not on your reader — ask a parent to add this book."}
-                              {/* P422 (Matt, Dec 13): a teen with no linked parent is pointed to the Link to a parent card above. */}
-                              {!kid.household_id && " No parent linked yet? Tap “Link to a parent” above first."}
-                            </span>
-                          )
-                        )}
-                        {due ? ` · ${due}` : ""}
-                        {" — "}
-                        <span className={done ? "unlocked" : overdue ? "overdue" : ""}>
-                          {done ? "done" : shown}
-                        </span>
-                        {!done && (assignment.criteria_type === "finish_book" ? total > 0 : target > 0) && (
-                          <>
-                            <div
-                              className="progress-bar"
-                              style={{ marginTop: "0.25rem" }}
-                              role="progressbar"
-                              aria-valuemin={0}
-                              aria-valuemax={100}
-                              aria-valuenow={fill}
-                              aria-label="Assignment progress"
-                            >
-                              <div className="progress-fill" style={{ width: `${fill}%` }} />
-                            </div>
-                            <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
-                          </>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      <div className="card">
-        <h2>Rewards</h2>
-        {rewards.length === 0 ? (
-          <p className="muted">
-            {kid.household_id
-              ? "No rewards yet. A parent can add one from the Rewards page."
-              : "No rewards yet. Rewards appear after a parent links this account with your link code."}
-          </p>
-        ) : (
-          <>
-            {visible.map((reward) => {
-            const target =
-              reward.criteria_type === "daily_streak"
-                ? Number(reward.days ?? 0)
-                : reward.criteria_type === "finish_book"
-                  ? Number(progressByBook.get(reward.book_id ?? "")?.total_locations ?? 0)
-                  : Number(reward.pages ?? 0);
-            let current = 0;
-            if (reward.criteria_type === "daily_streak") {
-              const source = new Map<string, number>();
-              for (const entry of log) {
-                if (reward.scope === "any" || entry.book_id === reward.book_id) {
-                  source.set(entry.day, (source.get(entry.day) ?? 0) + Number(entry.pages));
-                }
-              }
-              current = streakEndingToday(source, today, Number(reward.pages ?? 0));
-            } else if (reward.criteria_type === "finish_book") {
-              current = Number(progressByBook.get(reward.book_id ?? "")?.max_location ?? 0);
-            } else if (reward.scope === "any") {
-              current = across;
-            } else if (reward.mode === "read") {
-              current = byBook.get(reward.book_id ?? "") ?? 0;
-            } else {
-              current = Number(progressByBook.get(reward.book_id ?? "")?.max_location ?? 0);
-            }
-            if (reward.mode === "read" || reward.scope === "any") {
-              current = Math.max(0, current - Number(reward.pages_at_create ?? 0));
-            }
-            if (reward.criteria_type === "daily_streak" && reward.created_at) {
-              const since = dayOfIn(timeZone, reward.created_at);
-              const source = new Map<string, number>();
-              for (const entry of log) {
-                if (entry.day < since) continue;
-                if (reward.scope === "any" || entry.book_id === reward.book_id) {
-                  source.set(entry.day, (source.get(entry.day) ?? 0) + Number(entry.pages));
-                }
-              }
-              current = streakEndingToday(source, today, Number(reward.pages ?? 0));
-            }
-            const shown = target > 0 ? Math.min(current, target) : current;
-            const fill = reward.criteria_type === "finish_book"
-              ? bookPercent(current, target)
-              : target > 0 ? Math.round((shown / target) * 100) : 0;
-            const unlocked = reward.status === "unlocked";
-            const fillClass = fill < 40 ? "low" : fill < 75 ? "mid" : "";
-            return (
-              <div key={reward.id} className={`reward-card${unlocked ? " unlocked" : ""}`}>
-                <p className="reward-card-title">
-                  {decodeEscapes(reward.face_value)}
-                </p>
-                <p className="reward-card-status muted" style={{ marginBottom: "0.35rem" }}>
-                  {criteriaLabel(reward.criteria_type, reward.pages, reward.title, reward.scope, reward.mode, reward.days)}
-                </p>
-                <p className={unlocked ? "unlocked" : "muted"} style={{ margin: "0 0 0.2rem", fontSize: "0.85rem" }}>
-                  {unlocked
-                    ? `Unlocked ${dayOfIn(timeZone, reward.unlocked_at)}`
-                    : reward.criteria_type === "finish_book"
-                      ? goalProgressLabel("finish_book", current, target)
-                      : `${shown} / ${target || "?"}`}
-                </p>
-                {!unlocked && target > 0 && (
-                  <>
-                    <div className="progress-bar">
-                      <div className={`progress-fill ${fillClass}`} style={{ width: `${fill}%` }} />
-                    </div>
-                    <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
-                  </>
-                )}
-                {waitingOnDailyLimit(reward, passingCheck.has(reward.id), paidToday) && (
-                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>{KID_DAILY_LIMIT_MESSAGE}</p>
-                )}
-                {unlocked && reward.code && kid.show_reward_codes && (
-                  <p style={{ margin: "0.45rem 0 0" }}>
-                    {/^https?:\/\//.test(reward.code) ? (
-                      <a className="btn" href={reward.code} target="_blank" rel="noopener noreferrer">Open gift card</a>
-                    ) : (
-                      <CopyCode code={reward.code} />
-                    )}
-                  </p>
-                )}
-                {unlocked && reward.release_status === "held" && (
-                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>{KID_HELD_MESSAGE}</p>
-                )}
-                {/* P427: with codes shown to the kid, say why a gift card isn't here yet (display only; held keeps its own line). */}
-                {unlocked && kid.show_reward_codes && (reward.release_status === "ordering" || reward.release_status === "awaiting_funds") && (
-                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>Your gift card is on its way.</p>
-                )}
-                {unlocked && kid.show_reward_codes && (reward.release_status === "failed" || reward.release_status === "canceled") && (
-                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>Ask a parent about this reward.</p>
-                )}
-                {unlocked && !kid.show_reward_codes && reward.release_status !== "held" && (
-                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>Unlocked — ask a parent</p>
-                )}
-                {/* P340: only once the gift card is ready (or for a reward with no gift card); it just hides the card here.
-                    P419: also when the gift card was canceled (rejected or its cost returned), which is final, so the card
-                    no longer stays on the kid's list for good. */}
-                {unlocked && (reward.release_status == null || reward.release_status === "pending" || (reward.release_status === "unmatched" && !!reward.code) || reward.release_status === "sent" || reward.release_status === "canceled") && (
-                  <form action={hideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
-                    <button type="submit" className="btn secondary btn-sm">Reward used</button>
-                  </form>
-                )}
-              </div>
-            );
-          })}
-                {hidden.length > 0 && (
-                  <details style={{ marginTop: "0.75rem" }}>
-                    <summary>Used rewards ({hidden.length})</summary>
-                    {hidden.map((reward) => (
-                      <div key={reward.id} className="reward-card unlocked" style={{ marginTop: "0.5rem" }}>
-                        <p className="reward-card-title">{decodeEscapes(reward.face_value)}</p>
-                        <p className="muted" style={{ margin: "0.2rem 0" }}>Unlocked {dayOfIn(timeZone, reward.unlocked_at)}</p>
-                        {reward.code && kid.show_reward_codes && (
-                          <p style={{ margin: "0.45rem 0 0" }}>
-                            {/^https?:\/\//.test(reward.code) ? (
-                              <a className="btn" href={reward.code} target="_blank" rel="noopener noreferrer">Open gift card</a>
-                            ) : (
-                              <CopyCode code={reward.code} />
-                            )}
-                          </p>
-                        )}
-                        <form action={unhideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
-                          <button type="submit" className="btn secondary btn-sm">Show again</button>
-                        </form>
-                      </div>
-                    ))}
-                  </details>
-                )}
-            </>
-        )}
-      </div>
+      <KidClasses assignments={assignments} classIds={classIds} classStatuses={classStatuses} emptyClasses={emptyClasses} kid={kid} today={today} />
+      <KidRewards across={across} byBook={byBook} hidden={hidden} kid={kid} log={log} paidToday={paidToday} passingCheck={passingCheck} progressByBook={progressByBook} rewards={rewards} timeZone={timeZone} today={today} visible={visible} />
       <div className="card">
         <p style={{ display: "flex", alignItems: "baseline", gap: "1rem", flexWrap: "wrap" }}>
           <span className="section-head" style={{ margin: 0 }}>Books</span>
