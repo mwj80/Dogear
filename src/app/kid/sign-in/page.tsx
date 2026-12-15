@@ -76,6 +76,7 @@ export default async function KidSignInPage({
                     Your PIN
                     <input
                       name="pin"
+                      type="password"
                       required
                       autoFocus
                       inputMode="numeric"
@@ -170,6 +171,7 @@ export default async function KidSignInPage({
             PIN
             <input
               name="pin"
+              type="password"
               required
               inputMode="numeric"
               pattern="[0-9]{4}"
