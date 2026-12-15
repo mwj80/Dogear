@@ -310,6 +310,11 @@ async function holdReason(release: {
   if (!release.reviewed_at && Number(release.amount_cents) >= PAYOUT_RULES.reviewAtOrAboveCents) {
     if (age.older) return { reason: "review", until: null };
   }
+  // P528 (Matt, Dec 14): during a family's first newFamilyDays (first load under 7 days old, or no load yet), EVERY gift
+  // card waits for an admin, whatever the amount or brand (the $25-and-up rule above used to apply only to older
+  // families, so a new family's cards under $25, and its $25 cards, went out unreviewed after the first one).
+  // Same review as above: approval ('approved_review') still waits for the family's funds to clear.
+  if (!release.reviewed_at && !age.older) return { reason: "review", until: null };
   // P188: every Visa card (any amount) waits for an admin until the family is
   // visaReviewUntilFamilyDays old. Same review as above: approval still waits for funds to clear.
   if (!release.reviewed_at && !age.visa_ok && brandOfProduct(release.product_id) === "Visa") {

@@ -228,7 +228,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
 
       <h2 style={{ marginTop: "2rem" }}>Gift cards on hold</h2>
       <p className="muted">
-        A family&apos;s first gift card waits here for approval, and Approve sends it right away (no funds wait) unless the family is frozen. Later cards wait for funds to clear ({holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families, {PAYOUT_RULES.holdHoursEstablished > 0 ? holdText(PAYOUT_RULES.holdHoursEstablished) : "no wait"} once established) or for the {usd(PAYOUT_RULES.dailyPayoutCapCents)} daily limit. Families past their first {PAYOUT_RULES.newFamilyDays} days also send cards of ${PAYOUT_RULES.reviewAtOrAboveCents / 100} or more here for review (Approve still waits for the family&apos;s funds to clear), and money from a card the family never used before waits {holdText(PAYOUT_RULES.newCardHoldHours)}. Once all families&apos; gift cards today pass {usd(PAYOUT_RULES.siteDailyPayoutCapCents)}, new cards queue here until midnight ET; Approve sends one now. Send now sends a card waiting on the family 7-day limit or the new-family daily limit past that one limit only (funds, review, the family daily limit and the site-wide limit still apply). Reject cancels the card and returns its cost to the family balance.
+        A family&apos;s first gift card waits here for approval, and Approve sends it right away (no funds wait) unless the family is frozen. Later cards wait for funds to clear ({holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families, {PAYOUT_RULES.holdHoursEstablished > 0 ? holdText(PAYOUT_RULES.holdHoursEstablished) : "no wait"} once established) or for the {usd(PAYOUT_RULES.dailyPayoutCapCents)} daily limit. During a family&apos;s first {PAYOUT_RULES.newFamilyDays} days every later card also comes here for review, and after that cards of ${PAYOUT_RULES.reviewAtOrAboveCents / 100} or more do (Approve still waits for the family&apos;s funds to clear), and money from a card the family never used before waits {holdText(PAYOUT_RULES.newCardHoldHours)}. Once all families&apos; gift cards today pass {usd(PAYOUT_RULES.siteDailyPayoutCapCents)}, new cards queue here until midnight ET; Approve sends one now. Send now sends a card waiting on the family 7-day limit or the new-family daily limit past that one limit only (funds, review, the family daily limit and the site-wide limit still apply). Reject cancels the card and returns its cost to the family balance.
       </p>
       {held.length === 0 ? (
         <p className="muted">Nothing on hold.</p>
@@ -251,7 +251,9 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
                     ? "Daily limit reached"
                     : r.identifier === "review" && !r.reviewed
                       ? r.amount_cents != null && r.amount_cents < PAYOUT_RULES.reviewAtOrAboveCents
-                        ? `Visa, family under ${PAYOUT_RULES.visaReviewUntilFamilyDays} days: needs review`
+                        ? brandOfProduct(r.product_id) === "Visa"
+                          ? `Visa, family under ${PAYOUT_RULES.visaReviewUntilFamilyDays} days: needs review`
+                          : `Family in its first ${PAYOUT_RULES.newFamilyDays} days: needs review`
                         : `$${PAYOUT_RULES.reviewAtOrAboveCents / 100} or more: needs review`
                       : r.identifier === "weekly_cap"
                         ? `Family 7-day limit: queued${r.held_until ? ` until ${day(r.held_until)}` : ""}`

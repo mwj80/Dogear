@@ -617,7 +617,7 @@ export default async function ParentPage({
                                 ? `Daily gift card limit (${`$${(PAYOUT_RULES.dailyPayoutCapCents / 100).toFixed(0)}`}) reached; it sends tomorrow.`
                                 : release.identifier === "review"
                                   ? Number(release.amount_cents ?? 0) > 0 && Number(release.amount_cents) < PAYOUT_RULES.reviewAtOrAboveCents
-                                    ? `Visa gift cards get a quick check by LitLoot before they're sent during a family's first ${PAYOUT_RULES.visaReviewUntilFamilyDays} days.`
+                                    ? `Gift cards get a quick check by LitLoot before they're sent: every card during a family's first ${PAYOUT_RULES.newFamilyDays} days, and Visa cards during the first ${PAYOUT_RULES.visaReviewUntilFamilyDays} days.`
                                     : `Gift cards of ${`$${(PAYOUT_RULES.reviewAtOrAboveCents / 100).toFixed(0)}`} or more get a quick check by LitLoot before they're sent.`
                                   : release.identifier === "weekly_cap"
                                     ? `Weekly gift card limit reached; it sends${release.held_until ? ` after ${new Date(release.held_until).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : " later"}.`
