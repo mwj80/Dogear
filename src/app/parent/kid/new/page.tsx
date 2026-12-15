@@ -30,14 +30,13 @@ export const metadata = { title: "Kids" };
 export default async function FamilyAdminPage({
   searchParams
 }: {
-  searchParams: Promise<{ permission?: string; kid?: string; account?: string; acct?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; game?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string; goal?: string; renamed?: string; kidadded?: string }>;
+  searchParams: Promise<{ permission?: string; kid?: string; catalog?: string; pin?: string; codes?: string; error?: string; es?: string; uname?: string; device?: string; avatar?: string; age?: string; rbx?: string; rbx_kid?: string; rbx_id?: string; gone?: string; goal?: string; renamed?: string; kidadded?: string }>;
 }) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
   const params = await searchParams;
   const formError = shownError(params.error, params.es);
   const permission = params.permission;
-  const accountNotice = params.account;
   const catalog = params.catalog;
   const codes = params.codes;
 
@@ -46,18 +45,11 @@ export default async function FamilyAdminPage({
   const db = sql();
   await ensureSchema();
 
-  // P201: success notices name the kid and game from ids (?kid=<kid id>, ?acct=<game account id>), looked up
-  // only inside this family. No name or game text is taken from the URL; a failed lookup says "kid" / "account".
+  // P201: success notices name the kid from its id (?kid=<kid id>), looked up only inside this family. No name text
+  // is taken from the URL; a failed lookup says "Kid".
   let changedName = "";
-  let accountGame = "";
   try {
-    if (isUuid(String(params.acct ?? ""))) {
-      const rows = (await db`
-        SELECT a.provider, c.display_name FROM kid_game_accounts a JOIN children c ON c.id = a.child_id
-        WHERE a.id = ${String(params.acct)}::uuid AND c.household_id = ${household.household_id}::uuid LIMIT 1
-      `) as { provider: string; display_name: string }[];
-      if (rows[0]) { changedName = String(rows[0].display_name ?? ""); accountGame = String(rows[0].provider ?? ""); }
-    } else if (isUuid(String(params.kidadded ?? ""))) {
+    if (isUuid(String(params.kidadded ?? ""))) {
       // P466: the new kid's name, only if it is in this family.
       const rows = (await db`
         SELECT display_name FROM children WHERE id = ${String(params.kidadded)}::uuid AND household_id = ${household.household_id}::uuid LIMIT 1
@@ -131,21 +123,11 @@ export default async function FamilyAdminPage({
             ? `${changedName || "Kid"} can now search the full catalog.`
             : catalog === "off"
               ? `${changedName || "Kid"} can no longer search the full catalog.`
-              : accountNotice === "saved"
-                ? `Saved ${accountGame || "account"} for ${changedName || "Kid"}.`
-                : accountNotice === "approved"
-                  ? `Approved ${accountGame || "account"} for ${changedName || "Kid"}.`
-                  : accountNotice === "removed"
-                    // P464 (Matt, Dec 14): name the removed game account. The row is gone, so the game name comes
-                    // from the link the remove action wrote; it is shown as text only (React escapes it).
-                    ? `${String(params.game ?? "").trim().slice(0, 40) || "Account"} removed.`
-                  : accountNotice === "rejected"
-                    ? "Rejected a game account request."
-                    : codes === "on"
-                            ? `${changedName || "Kid"} can now see reward codes.`
-                            : codes === "off"
-                              ? `${changedName || "Kid"} can no longer see reward codes.`
-                              : null;
+              : codes === "on"
+                ? `${changedName || "Kid"} can now see reward codes.`
+                : codes === "off"
+                  ? `${changedName || "Kid"} can no longer see reward codes.`
+                  : null;
 
   return (
     <main>

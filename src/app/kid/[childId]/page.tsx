@@ -81,7 +81,7 @@ export default async function KidHomePage({
   searchParams
 }: {
   params: Promise<{ childId: string }>;
-  searchParams: Promise<{ requested?: string; join?: string; class?: string; updated?: string; link?: string; avatar?: string; uname?: string; pin?: string; used?: string; created?: string }>;
+  searchParams: Promise<{ join?: string; class?: string; updated?: string; link?: string; avatar?: string; uname?: string; pin?: string; used?: string; created?: string }>;
 }) {
   const { childId } = await params;
   await assertKidAccess(childId);
@@ -90,13 +90,6 @@ export default async function KidHomePage({
   void query.updated;
   const session = await readKidSession();
   const isOwnSession = session === childId;
-  const requested = query.requested === "1";
-  // P337: a game request that could not be saved comes back here with a short reason (was an error page).
-  const requestProblem = query.requested === "toomany"
-    ? "Too many requests are waiting for a grown-up. Ask a grown-up to look at them first."
-    : query.requested === "missing"
-      ? "Pick a game and type the account name, then send it again."
-      : "";
   const join = query.join;
   const db = sql();
   await ensurePageLog();
@@ -576,16 +569,6 @@ export default async function KidHomePage({
           )}
           {linkCode && <p className="muted">The parent enters it under Classes → &quot;Link a teen account&quot;. This code is shown here for 15 minutes; make a new one any time.</p>}
           {linkLimited && <p className="overdue" role="alert">Too many codes today. Try again tomorrow.</p>}
-        </div>
-      )}
-      {requestProblem && (
-        <div className="card" style={{ borderColor: "#d32f2f" }} data-request-problem="">
-          <p className="overdue" role="alert">{requestProblem}</p>
-        </div>
-      )}
-      {requested && (
-        <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked" role="status">Request sent. A parent will approve it before it is used.</p>
         </div>
       )}
       {join === "ok" && (
