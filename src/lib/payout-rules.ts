@@ -4,8 +4,13 @@
  * newFamilyDays old, or that has no load that has finished clearing yet.
  */
 export const PAYOUT_RULES = {
-  /** Hours a load must clear before it can pay for a gift card, for a new family. */
-  holdHoursNewFamily: 24,
+  /** Hours a load must clear before it can pay for a gift card, for a new family. P529 (Matt, Dec 14): 7 days (was 24
+   *  hours). Money a family adds during its first newFamilyDays (or before any of its loads has cleared) cannot buy gift
+   *  cards until 7 days after that payment. Older families keep holdHoursEstablished / newCardHoldHours. */
+  holdHoursNewFamily: 168,
+  /** A first-week load over newFamilyFundingCapCents waits until the funding window ends plus these hours (and never less
+   *  than holdHoursNewFamily after the payment). P529 keeps this at the old 24 so the over-cap rule is otherwise unchanged. */
+  overCapExtraHours: 24,
   /** Hours a load must clear for an established family. 0 means no hold at all. */
   holdHoursEstablished: 0,
   /** A family stays "new" until its first load is this many days old (and one load has cleared). */
@@ -67,6 +72,14 @@ export function holdText(hours: number) {
     return d === 1 ? "1 day" : `${d} days`;
   }
   return hours === 1 ? "1 hour" : `${hours} hours`;
+}
+
+/** P529: the line under "Added $X" telling the parent when that payment can pay for gift card rewards, in ET. */
+export function usableForRewardsText(at: string | Date) {
+  const d = new Date(at);
+  const day = d.toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
+  const time = d.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  return `You can use this money for gift card rewards starting ${day} at ${time} ET.`;
 }
 
 /** Copy shown to a kid while their gift card is held for any reason. */

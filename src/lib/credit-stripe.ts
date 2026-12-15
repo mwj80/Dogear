@@ -115,7 +115,7 @@ export async function creditStripeSession(session: Session) {
           AND l.stripe_session_id IS DISTINCT FROM ${session.id}
       ), 0)::int AS loaded,
       CEIL(EXTRACT(EPOCH FROM (
-        COALESCE(first.at, now()) + make_interval(days => ${PAYOUT_RULES.fundingWindowDays}, hours => ${PAYOUT_RULES.holdHoursNewFamily}) - now()
+        COALESCE(first.at, now()) + make_interval(days => ${PAYOUT_RULES.fundingWindowDays}, hours => ${PAYOUT_RULES.overCapExtraHours}) - now()
       )) / 3600)::int AS window_hold_hours
     FROM first
   `;
@@ -173,6 +173,8 @@ export async function creditStripeSession(session: Session) {
   // over the cap is held (P283 could hold both). One at a time this is exactly the check above.
   const W = PAYOUT_RULES.fundingWindowDays;
   const HN = PAYOUT_RULES.holdHoursNewFamily;
+  // P529: the window end keeps the old 24-hour extension; GREATEST below still holds an over-cap load at least HN (7 days).
+  const OX = PAYOUT_RULES.overCapExtraHours;
   const CAP = PAYOUT_RULES.newFamilyFundingCapCents;
   const [, insertedRows] = await db.transaction([
     db`SELECT pg_advisory_xact_lock(hashtext(${`credit:${householdId}`}))`,
@@ -187,7 +189,7 @@ export async function creditStripeSession(session: Session) {
       SELECT prior.loaded,
              ((prior.at IS NULL OR prior.at > now() - make_interval(days => ${W}))
                AND prior.loaded + ${cents} > ${CAP}) AS over,
-             COALESCE(prior.at, now()) + make_interval(days => ${W}, hours => ${HN}) AS window_end
+             COALESCE(prior.at, now()) + make_interval(days => ${W}, hours => ${OX}) AS window_end
       FROM prior
     ),
     ins AS (

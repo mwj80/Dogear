@@ -10,7 +10,7 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { reconcileHouseholdReleases } from "@/lib/reconcile-releases";
 import { activePaidRewardsPassingCheck, processHeldReleases } from "@/lib/check-unlocks";
 import { isHouseholdFrozen } from "@/lib/fraud";
-import { PAYOUT_RULES } from "@/lib/payout-rules";
+import { PAYOUT_RULES, usableForRewardsText } from "@/lib/payout-rules";
 import CopyCode from "@/app/copy-code";
 import { retryRelease } from "./retry-release";
 import { returnReleaseToBalance } from "./return-release";
@@ -142,6 +142,7 @@ export default async function ParentPage({
   const params = await searchParams;
   void params.updated;
   let fundsAdded = 0; // P207: set below from this family's own recorded load; never read from the URL
+  let fundsUsableText: string | null = null; // P529: when that load can pay for gift cards, if it is still waiting
   let returnedCents: number | null = null; // P342: from this family's own ledger row for the returned card; never from the URL
   const formError = shownError(params.error, params.es);
 
@@ -249,11 +250,15 @@ export default async function ParentPage({
     if (/^cs_(?:test|live)_[A-Za-z0-9]{10,200}$/.test(fundsSession)) {
       try {
         const loaded = (await db`
-          SELECT amount_cents FROM ledger
+          SELECT amount_cents,
+                 CASE WHEN available_at > now() AND load_review IS DISTINCT FROM 'pending'
+                      THEN to_char(available_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') END AS usable_at
+          FROM ledger
           WHERE household_id = ${household.household_id}::uuid AND kind = 'load' AND stripe_session_id = ${fundsSession}
           LIMIT 1
-        `) as { amount_cents: number }[];
+        `) as { amount_cents: number; usable_at: string | null }[];
         fundsAdded = Math.max(0, Number(loaded[0]?.amount_cents ?? 0));
+        fundsUsableText = fundsAdded > 0 && loaded[0]?.usable_at ? usableForRewardsText(loaded[0].usable_at) : null;
       } catch {
         fundsAdded = 0;
       }
@@ -531,7 +536,7 @@ export default async function ParentPage({
           ))}
         </div>
       )}
-      <FundsBanner cents={fundsAdded} held={frozen} />
+      <FundsBanner cents={fundsAdded} held={frozen} usableText={fundsUsableText} />
       {returnedCents != null && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           <p className="unlocked" role="status" style={{ margin: 0 }}>{money(returnedCents)} returned to your balance. The gift card was canceled.</p>
