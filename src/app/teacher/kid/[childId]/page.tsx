@@ -169,8 +169,8 @@ export default async function TeacherKidPage({
             const due = dueLabel(assignment.due_date, today, done);
             const statusClass = done ? "unlocked" : overdue ? "overdue" : "";
             return (
-              <div key={`${assignment.class_name}-${assignment.title}-${i}`} className="progress-row">
-                <div className="progress-meta">
+              <div key={`${assignment.class_name}-${assignment.title}-${i}`}>
+                <div>
                   <span className={statusClass}>
                     {assignment.class_name}: {assignment.title} · {assignment.book_title}
                     {due ? ` · ${due}` : ""}

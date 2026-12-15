@@ -71,7 +71,7 @@ export default async function HomePage() {
       <SignedOut>
         <div className="hero-actions">
           <Link className="btn btn-lg" href="/sign-up">I&apos;m a parent</Link>
-          <Link className="btn btn-lg btn-secondary" href="/kid/sign-in">I&apos;m a kid</Link>
+          <Link className="btn btn-lg secondary" href="/kid/sign-in">I&apos;m a kid</Link>
         </div>
         <p className="muted">
           <Link href="/kid/create">Teen without a family? Create a teen account</Link>
@@ -83,7 +83,7 @@ export default async function HomePage() {
         <p>Open a dashboard.</p>
         <div className="hero-actions">
           <Link className="btn btn-lg" href="/parent">Parent dashboard</Link>
-          <Link className="btn btn-lg btn-secondary" href="/teacher">Teacher dashboard</Link>
+          <Link className="btn btn-lg secondary" href="/teacher">Teacher dashboard</Link>
         </div>
       </SignedIn>
     </main>

@@ -39,7 +39,7 @@ export default function CopyCode({ code }: { code: string }) {
     <span style={{ display: "inline-flex", gap: "0.35rem", alignItems: "center", flexWrap: "wrap" }}>
       <button
         type="button"
-        className="btn btn-secondary btn-sm"
+        className="btn secondary btn-sm"
         onClick={copy}
         title={isLink ? "Copy the redemption link" : "Copy the code"}
       >
@@ -54,7 +54,7 @@ export default function CopyCode({ code }: { code: string }) {
       {isLink && (
         <button
           type="button"
-          className="btn btn-secondary btn-sm"
+          className="btn secondary btn-sm"
           onClick={open}
           title="Open the gift-card page"
         >

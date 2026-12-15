@@ -331,6 +331,14 @@ body.night .modal-card {
 }
 .legend span { display: flex; align-items: center; gap: 0.25rem; }
 .legend .swatch { font-weight: bold; }
+/* P534: the dashboard's "goal met" legend swatch had no style and showed nothing; it now shows the same colour as a goal-met day. */
+.legend .swatch.met {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+  background: var(--accent);
+}
 
 .balance-strip {
   display: grid;
