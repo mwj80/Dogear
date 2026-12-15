@@ -578,7 +578,15 @@ export default async function KidHomePage({
         <div className="card" style={{ borderColor: "var(--muted)" }}>
           <p className="muted">No parent linked yet. To let a parent add rewards, tap the button and give them the code. It works once and expires in 24 hours.</p>
           {linkCode ? (
-            <p style={{ fontWeight: 600, fontSize: "1.3rem", letterSpacing: "0.12em" }}>{linkCode}</p>
+            <>
+              <p style={{ fontWeight: 600, fontSize: "1.3rem", letterSpacing: "0.12em" }}>{linkCode}</p>
+              {/* P527 (Matt, Dec 14): while a code is showing, offer a new one. Same action as "Link to a parent":
+                  it cancels the unused old code and counts toward the same daily limit. */}
+              <form action={createLinkCode} style={{ margin: "0 0 0.4rem" }}>
+                <input type="hidden" name="child_id" value={kid.id} />
+                <SubmitButton className="btn secondary btn-sm" pendingLabel="Making code…">Make a new code</SubmitButton>
+              </form>
+            </>
           ) : (
             <form action={createLinkCode}>
               <input type="hidden" name="child_id" value={kid.id} />
