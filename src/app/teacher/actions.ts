@@ -17,6 +17,8 @@ import { requestFromApp } from "@/lib/nine-plus-server";
 import { gutenbergChoiceId, importGutenbergBook } from "@/lib/gutenberg-import";
 import { userImportKey } from "@/lib/import-cap";
 import { clip, oneLine } from "@/lib/form-text";
+import { childTimeZones } from "@/lib/family-time-zone";
+import { dayIn } from "@/lib/today";
 
 function requireUuid(value: string, back: string, label: string) {
   if (!isUuid(value)) fail(back, `${label} is not valid`);
@@ -238,6 +240,15 @@ export async function createAssignment(formData: FormData) {
     LIMIT 1
   `;
   if (!owned[0]) fail(assignBack, "Class not found");
+  // P544 (Matt, Dec 15): no new assignment that is already past due. "Today" follows the same rule as the teacher
+  // dashboard's overdue heading (P368): the latest day among the enrolled kids' own time zones, or the New York day
+  // when nobody is enrolled. Editing an existing assignment is not changed.
+  if (due) {
+    const zones = await childTimeZones(await classKidIds(classId));
+    const days = [...zones.values()].map((zone) => dayIn(zone));
+    const classToday = days.length ? days.reduce((a, b) => (b > a ? b : a)) : dayIn("America/New_York");
+    if (due < classToday) fail(assignBack, "That due date has already passed. Pick today or a later date.");
+  }
   // P209: a class holds a limited number of assignments (checked here before any book is imported, and again
   // inside the insert so two quick saves cannot pass it together).
   const tooMany = `A class can have up to ${MAX_ASSIGNMENTS_PER_CLASS} assignments. Remove one you no longer need first.`;
