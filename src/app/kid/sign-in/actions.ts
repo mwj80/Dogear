@@ -128,13 +128,17 @@ export async function signInKid(formData: FormData) {
   if (!rememberedHere) await checkCap(db, famKey, back);
   if (!householdId) return fail(db, ipKey, back, famKey);
 
+  // P545 (Matt, Dec 15): an older name saved with a double space (or a space at either end) never matched what the
+  // kid typed. Runs of plain spaces count as one, on both sides; an exact match still wins. Nothing else is loosened.
+  const spacedName = name.replace(/ {2,}/g, " ").trim();
   const kids = await db`
     SELECT id::text AS id, pin_hash
     FROM children
     WHERE household_id = ${householdId}::uuid
-      AND lower(display_name) = lower(${name})
+      AND lower(regexp_replace(btrim(display_name, ' '), ' {2,}', ' ', 'g')) = lower(${spacedName})
       AND pin_hash IS NOT NULL
       AND username IS NULL
+    ORDER BY (lower(display_name) = lower(${name})) DESC, created_at, id
     LIMIT 1
   `;
   const kid = kids[0] as { id: string; pin_hash: string } | undefined;
