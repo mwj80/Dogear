@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { sendEmailChecked } from "./email-checked";
+import { decodeEscapes } from "./reward-text";
 
 /**
  * P334: gift cards and deleting a parent account.
@@ -15,10 +16,6 @@ import { sendEmailChecked } from "./email-checked";
 
 export type DeliveredCard = { id: string; kid: string; face_value: string; when: string; code: string };
 export type UndeliveredCounts = { processing: number; waiting: number };
-
-function decodeEscapes(s: string) {
-  return s.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-}
 
 export function cardDate(iso: string | Date | null | undefined) {
   const d = iso ? new Date(iso) : null;

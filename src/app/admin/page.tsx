@@ -13,6 +13,7 @@ import { flashMessage, loadReviewSignals, SIGNAL_CARD_LIMIT } from "@/lib/review
 import { ReviewSignals } from "./review-signals";
 import { brandOfProduct } from "@/lib/curated-rewards";
 import { updatedLabel } from "@/lib/admin-label";
+import { decodeEscapes } from "@/lib/reward-text";
 
 export const metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
@@ -24,11 +25,6 @@ type Rates = {
   custom_default_dollars: string;
   updated_at: string | Date | null;
 };
-
-// P450: an old reward label stored with a literal arrow escape is shown as the arrow, like the parent pages (P446).
-function decodeEscapes(s: string) {
-  return s.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-}
 
 export default async function AdminPage({ searchParams }: { searchParams?: Promise<{ done?: string; r?: string; error?: string; es?: string; dispute?: string; added?: string }> }) {
   const { userId } = await auth();
