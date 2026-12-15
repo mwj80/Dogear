@@ -8,7 +8,8 @@ import { sendEmailChecked } from "./email-checked";
  *   block the delete. They are emailed to the parent's account email first, so they can still be used.
  * - Cards not delivered yet (ordering, held for a check or a limit, waiting for funds, or 'pending' with no link yet) still
  *   block: the order is in flight and there is nothing to hand over. No Tremendous cancel calls here.
- * - Cards marked used ('sent') still block (P104, unchanged; see countUsedCards).
+ * - Cards marked used ('sent') no longer block either (P341). Like every card, they are archived before the delete and
+ *   are not emailed.
  * Codes are never logged.
  */
 
