@@ -149,7 +149,7 @@ export default async function TeacherPage({
       {added && (
         <div className="banner unlocked" role="status">{added.title ? <>Assignment {added.title} added.</> : <>Assignment added.</>}</div>
       )}
-      <p>Create a class and share the join code. Parents add their kids.</p>
+      <p>Create a class and share its join code. Kids enter the code on their own page to join. A parent can also enter it on their Classes page.</p>
 
       <div className="card">
         <h2>New class</h2>
