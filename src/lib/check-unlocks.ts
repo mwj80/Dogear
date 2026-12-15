@@ -865,9 +865,6 @@ export async function recheckHousehold(householdId: string) {
   }
 }
 
-/** @deprecated use checkUnlocks */
-export const checkFinishBookUnlocks = checkUnlocks;
-
 /** Spend newly available balance against shortfalls and create gift cards. */
 export async function releaseAwaitingFunds(householdId: string) {
   const db = sql();

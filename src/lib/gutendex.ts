@@ -275,12 +275,6 @@ const SEARCH_CACHE_MAX = 200;
 const searchCache = new Map<string, { at: number; result: CatalogResult }>();
 const CATALOG_DOWN = "The online book catalog is not answering right now. Books already in LitLoot still show here. Try again in a few minutes.";
 
-/** P339: test hook. Clears the per-instance search cache and the Gutendex skip. */
-export function resetCatalogSearchState() {
-  searchCache.clear();
-  gutendexSkipUntil = 0;
-}
-
 async function gutendexApiSearch(q: string): Promise<CatalogResult | null> {
   if (Date.now() < gutendexSkipUntil) return null;
   const skipGutendex = (why: string) => {

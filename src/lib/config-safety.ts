@@ -19,12 +19,6 @@ export function stripeIsLive(): boolean {
   return /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY ?? "");
 }
 
-/** True when a Tremendous key is set and is not a sandbox ("TEST_") key. */
-export function tremendousIsLive(): boolean {
-  const key = process.env.TREMENDOUS_API_KEY ?? "";
-  return key.length > 0 && !key.startsWith("TEST_");
-}
-
 const warned = new Set<string>();
 function warnOnce(id: string, message: string) {
   if (warned.has(id)) return;
