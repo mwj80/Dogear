@@ -111,12 +111,27 @@ export default async function TeacherPage({
     WHERE cl.teacher_user_id = ${teacher.user_id}::uuid
   `) as { child_id: string; book_id: string }[];
   const ownedSet = new Set(owned.map((o) => `${o.child_id}:${o.book_id}`));
+  // P547: progress looked up by kid and book (the first row, as .find gave), instead of scanning every row for
+  // every kid of every assignment. Same rows, same answers.
+  const progressByKidBook = new Map<string, (typeof progress)[number]>();
+  for (const p of progress) {
+    const key = `${p.child_id}:${p.book_id}`;
+    if (!progressByKidBook.has(key)) progressByKidBook.set(key, p);
+  }
+  const progressFor = (childId: string, bookId: string) => progressByKidBook.get(`${childId}:${bookId}`);
   // P368 (Matt): "today" and overdue follow each kid's own time zone, the same source the teacher's kid page
   // uses (childTimeZone). A kid with no zone, or a failed read, falls back to the New York day.
   const kidZones = await childTimeZones(enrollments.map((e) => e.child_id));
+  // P547: each kid's day is worked out once per page view (it was recomputed thousands of times on a big class).
+  const kidDays = new Map<string, string>();
   const todayFor = (childId: string) => {
-    const zone = kidZones.get(childId);
-    return zone ? dayIn(zone) : today;
+    let day = kidDays.get(childId);
+    if (day === undefined) {
+      const zone = kidZones.get(childId);
+      day = zone ? dayIn(zone) : today;
+      kidDays.set(childId, day);
+    }
+    return day;
   };
   // An assignment's own heading says "overdue" as soon as any enrolled kid's day has passed the due date.
   const headingToday = (kids: { child_id: string }[]) =>
@@ -159,9 +174,7 @@ export default async function TeacherPage({
             let anyOverdue = false;
             let assignmentDone = enrolled.length > 0;
             for (const kid of enrolled) {
-              const row = progress.find(
-                (p) => p.child_id === kid.child_id && p.book_id === assignment.book_id
-              );
+              const row = progressFor(kid.child_id, assignment.book_id);
               const max = Number(row?.max_location ?? 0);
               const total = Number(row?.total_locations ?? 0);
               const done =
@@ -196,6 +209,7 @@ export default async function TeacherPage({
           }
           const classStatus: "overdue" | "done" | "open" =
             overdueCount > 0 ? "overdue" : allDone ? "done" : "open";
+          const classHeadingToday = headingToday(enrolled); // P547: once per class (same for every assignment)
           return (
             <div key={klass.id} className="card">
               <h2 id={`class-${klass.id}`} className={classStatus === "overdue" ? "overdue" : classStatus === "done" ? "unlocked" : ""}>
@@ -258,9 +272,7 @@ export default async function TeacherPage({
                 let overdueKids = 0;
                 let allDone = enrolled.length > 0;
                 for (const kid of enrolled) {
-                  const row = progress.find(
-                    (p) => p.child_id === kid.child_id && p.book_id === assignment.book_id
-                  );
+                  const row = progressFor(kid.child_id, assignment.book_id);
                   const max = Number(row?.max_location ?? 0);
                   const total = Number(row?.total_locations ?? 0);
                   const done =
@@ -275,7 +287,7 @@ export default async function TeacherPage({
                   : allDone
                     ? "done"
                     : "open";
-                const due = dueLabel(assignment.due_date, headingToday(enrolled), status === "done");
+                const due = dueLabel(assignment.due_date, classHeadingToday, status === "done");
                 return (
                   <div key={assignment.id} className="kid-block">
                     <p className={`group-head${status === "overdue" ? " overdue" : status === "done" ? " unlocked" : ""}`}>
@@ -298,9 +310,7 @@ export default async function TeacherPage({
                       <ul className="reward-list">
                         {enrolled.map((kid) => {
                           const owns = ownedSet.has(`${kid.child_id}:${assignment.book_id}`);
-                          const row = progress.find(
-                            (p) => p.child_id === kid.child_id && p.book_id === assignment.book_id
-                          );
+                          const row = progressFor(kid.child_id, assignment.book_id);
                           const max = Number(row?.max_location ?? 0);
                           const total = Number(row?.total_locations ?? 0);
                           const done =
