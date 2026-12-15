@@ -3,12 +3,16 @@
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { fail } from "@/lib/form-error";
+import { isUuid } from "@/lib/ids";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { isHouseholdFrozen } from "@/lib/fraud";
 import { curatedById } from "@/lib/curated-rewards";
 import { failedCardChoices } from "@/lib/failed-card-choice";
+
+const REWARD_NOT_FOUND_MESSAGE = "That reward wasn't found.";
 
 /**
  * P180: pick the gift card for an unlocked reward whose card failed with "needs_product".
@@ -19,6 +23,9 @@ import { failedCardChoices } from "@/lib/failed-card-choice";
 export async function chooseFailedCard(releaseId: string, formData: FormData) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
+  // P562 (LIT-107 #4): a malformed release id (only possible by editing the form) gets a message on the parent page
+  // instead of a Postgres "invalid input syntax for type uuid" error page. Checked before anything is read or changed.
+  if (!isUuid(String(releaseId ?? ""))) fail("/parent", REWARD_NOT_FOUND_MESSAGE);
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   if (await isHouseholdFrozen(household.household_id)) return;

@@ -8,8 +8,12 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { fail } from "@/lib/form-error";
+import { isUuid } from "@/lib/ids";
 import { cancelIfFrozen, isHouseholdFrozen } from "@/lib/fraud";
 import { sendCardReadyEmail } from "@/lib/card-ready-email";
+
+const REWARD_NOT_FOUND_MESSAGE = "That reward wasn't found.";
 
 /**
  * Retry a failed gift card. P107: a retry is a fresh order, so it goes through the same
@@ -21,6 +25,9 @@ import { sendCardReadyEmail } from "@/lib/card-ready-email";
 export async function retryRelease(releaseId: string) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
+  // P562 (LIT-107 #4): a malformed release id (only possible by editing the form) gets a message on the parent page
+  // instead of a Postgres "invalid input syntax for type uuid" error page. Checked before anything is read or changed.
+  if (!isUuid(String(releaseId ?? ""))) fail("/parent", REWARD_NOT_FOUND_MESSAGE);
   const { email, verified } = await clerkIdentity();
   const household = await ensureHousehold({ clerkUserId: userId, email, verified });
   if (await isHouseholdFrozen(household.household_id)) return;
