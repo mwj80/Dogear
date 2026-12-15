@@ -89,7 +89,7 @@ export function EditForm({
         </label>
         {hasProgress && (
           <div className="warning" role="alert">
-            Students already have reading progress on this book. Changing the book or the goal keeps their reading history, but whether the assignment is done will be recomputed. A new book goes on each student&apos;s reader free, as a class copy.
+            Students already have reading progress on this book. Changing the book or the goal keeps their reading history, but whether the assignment is done will be recomputed. A new book goes on each student&apos;s reader free, as a class copy (once kids from 3 or more families are in the class).
           </div>
         )}
         <SubmitButton>Save assignment</SubmitButton>
