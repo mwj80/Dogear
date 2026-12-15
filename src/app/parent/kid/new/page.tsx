@@ -282,7 +282,13 @@ export default async function FamilyAdminPage({
               <p className="muted">
                 {kid.username ? `Username: ${kid.username}` : "No username yet."} {kid.has_pin ? "PIN is set." : "No PIN yet."}
               </p>
-              <details style={{ marginTop: "0.4rem" }}>
+              {/* P522: the "Renamed to ..." (P453) and "Daily goal saved." (P452) confirmations sit inside this kid's
+                  Edit section. After a save the section came back closed, so the parent saw no confirmation unless the
+                  browser opened it for the #name-/#goal- anchor. Open it for this kid after either save. */}
+              <details
+                style={{ marginTop: "0.4rem" }}
+                open={params.renamed === kid.id || (params.goal === "saved" && params.kid === kid.id) ? true : undefined}
+              >
                 <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Edit</summary>
 
               <p className="section-head">Sign-in PIN</p>
