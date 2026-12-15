@@ -60,27 +60,32 @@ export async function createChild(formData: FormData) {
   if (taken[0] || (await usernameHeld(sql(), username))) fail("/parent/kid/new", USERNAME_MESSAGES.utaken);
   // P186: a new kid's reading days follow the zone the family already uses.
   const familyZone = await householdTimeZone(household.household_id);
+  // P564 (LIT-107 #6): adds to the same family take turns on a per-family lock held for the whole transaction, and the
+  // insert itself re-counts the family's kids after that lock, so simultaneous adds stop at exactly
+  // MAX_KIDS_PER_HOUSEHOLD. (Before, each add inserted, re-counted and removed its own kid when over, so many adds at
+  // once could all back out and wrongly say the family was full.)
+  const db = sql();
   let created: Record<string, unknown>[];
   try {
-    created = await sql()`
-      INSERT INTO children (household_id, display_name, username, pin_hash, timezone, age)
-      VALUES (${household.household_id}::uuid, ${name}, ${username}, ${hashPin(pin)}, ${familyZone}, ${age})
-      RETURNING id::text AS id
-    `;
+    const [, made] = await db.transaction([
+      db`SELECT pg_advisory_xact_lock(hashtext(${`addkid:${household.household_id}`}))`,
+      db`
+        INSERT INTO children (household_id, display_name, username, pin_hash, timezone, age)
+        SELECT ${household.household_id}::uuid, ${name}, ${username}, ${hashPin(pin)}, ${familyZone}, ${age}
+        WHERE (SELECT count(*) FROM children WHERE household_id = ${household.household_id}::uuid) < ${MAX_KIDS_PER_HOUSEHOLD}
+        RETURNING id::text AS id
+      `
+    ]);
+    created = made as Record<string, unknown>[];
   } catch (e) {
     // Two parents picking the same username at the same moment: the unique index settles it.
     if (isUniqueViolation(e)) fail("/parent/kid/new", USERNAME_MESSAGES.utaken);
     throw e;
   }
   const childId = (created[0] as { id: string } | undefined)?.id;
-  // P126: the count above and this insert are separate steps, so simultaneous requests could all pass
-  // it. Count again after inserting; a request that finds the family over the cap removes its own kid.
-  if (childId) {
-    const after = await sql()`SELECT count(*)::int AS n FROM children WHERE household_id = ${household.household_id}::uuid`;
-    if (Number((after[0] as { n: number } | undefined)?.n ?? 0) > MAX_KIDS_PER_HOUSEHOLD) {
-      await sql()`DELETE FROM children WHERE id = ${childId}::uuid`;
-      fail("/parent/kid/new", `You can add up to ${MAX_KIDS_PER_HOUSEHOLD} kids. Contact support at admin@litloot.net if you need more.`);
-    }
+  // Nothing inserted: the family already had MAX_KIDS_PER_HOUSEHOLD kids when this add got its turn.
+  if (!childId) {
+    fail("/parent/kid/new", `You can add up to ${MAX_KIDS_PER_HOUSEHOLD} kids. Contact support at admin@litloot.net if you need more.`);
   }
   if (childId) await giveStarterBooks(childId, "parent");
 
