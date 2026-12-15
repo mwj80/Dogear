@@ -10,87 +10,30 @@ import { ensureSchema } from "@/lib/ensure-schema";
 import { reconcileHouseholdReleases } from "@/lib/reconcile-releases";
 import { activePaidRewardsPassingCheck, processHeldReleases } from "@/lib/check-unlocks";
 import { isHouseholdFrozen } from "@/lib/fraud";
-import { PAYOUT_RULES, usableForRewardsText } from "@/lib/payout-rules";
-import CopyCode from "@/app/copy-code";
-import { retryRelease } from "./retry-release";
-import { returnReleaseToBalance } from "./return-release";
+import { usableForRewardsText } from "@/lib/payout-rules";
 import { RETURN_CREDIT_NOTE } from "@/lib/return-failed-card";
 import { isUuid } from "@/lib/ids";
-import { chooseFailedCard } from "./choose-failed-card";
-import { failedCardChoices } from "@/lib/failed-card-choice";
-import { restoreRewardUsed } from "./kid/actions";
 import { FundsBanner } from "./funds-banner";
 import { FrozenNotice } from "./frozen-notice";
 import { ParentHeader } from "./header";
 import { isAdmin } from "@/lib/admin";
-import { dayIn, dayOfIn, etDay } from "@/lib/today";
-import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
+import { dayIn, etDay } from "@/lib/today";
+import { paidUnlocksToday, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
 import { householdTimeZones, timeZoneChangeDateLabel, timeZoneLockedUntil } from "@/lib/family-time-zone";
 import { TimeZoneNotice } from "./time-zone-notice";
-import { countText, dailyGoalPages } from "@/lib/goal-pages";
-import { moneyText } from "@/lib/book-pricing";
-import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { PriorityAlerts, missingBookAlerts, bookAlert, type Alert } from "./priority-alerts";
 import { shownError } from "@/lib/form-error";
 import { clearingFunds, clearingLine, clearingParts, type ClearingFunds } from "@/lib/clearing-funds";
-import { dueLabel } from "@/lib/due-label";
-import { criteriaLabel, decodeEscapes } from "@/lib/reward-text";
+import { decodeEscapes } from "@/lib/reward-text";
+import { DashboardRewards } from "./dashboard-rewards";
+import { DashboardKids } from "./dashboard-kids";
+import { cardChoicesFor, money, type DashKid, type DashReward, type DashProgress, type DashLogRow, type DashClassRow, type DashEnrolledClass, type DashRecentUnlock, type DashUsedReward, type DashRelease } from "./dashboard-shared";
 
 export const metadata = { title: "Parent" };
 
 
-// P180: the cards a parent may pick for a reward that unlocked without one (same price as charged).
-function cardChoicesFor(release: {
-  status: string;
-  identifier: string;
-  reward_type?: string;
-  has_product?: boolean;
-  cost_cents?: number;
-  shortfall_cents?: number;
-  amount_cents?: number;
-  spent_cents?: number | null;
-  adjusted_cents?: number | null;
-  gift_multiplier?: string | number | null;
-}) {
-  if (release.status !== "failed" || release.identifier !== "needs_product" || release.spent_cents == null) return [];
-  return failedCardChoices({
-    rewardType: release.reward_type ?? "",
-    hasProduct: !!release.has_product,
-    costCents: Number(release.cost_cents ?? 0),
-    spentCents: Number(release.spent_cents ?? 0),
-    adjustedCents: Number(release.adjusted_cents ?? 0),
-    shortfallCents: Number(release.shortfall_cents ?? 0),
-    amountCents: Number(release.amount_cents ?? 0),
-    giftMultiplier: Number(release.gift_multiplier ?? 1)
-  });
-}
-
 function lastSevenDays(timeZone: string) {
   return Array.from({ length: 7 }, (_, i) => dayIn(timeZone, i - 6));
-}
-
-const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-
-function money(cents: number) {
-  return moneyText(cents);
-}
-
-// P438: matches the CopyCode button labels (a link starts with http:// or https://). Only releases that show the button count.
-function copyHelpText(releases: { code?: string | null; status: string }[]) {
-  const shown = releases.filter((r) => r.code && !["held", "ordering", "awaiting_funds", "failed"].includes(r.status));
-  const links = shown.some((r) => /^https?:\/\//i.test(String(r.code)));
-  const codes = shown.some((r) => !/^https?:\/\//i.test(String(r.code)));
-  if (links && !codes) return "Copy Link copies the link. Open opens the gift-card page.";
-  if (codes && !links) return "Copy Code copies the code.";
-  return "Copy Link copies the link and Copy Code copies the code. Open opens the gift-card page when there is a link.";
-}
-
-// P469 (Matt, Dec 14): friendly reward status labels instead of the raw status words.
-function rewardStatusLabel(status: string) {
-  if (status === "active") return "Waiting";
-  if (status === "unlocked") return "Unlocked";
-  const words = String(status ?? "").replace(/_/g, " ").trim();
-  return words ? words[0].toUpperCase() + words.slice(1) : "";
 }
 
 export default async function ParentPage({
@@ -113,49 +56,14 @@ export default async function ParentPage({
     household_id: string;
     pot_available_cents: number;
   } | null = null;
-  let kids: { id: string; display_name: string; daily_goal_pages: number; username?: string | null }[] = [];
-  let rewards: {
-    id: string;
-    face_value: string;
-    reward_type: string;
-    status: string;
-    cost_cents: number;
-    shortfall_cents: number;
-    display_name: string;
-    title: string | null;
-    child_id: string;
-    criteria_type: string;
-    scope: string;
-    pages: number | null;
-    days: number | null;
-    mode: string | null;
-    unlocked_at: string | null;
-  }[] = [];
+  let kids: DashKid[] = [];
+  let rewards: DashReward[] = [];
   // P205: rewards the unlock check would unlock but for the daily paid-unlock limit (display only)
   let waitingOnLimit = new Set<string>();
-  let progress: {
-    child_id: string;
-    book_id: string;
-    title: string;
-    max_location: number;
-    total_locations: number;
-    updated_at: string;
-  }[] = [];
-  let log: { child_id: string; day: string; pages: number }[] = [];
-  let classes: {
-    child_id: string;
-    class_id: string;
-    class_name: string;
-    title: string;
-    book_id: string;
-    book_title: string;
-    criteria_type: string;
-    pages: number | null;
-    due_date: string | null;
-    max_location: number;
-    total_locations: number;
-  }[] = [];
-  let enrolledClasses: { child_id: string; class_id: string; class_name: string }[] = [];
+  let progress: DashProgress[] = [];
+  let log: DashLogRow[] = [];
+  let classes: DashClassRow[] = [];
+  let enrolledClasses: DashEnrolledClass[] = [];
   let dueToday = etDay();
   // P186: reading days on this page follow the family's time zone (America/New_York until saved).
   let familyZones: string[] = [];
@@ -163,27 +71,9 @@ export default async function ParentPage({
   let zoneChangeDate: string | null = null; // P204: set while a family time zone change is locked (30 days)
   let dbError: string | null = null;
   let parentName: string | null = null;
-  let recentUnlocks: { id: string; face_value: string; display_name: string; unlocked_at: string; cost_cents: number; has_release: boolean }[] = [];
-  let usedRewards: { id: string; face_value: string; display_name: string; unlocked_at: string; used_at: string | null; code: string | null }[] = [];
-  let releases: {
-    id: string;
-    display_name: string;
-    provider: string;
-    identifier: string;
-    face_value: string;
-    status: string;
-    code: string | null;
-    held_until?: string | null;
-    reward_type?: string;
-    has_product?: boolean;
-    cost_cents?: number;
-    shortfall_cents?: number;
-    amount_cents?: number;
-    spent_cents?: number | null;
-    adjusted_cents?: number | null;
-    gift_multiplier?: string | number | null;
-    return_cents?: number | null;
-  }[] = [];
+  let recentUnlocks: DashRecentUnlock[] = [];
+  let usedRewards: DashUsedReward[] = [];
+  let releases: DashRelease[] = [];
 
   try {
     household = await ensureHousehold({ clerkUserId: userId, email, verified });
@@ -573,169 +463,7 @@ export default async function ParentPage({
           )}
         </div>
       )}
-      {!dbError && (releases.length > 0 || usedRewards.length > 0 || recentUnlocks.length > 0) && (
-        <div className="card" id="reward-releases" style={{ borderColor: "#d32f2f" }}>
-          <h2>Rewards</h2>
-          {releases.length > 0 && (
-            <>
-              {/* P438 (Matt, Dec 13): the help text names the button as the button labels itself: "Copy Link" for a link, "Copy Code" for a code. */}
-              <p className="muted">{copyHelpText(releases)}</p>
-              <ul className="reward-list">
-                {releases.map((release) => (
-                  <li key={release.id}>
-                    {release.display_name}
-                    {" · "}
-                    {decodeEscapes(release.face_value)}
-                    {" · "}
-                    {release.provider === "roblox" || release.provider === "clash_royale" ? "Gift card" : "Gift card"}
-                    {" · "}
-                    <span style={{ textTransform: "capitalize" }}>{release.status === "pending" || (release.status === "unmatched" && !!release.code) ? "Ready" : release.status === "held" ? "On hold" : release.status.replace(/_/g, " ")}</span>
-                    {release.status === "held" ? (
-                      <>
-                        {" · "}
-                        <span className="muted">
-                          {release.identifier === "first_review"
-                            ? "Your family's first gift card gets a quick check by LitLoot before it's sent."
-                            : release.identifier === "clearing"
-                              ? `New funds are clearing${release.held_until ? `; it sends after ${new Date(release.held_until).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : ""}.`
-                              : release.identifier === "daily_cap"
-                                ? `Daily gift card limit (${`$${(PAYOUT_RULES.dailyPayoutCapCents / 100).toFixed(0)}`}) reached; it sends tomorrow.`
-                                : release.identifier === "review"
-                                  ? Number(release.amount_cents ?? 0) > 0 && Number(release.amount_cents) < PAYOUT_RULES.reviewAtOrAboveCents
-                                    ? `Gift cards get a quick check by LitLoot before they're sent: every card during a family's first ${PAYOUT_RULES.newFamilyDays} days, and Visa cards during the first ${PAYOUT_RULES.visaReviewUntilFamilyDays} days.`
-                                    : `Gift cards of ${`$${(PAYOUT_RULES.reviewAtOrAboveCents / 100).toFixed(0)}`} or more get a quick check by LitLoot before they're sent.`
-                                  : release.identifier === "weekly_cap"
-                                    ? `Weekly gift card limit reached; it sends${release.held_until ? ` after ${new Date(release.held_until).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : " later"}.`
-                                  : release.identifier === "load_review"
-                                    ? "Your latest balance load is larger than usual and gets a quick check by LitLoot first; the card sends once it's approved."
-                                  : release.identifier === "new_family_cap"
-                                    ? "LitLoot limits gift cards for new families each day; it sends tomorrow."
-                                  : release.identifier === "site_cap"
-                                    ? "LitLoot has sent a lot of gift cards today; it sends tomorrow."
-                                    : "Being checked before it's sent."}
-                        </span>
-                      </>
-                    ) : release.status === "ordering" ? (
-                      <>
-                        {" · "}
-                        <span className="muted">Still creating the gift card.</span>
-                      </>
-                    ) : release.status === "awaiting_funds" ? (
-                      <>
-                        {" · "}
-                        <span className="muted">Reward unlocked — needs more funds. Add funds to release the gift card.</span>
-                      </>
-                    ) : release.status === "failed" ? (
-                      <>
-                        {" · "}
-                        <span className="muted">
-                          {release.identifier === "needs_product"
-                            ? cardChoicesFor(release).length > 0
-                              ? "This reward unlocked without a gift card choice. Pick the card to send; it costs what was already charged."
-                              : "This reward unlocked without a gift card choice, and an unlocked reward can't be edited. Email admin@litloot.net and we'll sort it out."
-                            : release.identifier === "product_chosen"
-                              ? "Gift card chosen. Press Retry to create it."
-                            : release.identifier === "needs_email"
-                              ? "A parent email is needed before the gift card can be created."
-                              : "Gift card couldn't be created, retry"}
-                        </span>
-                        {" "}
-                        {release.identifier === "needs_product" ? (
-                          cardChoicesFor(release).length > 0 ? (
-                            <form action={chooseFailedCard.bind(null, release.id)} style={{ display: "inline" }}>
-                              <select name="curated_id" aria-label="Gift card" defaultValue={cardChoicesFor(release)[0].id}>
-                                {cardChoicesFor(release).map((o) => (
-                                  <option key={o.id} value={o.id}>{o.label}</option>
-                                ))}
-                              </select>
-                              {" "}
-                              <button type="submit" className="btn btn-sm">Choose card</button>
-                            </form>
-                          ) : null
-                        ) : (
-                          <>
-                            <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
-                              <button type="submit" className="btn btn-sm">Retry</button>
-                            </form>
-                            {/* P342: give up on this card and get its cost back; a confirm step first. */}
-                            {!release.code && release.return_cents != null && (
-                              <details style={{ display: "inline-block", marginLeft: "0.4rem", verticalAlign: "top" }}>
-                                <summary className="btn secondary btn-sm">Return to balance</summary>
-                                <form action={returnReleaseToBalance.bind(null, release.id)} style={{ marginTop: "0.35rem" }}>
-                                  <span className="muted">
-                                    Cancel this gift card and put {money(Math.max(0, Number(release.return_cents)))} back in your balance? This can&apos;t be undone.
-                                  </span>
-                                  {" "}
-                                  <button type="submit" className="btn btn-sm">Yes, return {money(Math.max(0, Number(release.return_cents)))}</button>
-                                </form>
-                              </details>
-                            )}
-                          </>
-                        )}
-                      </>
-                    ) : release.code ? (
-                      <>
-                        {" · "}
-                        <CopyCode code={release.code} />
-                        {(release.status === "pending" || release.status === "unmatched") && (
-                          <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
-                            <input type="hidden" name="release_id" value={release.id} />
-                            <button type="submit" className="btn secondary btn-sm">Reward used</button>
-                          </form>
-                        )}
-                      </>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {recentUnlocks.length > 0 && (
-            <>
-              <p className="unlocked" style={{ margin: "0.6rem 0 0.35rem" }}>Recent unlocks</p>
-              <ul className="reward-list">
-                {recentUnlocks.map((item) => (
-                  <li key={item.id} className="unlocked">
-                    {item.display_name} unlocked {decodeEscapes(item.face_value)}
-                    {" · "}
-                    {dayOfIn(familyZone, item.unlocked_at)}
-                    {item.cost_cents === 0 && !item.has_release && (
-                      <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
-                        <input type="hidden" name="reward_id" value={item.id} />
-                        <button type="submit" className="btn secondary btn-sm">Reward used</button>
-                      </form>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {usedRewards.length > 0 && (
-            <details>
-              <summary>Used rewards ({usedRewards.length})</summary>
-              <ul className="reward-list">
-                {usedRewards.map((item) => (
-                  <li key={item.id}>
-                    {item.display_name} · {decodeEscapes(item.face_value)}
-                    {" · unlocked "}{dayOfIn(familyZone, item.unlocked_at)}
-                    {item.used_at ? ` · used ${dayOfIn(familyZone, item.used_at)}` : ""}
-                    {item.code && (
-                      <>
-                        {" · "}
-                        <CopyCode code={item.code} />
-                      </>
-                    )}
-                    <form action={restoreRewardUsed} style={{ display: "inline", marginLeft: "0.4rem" }}>
-                      <input type="hidden" name="reward_id" value={item.id} />
-                      <button type="submit" className="btn secondary btn-sm">Move back</button>
-                    </form>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </div>
-      )}
+      <DashboardRewards dbError={dbError} familyZone={familyZone} recentUnlocks={recentUnlocks} releases={releases} usedRewards={usedRewards} />
 
       <div className="dash-grid">
       <div className="card dash-money">
@@ -779,309 +507,7 @@ export default async function ParentPage({
         </p>
       )}
 
-      {!dbError && (
-        <>
-          <div className="card dash-kids">
-            <h2>Kids</h2>
-            {log.length > 0 && (
-              <p className="muted" style={{ margin: "0 0 0.6rem" }}>
-                Family this week: {countText(log.reduce((n, l) => n + Number(l.pages), 0), "page")}
-              </p>
-            )}
-            {kids.length > 1 && classes.length > 0 && !classes.some((c) => {
-              const max = Number(c.max_location);
-              const total = Number(c.total_locations);
-              const target = Number(c.pages ?? 0);
-              const done = c.criteria_type === "finish_book" ? total > 0 && max >= total - 1 : max >= target;
-              return !done && c.due_date && c.due_date < dueToday;
-            }) && (
-              <p className="unlocked" style={{ margin: "0 0 0.6rem" }}>Nothing overdue.</p>
-            )}
-            {kids.length > 0 && (
-              kids.map((kid) => {
-                const kidProgress = progress.filter((p) => p.child_id === kid.id);
-                const kidRewards = rewards.filter((r) => r.child_id === kid.id);
-                const kidLog = log.filter((l) => l.child_id === kid.id);
-                const kidClasses = classes.filter((c) => c.child_id === kid.id);
-                // P440: classes this kid is in that have no assignments yet.
-                const emptyKidClasses = enrolledClasses.filter(
-                  (e) => e.child_id === kid.id && !kidClasses.some((c) => c.class_id === e.class_id)
-                );
-                const today = days[days.length - 1];
-                const goal = dailyGoalPages(kid.daily_goal_pages);
-                const todayPages = kidLog
-                  .filter((l) => l.day === today)
-                  .reduce((n, l) => n + Number(l.pages), 0);
-                const dueByDay = new Map<string, "overdue" | "done" | "open">();
-                let overdueCount = 0;
-                let allDone = kidClasses.length > 0;
-                for (const item of kidClasses) {
-                  const max = Number(item.max_location);
-                  const total = Number(item.total_locations);
-                  const target = Number(item.pages ?? 0);
-                  const done =
-                    item.criteria_type === "finish_book"
-                      ? total > 0 && max >= total - 1
-                      : max >= target;
-                  if (!done) allDone = false;
-                  if (!done && item.due_date && item.due_date < dueToday) overdueCount += 1;
-                  if (!item.due_date) continue;
-                  const status: "overdue" | "done" | "open" = done
-                    ? "done"
-                    : item.due_date < dueToday
-                      ? "overdue"
-                      : "open";
-                  const existing = dueByDay.get(item.due_date);
-                  const next =
-                    existing === "overdue" || status === "overdue"
-                      ? "overdue"
-                      : existing === "done" && status === "done"
-                        ? "done"
-                        : status === "done" && !existing
-                          ? "done"
-                          : "open";
-                  dueByDay.set(item.due_date, next);
-                }
-                const kidStatus: "overdue" | "done" | "open" = overdueCount > 0
-                  ? "overdue"
-                  : allDone
-                    ? "done"
-                    : "open";
-                const todayMet = todayPages >= goal;
-                const pendingAssignments = kidClasses.filter((item) => {
-                  const max = Number(item.max_location);
-                  const total = Number(item.total_locations);
-                  const target = Number(item.pages ?? 0);
-                  const done =
-                    item.criteria_type === "finish_book"
-                      ? total > 0 && max >= total - 1
-                      : max >= target;
-                  return !done;
-                }).length;
-                const pendingRewards = kidRewards.filter((r) => r.status === "active").length;
-                return (
-                  <div key={kid.id} className="kid-block">
-                    <p style={{ display: "flex", alignItems: "baseline", gap: "1rem", flexWrap: "wrap" }}>
-                      <span className="kid-name">
-                        {kid.display_name}
-                      </span>
-                      <span className={kidStatus === "overdue" ? "overdue" : kidStatus === "done" ? "unlocked" : "muted"}>
-                        {kidStatus === "overdue" ? countText(overdueCount, "overdue assignment") : kidStatus === "done" ? "Caught up" : "In progress"}
-                      </span>
-                      <Link href={`/parent/kid/${kid.id}`}>Open</Link>
-                      <Link href={`/kid/${kid.id}`} className="muted">Open kid view</Link>
-                    </p>
-                    <p className={todayMet ? "kid-meta unlocked" : "kid-meta muted"}>Today: {countText(todayPages, "page")} · goal {goal}</p>
-                    <div className="progress-bar" style={{ margin: "0.3rem 0 0.5rem" }}>
-                      <div className={"progress-fill" + (todayPages >= goal ? "" : todayPages > 0 ? " mid" : " low")} style={{ width: Math.min(100, Math.round((todayPages / Math.max(goal, 1)) * 100)) + "%" }} />
-                    </div>
-                    <p className="kid-meta muted">This week: {countText(kidLog.reduce((n, l) => n + Number(l.pages), 0), "page")}</p>
-                    <p className="kid-meta" style={{ margin: "0.2rem 0" }}>
-                      {pendingAssignments} pending assignment{pendingAssignments === 1 ? "" : "s"}
-                      {overdueCount > 0 ? <span className="overdue">, {overdueCount} overdue</span> : null}
-                      {"; "}
-                      {pendingRewards} waiting reward{pendingRewards === 1 ? "" : "s"}
-                    </p>
-                    {overdueCount === 0 && kidClasses.length > 0 && (
-                      <p className="unlocked" style={{ margin: "0.25rem 0" }}>Nothing overdue.</p>
-                    )}
-                    <details style={{ marginTop: "0.5rem" }}>
-                      <summary style={{ cursor: "pointer", color: "var(--accent)", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Details</summary>
-                    {kidClasses.length > 0 && (
-                      <>
-                        <p className="section-head">Classes</p>
-                        {/* P364: one group per class id (same-named classes stay separate). */}
-                        {[...new Set(kidClasses.map((item) => item.class_id))].map((classId) => {
-                          const classItems = kidClasses.filter((item) => item.class_id === classId);
-                          const className = classItems[0]?.class_name ?? "";
-                          let classOverdue = 0;
-                          let classDone = classItems.length > 0;
-                          for (const item of classItems) {
-                            const max = Number(item.max_location);
-                            const total = Number(item.total_locations);
-                            const target = Number(item.pages ?? 0);
-                            const done =
-                              item.criteria_type === "finish_book"
-                                ? total > 0 && max >= total - 1
-                                : max >= target;
-                            if (!done) classDone = false;
-                            if (!done && item.due_date && item.due_date < dueToday) classOverdue += 1;
-                          }
-                          const classStatus: "overdue" | "done" | "open" =
-                            classOverdue > 0 ? "overdue" : classDone ? "done" : "open";
-                          return (
-                            <div key={classId}>
-                              <p className={`group-head${classStatus === "overdue" ? " overdue" : classStatus === "done" ? " unlocked" : ""}`}>
-                                {className}
-                                <span className={`count${classOverdue > 0 ? " overdue" : " unlocked"}`}>
-                                  {" · "}
-                                  {classOverdue} overdue
-                                </span>
-                              </p>
-                              <ul className="reward-list">
-                                {classItems.map((item, i) => {
-                                  const max = Number(item.max_location);
-                                  const total = Number(item.total_locations);
-                                  const target = Number(item.pages ?? 0);
-                                  const done =
-                                    item.criteria_type === "finish_book"
-                                      ? total > 0 && max >= total - 1
-                                      : max >= target;
-                                  const overdue = !done && !!item.due_date && item.due_date < dueToday;
-                                  const shown = goalProgressLabel(item.criteria_type, max, item.criteria_type === "finish_book" ? total : target);
-                                  const due = dueLabel(item.due_date, dueToday, done);
-                                  const fill = item.criteria_type === "finish_book"
-                                    ? bookPercent(max, total)
-                                    : target > 0 ? Math.round((Math.min(max, target) / target) * 100) : 0;
-                                  return (
-                                    <li
-                                      key={`${item.class_name}-${item.title}-${i}`}
-                                      className={done ? "unlocked" : overdue ? "overdue" : ""}
-                                      style={{ marginBottom: "0.5rem" }}
-                                    >
-                                      <div>{item.title} · {item.book_title}{due ? ` · ${due}` : ""}</div>
-                                      <div style={{ fontSize: "0.85rem", marginTop: "0.15rem" }}>
-                                        {done ? "done" : shown}
-                                      </div>
-                                      {!done && (item.criteria_type === "finish_book" ? total > 0 : target > 0) && (
-                                        <div
-                                          className="progress-bar"
-                                          style={{ marginTop: "0.25rem" }}
-                                          role="progressbar"
-                                          aria-valuemin={0}
-                                          aria-valuemax={100}
-                                          aria-valuenow={fill}
-                                          aria-label="Assignment progress"
-                                        >
-                                          <div className="progress-fill" style={{ width: `${fill}%` }} />
-                                        </div>
-                                      )}
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            </div>
-                          );
-                        })}
-                      </>
-                    )}
-                    {kidClasses.length === 0 && emptyKidClasses.length > 0 && (
-                      <p className="section-head">Classes</p>
-                    )}
-                    {emptyKidClasses.length > 0 && (
-                      <ul className="reward-list">
-                        {emptyKidClasses.map((c) => (
-                          <li key={c.class_id}>
-                            {c.class_name} <span className="muted">· no assignments yet</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {kidRewards.length > 0 && (
-                      <>
-                        <p className="section-head">Rewards</p>
-                        <ul className="reward-list">
-                          {kidRewards.map((reward) => (
-                            <li
-                              key={reward.id}
-                              className={reward.status === "unlocked" ? "unlocked" : ""}
-                              style={{ marginBottom: "0.4rem" }}
-                            >
-                              <div>{decodeEscapes(reward.face_value)}</div>
-                              <div style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
-                                {criteriaLabel(
-                                  reward.criteria_type,
-                                  reward.pages,
-                                  reward.title,
-                                  reward.scope,
-                                  reward.mode,
-                                  reward.days
-                                )} · {rewardStatusLabel(reward.status)}
-                                {Number(reward.shortfall_cents) > 0
-                                  ? ` (short ${money(Number(reward.shortfall_cents))})`
-                                  : ""}
-                              </div>
-                              {waitingOnLimit.has(reward.id) && (
-                                <div className="muted" style={{ fontSize: "0.85rem" }}>{parentDailyLimitMessage(kid.display_name)}</div>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
-                    <div className="week">
-                      {days.map((day) => {
-                        const pages = kidLog
-                          .filter((l) => l.day === day)
-                          .reduce((n, l) => n + Number(l.pages), 0);
-                        const met = pages >= goal;
-                        const isToday = day === dueToday;
-                        const label = WEEKDAY[new Date(day + "T12:00:00").getDay()];
-                        return (
-                          <div key={day} className={`day${met ? " on" : ""}${isToday ? " today" : ""}`}>
-                            <div className="dot">{pages || ""}</div>
-                            <span>{label}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <div className="legend">
-                      <span><span className="swatch met"></span> goal met</span>
-                      <span><span className="swatch overdue">•</span> overdue</span>
-                      <span><span className="swatch unlocked">•</span> done</span>
-                      <span><span className="swatch">•</span> open</span>
-                    </div>
-                    {kidProgress.length === 0 ? (
-                      <p className="muted">No reading yet.</p>
-                    ) : (
-                      <>
-                        <p className="section-head">Books</p>
-                        <ul className="reward-list">
-                          {kidProgress.map((p) => {
-                            const pct = bookPercent(Number(p.max_location), Number(p.total_locations));
-                            const bookAssignments = kidClasses.filter((a) => a.book_id === p.book_id);
-                            let anyOverdue = false;
-                            let bookDone = bookAssignments.length > 0;
-                            for (const assignment of bookAssignments) {
-                              const max = Number(assignment.max_location);
-                              const total = Number(assignment.total_locations);
-                              const target = Number(assignment.pages ?? 0);
-                              const done =
-                                assignment.criteria_type === "finish_book"
-                                  ? total > 0 && max >= total - 1
-                                  : max >= target;
-                              if (!done) bookDone = false;
-                              if (!done && assignment.due_date && assignment.due_date < dueToday) anyOverdue = true;
-                            }
-                            const bookStatus: "overdue" | "done" | "open" = anyOverdue
-                              ? "overdue"
-                              : bookDone
-                                ? "done"
-                                : "open";
-                            return (
-                              <li
-                                key={p.book_id}
-                                className={bookStatus === "overdue" ? "overdue" : bookStatus === "done" ? "unlocked" : ""}
-                              >
-                                {p.title} — {pct}%
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </>
-                    )}
-                    </details>
-                  </div>
-                );
-              })
-            )}
-
-          </div>
-
-
-
-        </>
-      )}
+      <DashboardKids classes={classes} days={days} dbError={dbError} dueToday={dueToday} enrolledClasses={enrolledClasses} kids={kids} log={log} progress={progress} rewards={rewards} waitingOnLimit={waitingOnLimit} />
       </div>
 
     </main>
