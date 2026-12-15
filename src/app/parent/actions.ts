@@ -121,6 +121,8 @@ async function paidGoalCheck(input: {
   days: number;
   childId: string;
   bookId: string | null;
+  /** P543: an already-paid finish-book reward being edited keeps working when its book length is unknown. */
+  keepUnknownFinish?: boolean;
 }): Promise<{ error: string | null; locAtCreate: number | null }> {
   const min = PAID_MIN_GOAL_PAGES;
   let locAtCreate: number | null = null;
@@ -140,6 +142,11 @@ async function paidGoalCheck(input: {
   }
   if (input.goal === "finish") {
     const total = input.bookId ? Number((await ensureBookLocationCount(input.bookId)) ?? 0) : 0;
+    // P543 (Matt, Dec 15; security review 485 #4): with an unknown book length the 20-page minimum could not be
+    // checked, so a paid finish-book reward was allowed on any book. It is now refused.
+    if (!(total > 0) && !input.keepUnknownFinish) {
+      return { error: `We can't tell how long this book is yet, so it can't have a paid "finish the book" reward. Pick a goal of at least ${min} pages instead, or try again later.`, locAtCreate };
+    }
     if (total > 0 && total - (locAtCreate ?? 0) < min) {
       return { error: `This kid is nearly done with this book. Paid rewards need at least ${min} pages left to read.`, locAtCreate };
     }
@@ -495,7 +502,10 @@ export async function updateReward(formData: FormData) {
   // P92: an edit cannot turn a paid reward into an instant or tiny one.
   const finalCost = costSet ? cost : Number(current.cost_cents || 0);
   if (finalCost > 0) {
-    const check = await paidGoalCheck({ goal, scope: current.scope, pages, days, childId: current.child_id, bookId: current.book_id });
+    const check = await paidGoalCheck({
+      goal, scope: current.scope, pages, days, childId: current.child_id, bookId: current.book_id,
+      keepUnknownFinish: current.criteria_type === "finish_book" && Number(current.cost_cents || 0) > 0
+    });
     if (check.error) failEdit(check.error);
     const prior = typeof current.criteria_json === "string"
       ? JSON.parse(current.criteria_json || "{}")
