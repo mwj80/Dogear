@@ -138,26 +138,37 @@ export async function claimKid(formData: FormData) {
   // New York default, so before this a linked teen became the "oldest kid" and moved every kid's reading days to New
   // York (and a family that had just saved its zone could not change it back for 30 days). A family with no kids yet
   // keeps the teen's zone. The teen's previous zone is returned so the over-the-cap undo below can put it back.
-  const moved = await db`
-    UPDATE children c
-    SET household_id = ${hid}::uuid, linked_at = now(),
-        timezone = COALESCE(
-          (SELECT o.timezone FROM children o WHERE o.household_id = ${hid}::uuid ORDER BY o.created_at, o.id LIMIT 1),
-          c.timezone
-        )
-    FROM (SELECT id, timezone AS prev_timezone FROM children WHERE id = ${childId}::uuid) prev
-    WHERE c.id = ${childId}::uuid AND c.household_id IS NULL AND prev.id = c.id
-    RETURNING c.display_name, prev.prev_timezone
-  `;
-  const kid = moved[0] as { display_name: string; prev_timezone: string | null } | undefined;
-  if (!kid) redirect("/parent/classes?claim=bad");
-
-  const after = await db`SELECT count(*)::int AS n FROM children WHERE household_id = ${hid}::uuid`;
-  if (Number((after[0] as { n: number } | undefined)?.n ?? 0) > MAX_KIDS_PER_HOUSEHOLD) {
-    await db`UPDATE children SET household_id = NULL, linked_at = NULL, timezone = ${kid.prev_timezone} WHERE id = ${childId}::uuid AND household_id = ${hid}::uuid`;
+  // P566: the move into the family takes the same per-family lock as Add kid (P564, key addkid:<family>), held for the
+  // whole transaction, and only happens while the family has fewer than MAX_KIDS_PER_HOUSEHOLD kids, counted after the
+  // lock. So teen links and kid adds to one family take turns and can never pass 10 together. (Before, the link moved
+  // the teen in, re-counted, and undid the link when over, so links and adds at the same moment could all undo and
+  // wrongly say the family was full.)
+  const [, linked, moved] = await db.transaction([
+    db`SELECT pg_advisory_xact_lock(hashtext(${`addkid:${hid}`}))`,
+    db`SELECT count(*)::int AS n FROM children WHERE household_id = ${hid}::uuid`,
+    db`
+      UPDATE children c
+      SET household_id = ${hid}::uuid, linked_at = now(),
+          timezone = COALESCE(
+            (SELECT o.timezone FROM children o WHERE o.household_id = ${hid}::uuid ORDER BY o.created_at, o.id LIMIT 1),
+            c.timezone
+          )
+      FROM (SELECT id, timezone AS prev_timezone FROM children WHERE id = ${childId}::uuid) prev
+      WHERE c.id = ${childId}::uuid AND c.household_id IS NULL AND prev.id = c.id
+        AND (SELECT count(*) FROM children WHERE household_id = ${hid}::uuid) < ${MAX_KIDS_PER_HOUSEHOLD}
+      RETURNING c.display_name, prev.prev_timezone
+    `
+  ]);
+  if (Number((linked as { n: number }[])[0]?.n ?? 0) >= MAX_KIDS_PER_HOUSEHOLD) {
+    // Full when this link got its turn: the link code was marked used just above, so give it back (it stays valid
+    // until it expires), the same undo the old over-the-cap path did.
     await db`UPDATE parent_link_codes SET used_at = NULL, used_by_household = NULL WHERE code_hash = ${hash}`;
+    await limit.release();
     redirect("/parent/classes?claim=full");
   }
+  const kid = (moved as unknown[])[0] as { display_name: string; prev_timezone: string | null } | undefined;
+  if (!kid) redirect("/parent/classes?claim=bad");
+
   await limit.release(); // a successful link doesn't count against the parent
   // P236: a linked teen gets the family's books (and the family gets the starter books if it had none). This runs
   // only after the 10-kid check above has passed, so an undone link never shares anything.
