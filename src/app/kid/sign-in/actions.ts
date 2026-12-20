@@ -101,7 +101,7 @@ export async function signInKid(formData: FormData) {
       await claim.release();
       await clearLockAlways(db, user.id);
       await db`UPDATE family_devices SET last_used_at = now() WHERE id = ${remembered.deviceId}::uuid`;
-      await setKidSession(user.id);
+      await setKidSession(user.id, user.pin_hash);
       const dest = safeKidPath(user.id, next);
       redirect(dest);
     }
@@ -110,7 +110,7 @@ export async function signInKid(formData: FormData) {
     if (!pinsMatch(pin, user.pin_hash)) await wrongPin(db, ipKey, back, user.id, userKey, attemptNo);
 
     await clearLockOnSuccess(db, user.id, back);
-    await setKidSession(user.id);
+    await setKidSession(user.id, user.pin_hash);
     const dest = safeKidPath(user.id, next);
     redirect(dest);
   }
@@ -151,7 +151,7 @@ export async function signInKid(formData: FormData) {
     await claim.release();
     await clearLockAlways(db, kid.id);
     await db`UPDATE family_devices SET last_used_at = now() WHERE id = ${remembered.deviceId}::uuid`;
-    await setKidSession(kid.id);
+    await setKidSession(kid.id, kid.pin_hash);
     const dest = safeKidPath(kid.id, next);
     redirect(dest);
   }
@@ -160,7 +160,7 @@ export async function signInKid(formData: FormData) {
   if (!pinsMatch(pin, kid.pin_hash)) await wrongPin(db, ipKey, back, kid.id, famKey, attemptNo);
 
   await clearLockOnSuccess(db, kid.id, back);
-  await setKidSession(kid.id);
+  await setKidSession(kid.id, kid.pin_hash);
   const dest = safeKidPath(kid.id, next);
   redirect(dest);
 }
@@ -205,7 +205,7 @@ export async function signInDeviceKid(formData: FormData) {
   await claim.release();
   await clearLockAlways(db, kid.id);
   await db`UPDATE family_devices SET last_used_at = now() WHERE id = ${device.deviceId}::uuid`;
-  await setKidSession(kid.id);
+  await setKidSession(kid.id, kid.pin_hash);
   redirect(safeKidPath(kid.id, next));
 }
 

@@ -88,7 +88,7 @@ export async function changeMyPin(formData: FormData) {
     RETURNING id
   `;
   if (!updated[0]) redirect(back("locked"));
-  await setKidSession(childId);
+  await setKidSession(childId, newHash);
   revalidatePath(`/kid/${childId}`);
   redirect(backTo(childId, "changed"));
 }

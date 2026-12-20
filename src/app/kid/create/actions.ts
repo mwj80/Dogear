@@ -72,11 +72,12 @@ export async function createKidAccount(formData: FormData) {
 
   // P133: no claim code any more (a parent links a teen with a one-time code the teen makes on their
   // page). The unique index on lower(username) settles two simultaneous sign-ups with the same username.
+  const newPinHash = hashPin(pin);
   let created: Record<string, unknown>[];
   try {
     created = await db`
       INSERT INTO children (display_name, pin_hash, household_id, age, username)
-      VALUES (${name}, ${hashPin(pin)}, NULL, ${age}, ${username})
+      VALUES (${name}, ${newPinHash}, NULL, ${age}, ${username})
       RETURNING id::text AS id
     `;
   } catch (e) {
@@ -89,7 +90,7 @@ export async function createKidAccount(formData: FormData) {
 
   await giveStarterBooks(childId, "self");
 
-  await setKidSession(childId);
+  await setKidSession(childId, newPinHash);
   redirect(`/kid/${childId}?created=1`);
 }
 

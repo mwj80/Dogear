@@ -53,9 +53,16 @@ function cookieMac(childId: string, issuedAt: number, pinHash: string) {
  * PIN removed). Before this a kid cookie stayed good for ever and a PIN change did not sign anyone out.
  * Cookies made before P145 have no date and are no longer accepted: those kids sign in once more.
  */
-export async function setKidSession(childId: string) {
-  const rows = await sql()`SELECT pin_hash FROM children WHERE id = ${childId}::uuid LIMIT 1`;
-  const pinHash = (rows[0] as { pin_hash?: string | null } | undefined)?.pin_hash;
+export async function setKidSession(childId: string, verifiedPinHash?: string) {
+  // P572: a caller that just checked (or just saved) the PIN passes that exact pin_hash, so the cookie is signed
+  // with it. Before, this re-read children.pin_hash, and a sign-in with the old PIN racing a PIN change could get a
+  // cookie signed with the NEW hash, which stayed valid after the change. Now such a cookie is signed with the old
+  // hash and is refused on the next check.
+  let pinHash: string | null | undefined = verifiedPinHash;
+  if (pinHash === undefined) {
+    const rows = await sql()`SELECT pin_hash FROM children WHERE id = ${childId}::uuid LIMIT 1`;
+    pinHash = (rows[0] as { pin_hash?: string | null } | undefined)?.pin_hash;
+  }
   if (!pinHash) return; // no PIN, no session
   const issuedAt = Math.floor(Date.now() / 1000);
   const store = await cookies();

@@ -48,13 +48,14 @@ export async function resetPinWithCode(formData: FormData) {
   `;
   if (!used[0]) redirect("/kid/forgot-pin?error=bad");
 
+  const newPinHash = hashPin(pin);
   // A correct reset code also ends a PIN lock (an admin vouched for this kid).
   await db`
-    UPDATE children SET pin_hash = ${hashPin(pin)}, failed_signins = 0, locked_until = NULL
+    UPDATE children SET pin_hash = ${newPinHash}, failed_signins = 0, locked_until = NULL
     WHERE id = ${childId}::uuid
   `;
   await limit.release();
-  await setKidSession(childId);
+  await setKidSession(childId, newPinHash);
   // P465: confirm the new PIN on Kid Home, the same message as a PIN change ("PIN saved. ...").
   redirect(`/kid/${childId}?pin=changed`);
 }
