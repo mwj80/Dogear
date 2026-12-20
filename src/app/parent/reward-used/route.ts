@@ -23,7 +23,8 @@ function redirectTarget(err: unknown): string | null {
 export async function POST(req: Request) {
   // Only accept a submit that comes from this site (same check as the kid sign-out route).
   const origin = req.headers.get("origin");
-  if (origin && origin !== "null") {
+  // P569: "Origin: null" (for example a form in a sandboxed iframe) is checked like any other origin and fails, so it gets 403.
+  if (origin) {
     let ok = false;
     try {
       ok = new URL(origin).host === (req.headers.get("x-forwarded-host") ?? req.headers.get("host"));

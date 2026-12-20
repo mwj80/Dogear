@@ -25,6 +25,8 @@ export async function GET() {
 
 export async function POST(req: Request) {
   // Only accept a sign-out that comes from this site.
+  // P569: "Origin: null" is not a URL, so it fails the check below and gets 403; stated explicitly for clarity.
+  if (req.headers.get("origin") === "null") return new Response("Forbidden", { status: 403 });
   const origin = req.headers.get("origin");
   if (origin) {
     let ok = false;
