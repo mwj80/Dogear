@@ -203,6 +203,22 @@ export async function redeemOfflineCredit(input: {
   }
   const issuedAt = new Date(claimed.issued_at).toISOString();
 
+  // P568: take the kid's online clock (children.last_credit_at) for this sync, in ONE statement, right after the grant
+  // is claimed and before anything is measured. The old value is kept, and the clock is moved to now(), so a
+  // concurrent online saveProgressCore on another book sees "just credited" and cannot be paid again for the same
+  // elapsed window (before, the clock was only read here and only moved once progress.max_advanced_at was written,
+  // which left a gap). The measurement below uses the kept old value (held_from), exactly as it used the live column.
+  // The online clock itself is put back at the end (see the restore below), so the online rules are unchanged.
+  const held = (await db`
+    UPDATE children c
+    SET last_credit_at = GREATEST(COALESCE(c.last_credit_at, '-infinity'::timestamptz), now())
+    FROM (SELECT id, last_credit_at AS prev FROM children WHERE id = ${childId}::uuid FOR UPDATE) o
+    WHERE c.id = o.id
+    RETURNING o.prev::text AS prev, c.last_credit_at::text AS held
+  `)[0] as { prev: string | null; held: string } | undefined;
+  const heldFrom = held?.prev ?? null;
+  const heldToken = held?.held ?? null;
+
   const serverTotal = await ensureBookLocationCount(bookId);
   const prior = (await db`
     SELECT max_location FROM progress WHERE child_id = ${childId}::uuid AND book_id = ${bookId}::uuid LIMIT 1
@@ -232,7 +248,7 @@ export async function redeemOfflineCredit(input: {
         ), w AS (
           SELECT GREATEST(${issuedAt}::timestamptz,
                           (SELECT max(clock_at) FROM offline_credit_days WHERE child_id = ${childId}::uuid),
-                          (SELECT last_credit_at FROM children WHERE id = ${childId}::uuid)) AS start
+                          ${heldFrom}::timestamptz) AS start
         )
         SELECT d.credited, d.clock_at::text AS token, w.start::text AS start,
                GREATEST(0, floor(extract(epoch FROM (now() - w.start)) / ${OFFLINE_CREDIT.paceSec}))::int AS by_time
@@ -285,6 +301,16 @@ export async function redeemOfflineCredit(input: {
     await db`
       UPDATE offline_credit_days SET credited = GREATEST(0, credited - ${paid - credited})
       WHERE child_id = ${childId}::uuid AND day = (now() AT TIME ZONE 'America/New_York')::date
+    `;
+  }
+  // P568: give the online clock back its old value, unless an online save moved it meanwhile (then that save's value
+  // stays). progress.max_advanced_at, written above when this sync credited, is what keeps later online saves from
+  // re-using the offline time, exactly as before P568.
+  if (held) {
+    await db`
+      UPDATE children
+      SET last_credit_at = ${heldFrom}::timestamptz
+      WHERE id = ${childId}::uuid AND last_credit_at::text IS NOT DISTINCT FROM ${heldToken}
     `;
   }
   await recordPages({ childId, bookId, previousMax: oldMax, newMax });
