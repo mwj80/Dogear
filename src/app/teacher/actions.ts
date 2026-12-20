@@ -12,7 +12,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { newClassCode, normalizeClassCode } from "@/lib/class-code";
 import { isUuid } from "@/lib/ids";
-import { classKidIds, endClassBooks, grantFreeAssignmentBooks, grantFreeBookToClass } from "@/lib/assignment-books";
+import { classKidIds, endClassBooks, endClassBooksForClasses, grantFreeAssignmentBooks, grantFreeBookToClass } from "@/lib/assignment-books";
 import { requestFromApp } from "@/lib/nine-plus-server";
 import { gutenbergChoiceId, importGutenbergBook } from "@/lib/gutenberg-import";
 import { userImportKey } from "@/lib/import-cap";
@@ -204,7 +204,8 @@ export async function removeEnrollment(formData: FormData) {
       AND cl.teacher_user_id = ${teacher.user_id}::uuid
     RETURNING e.child_id
   `) as { child_id: string }[];
-  await endClassBooks([childId]);
+  // P571: also tidy the kids still in the class (it may have dropped below 3 families).
+  await endClassBooksForClasses([classId], [childId]);
   revalidatePath("/teacher");
   revalidatePath("/parent");
   revalidatePath("/kid");

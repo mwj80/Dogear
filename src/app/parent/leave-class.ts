@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
-import { endClassBooks } from "@/lib/assignment-books";
+import { endClassBooksForClasses } from "@/lib/assignment-books";
 import { isUuid } from "@/lib/ids";
 
 /**
@@ -41,7 +41,8 @@ export async function leaveClass(formData: FormData) {
   `;
   if (!removed[0]) redirect("/parent/classes?left=none");
 
-  await endClassBooks([childId]);
+  // P571: also tidy the kids still in the class (it may have dropped below 3 families).
+  await endClassBooksForClasses([classId], [childId]);
   revalidatePath("/parent");
   revalidatePath("/parent/classes");
   revalidatePath("/teacher");

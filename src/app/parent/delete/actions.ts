@@ -6,6 +6,8 @@ import { sql } from "@/lib/db";
 import { accountEmail, countUndeliveredCards, emailCardsBeforeDelete, listDeliveredCards } from "@/lib/delete-cards";
 import { refundLeftoverForDelete, type LeftoverRefundResult } from "@/lib/delete-refund";
 import { removeRobloxPerksBefore, robloxPerksEnabled } from "@/lib/roblox-perks";
+import { classIdsOfKids } from "@/lib/assignment-books";
+import { pruneClassBooks } from "@/lib/family-books";
 
 export async function deleteAccount(formData: FormData) {
   const { userId } = await auth();
@@ -113,6 +115,10 @@ export async function deleteAccount(formData: FormData) {
   } catch (err) {
     console.error("delete refund total read failed", err instanceof Error ? err.message : err);
   }
+  // P571: classes this family's kids are in, read before the delete, so their remaining students can be tidied after.
+  const classIdsBefore = await classIdsOfKids(
+    ((await db`SELECT id::text AS id FROM children WHERE household_id = ${household.household_id}::uuid`) as { id: string }[]).map((r) => r.id)
+  );
   const user = await db`
     SELECT u.id FROM users u WHERE u.clerk_user_id = ${userId} LIMIT 1
   `;
@@ -198,6 +204,15 @@ export async function deleteAccount(formData: FormData) {
       // Cascades to household, the kids the parent added, progress, rewards, live ledger, etc. (not the unlinked teens)
       db`DELETE FROM users WHERE id = ${row.id}::uuid`
     ]);
+    // P571: a class that lost this family may have dropped below 3 families; its free class copies then leave the other students.
+    if (classIdsBefore.length) {
+      try {
+        const rest = (await db`SELECT DISTINCT child_id::text AS id FROM enrollments WHERE class_id = ANY(${classIdsBefore}::uuid[])`) as { id: string }[];
+        await pruneClassBooks(rest.map((r) => r.id));
+      } catch (err) {
+        console.error("class book cleanup after account delete failed", err instanceof Error ? err.message : err);
+      }
+    }
   }
 
   let clerkOk = false;

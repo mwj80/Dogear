@@ -67,3 +67,28 @@ export async function endClassBooks(childIds: string[]) {
   }
 }
 
+/** P571: the classes these kids are enrolled in right now (read before the kids leave, are removed or are deleted). */
+export async function classIdsOfKids(childIds: string[]): Promise<string[]> {
+  if (!childIds.length) return [];
+  const db = sql();
+  try {
+    const rows = (await db`SELECT DISTINCT class_id::text AS id FROM enrollments WHERE child_id = ANY(${childIds}::uuid[])`) as { id: string }[];
+    return rows.map((r) => r.id);
+  } catch (e) {
+    // Best effort, like endClassBooks: a failed read only skips the tidy-up of the other students.
+    console.error("class lookup before tidy-up failed", e);
+    return [];
+  }
+}
+
+/** P571: after kids leave, are removed or are deleted, also tidy the kids still in those classes: if a class dropped
+ *  below CLASS_COPY_MIN_HOUSEHOLDS families, its free class copies leave the remaining students shelves right away. */
+export async function endClassBooksForClasses(classIds: string[], alsoChildIds: string[] = []) {
+  const ids = new Set(alsoChildIds);
+  if (classIds.length) {
+    const db = sql();
+    const rows = (await db`SELECT DISTINCT child_id::text AS id FROM enrollments WHERE class_id = ANY(${classIds}::uuid[])`) as { id: string }[];
+    for (const r of rows) ids.add(r.id);
+  }
+  await endClassBooks([...ids]);
+}

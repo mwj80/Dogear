@@ -14,6 +14,7 @@ import { clip, oneLine } from "@/lib/form-text";
 import { NAME_BLOCKED_MESSAGE, displayNameProblem } from "@/lib/username";
 import { KID_AGE_MESSAGE, kidIsUnder13, parseKidAge } from "@/lib/nine-plus";
 import { removeRobloxPerksBefore, robloxPerksEnabled } from "@/lib/roblox-perks";
+import { classIdsOfKids, endClassBooksForClasses } from "@/lib/assignment-books";
 
 const KID_HAS_GIFT_CARDS_MESSAGE =
   "This kid can't be removed because they have gift card history. Contact support if you need help.";
@@ -115,7 +116,7 @@ export async function setDailyGoal(formData: FormData) {
  * one transaction as the delete path (P349): the row is locked, the ledger rows are detached from the rewards, and the
  * unlink happens ONLY IF there is still no gift card history, each step looking again. A second click changes nothing.
  */
-async function unlinkTeen(db: ReturnType<typeof sql>, householdId: string, childId: string): Promise<never> {
+async function unlinkTeen(db: ReturnType<typeof sql>, householdId: string, childId: string, classIdsBefore: string[] = []): Promise<never> {
   const [, , , done] = await db.transaction([
     db`
       SELECT id FROM children
@@ -170,6 +171,8 @@ async function unlinkTeen(db: ReturnType<typeof sql>, householdId: string, child
   }
   revalidatePath("/parent");
   revalidatePath("/parent/kid/new");
+  // P571: the unlinked teen no longer counts as a family in its classes.
+  await endClassBooksForClasses(classIdsBefore, [childId]);
   revalidatePath("/parent/classes");
   revalidatePath(`/kid/${childId}`);
   revalidatePath("/kid", "layout");
@@ -205,7 +208,9 @@ export async function removeKid(formData: FormData) {
   if (history[0]) fail("/parent/kid/new", isLinkedTeen ? TEEN_HAS_GIFT_CARDS_MESSAGE : KID_HAS_GIFT_CARDS_MESSAGE);
   // Roblox perks: the game entry goes before the delete cascades the link away (no-op when the flag is off).
   await removeRobloxPerksBefore({ childId });
-  if (isLinkedTeen) return unlinkTeen(db, household.household_id, childId);
+  // P571: classes this kid is in, read before the removal, so their remaining students can be tidied after.
+  const classIdsBefore = await classIdsOfKids([childId]);
+  if (isLinkedTeen) return unlinkTeen(db, household.household_id, childId, classIdsBefore);
 
   // P349: the checks above and the delete used to be separate steps. Two clicks at once both passed them, and a gift
   // card released in between would have been deleted with the kid. Now one transaction locks the kid's row first
@@ -248,6 +253,8 @@ export async function removeKid(formData: FormData) {
     `;
     fail("/parent/kid/new", still[0] ? KID_HAS_GIFT_CARDS_MESSAGE : "That kid was already removed or is not in your family.");
   }
+  // P571: a class that lost this family may have dropped below 3 families; its free class copies then leave the other students.
+  await endClassBooksForClasses(classIdsBefore);
 
   revalidatePath("/parent");
   revalidatePath("/kid");

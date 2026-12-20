@@ -290,6 +290,12 @@ export async function pruneClassBooks(childIds: string[]) {
       AND NOT EXISTS (
         SELECT 1 FROM enrollments e JOIN assignments a ON a.class_id = e.class_id
         WHERE e.child_id = kb.child_id AND a.book_id = kb.book_id
+          -- P571: and that class still has kids from CLASS_COPY_MIN_HOUSEHOLDS parent households (same rule as granting)
+          AND (
+            SELECT count(DISTINCT c2.household_id)
+            FROM enrollments ce JOIN children c2 ON c2.id = ce.child_id
+            WHERE ce.class_id = e.class_id AND c2.household_id IS NOT NULL
+          ) >= ${CLASS_COPY_MIN_HOUSEHOLDS}
       )
       AND NOT EXISTS (
         SELECT 1 FROM family_books f JOIN children c ON c.household_id = f.household_id
