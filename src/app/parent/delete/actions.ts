@@ -3,8 +3,6 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { ensureHousehold } from "@/lib/ensure-household";
-import { clerkIdentity } from "@/lib/clerk-identity";
 import { accountEmail, countUndeliveredCards, emailCardsBeforeDelete, listDeliveredCards } from "@/lib/delete-cards";
 import { refundLeftoverForDelete, type LeftoverRefundResult } from "@/lib/delete-refund";
 import { removeRobloxPerksBefore, robloxPerksEnabled } from "@/lib/roblox-perks";
@@ -18,9 +16,19 @@ export async function deleteAccount(formData: FormData) {
     redirect("/parent/delete?error=confirm");
   }
 
-  const { email, verified } = await clerkIdentity();
-  const household = await ensureHousehold({ clerkUserId: userId, email, verified });
+  // P570: read the existing family with a plain SELECT instead of ensureHousehold, which creates a users row (and a
+  // household) when there is none. A second Delete submit that arrives after the first one deleted the account used to
+  // recreate a bare users row here. If the account or its family is already gone, go straight to /account-deleted.
   const db = sql();
+  const found = (await db`
+    SELECT h.id AS household_id, h.pot_available_cents
+    FROM users u
+    JOIN households h ON h.parent_user_id = u.id
+    WHERE u.clerk_user_id = ${userId}
+    LIMIT 1
+  `) as { household_id: string; pot_available_cents: number }[];
+  if (!found[0]) redirect("/account-deleted");
+  const household = found[0];
   const pot = Number(household.pot_available_cents ?? 0);
   // P334: gift cards that were created and not redeemed no longer block (they are emailed below); orders still being
   // created, on hold or waiting for funds do. No Tremendous cancel calls.
@@ -128,6 +136,10 @@ export async function deleteAccount(formData: FormData) {
     // every ledger row (loads, spends, refunds, disputes, Stripe ids) and every
     // gift-card release without its link. Kids the parent added, their progress and rewards are still removed.
     await db.transaction([
+      // P570: lock this account's users row first. Two or more Delete submits at the same moment used to all read the
+      // live rows and each archive them, so money_records_archive got duplicate copies. Now the others wait here; once
+      // the first has deleted the row, they find nothing and the guards below skip their archive inserts.
+      db`SELECT id FROM users WHERE id = ${row.id}::uuid FOR UPDATE`,
       db`
         INSERT INTO money_records_archive (household_id, user_email, clerk_user_id, source, record)
         SELECT l.household_id, u.email, u.clerk_user_id, 'ledger', to_jsonb(l)
@@ -135,6 +147,7 @@ export async function deleteAccount(formData: FormData) {
         JOIN households h ON h.id = l.household_id
         JOIN users u ON u.id = h.parent_user_id
         WHERE u.id = ${row.id}::uuid
+          AND EXISTS (SELECT 1 FROM users lu WHERE lu.id = ${row.id}::uuid)
       `,
       db`
         INSERT INTO money_records_archive (household_id, user_email, clerk_user_id, source, record)
@@ -145,6 +158,7 @@ export async function deleteAccount(formData: FormData) {
         JOIN households h ON h.id = r.household_id
         JOIN users u ON u.id = h.parent_user_id
         WHERE u.id = ${row.id}::uuid
+          AND EXISTS (SELECT 1 FROM users lu WHERE lu.id = ${row.id}::uuid)
       `,
       db`
         INSERT INTO money_records_archive (household_id, user_email, clerk_user_id, source, record)
@@ -156,6 +170,7 @@ export async function deleteAccount(formData: FormData) {
         FROM households h
         JOIN users u ON u.id = h.parent_user_id
         WHERE u.id = ${row.id}::uuid
+          AND EXISTS (SELECT 1 FROM users lu WHERE lu.id = ${row.id}::uuid)
       `,
       // P411: linked teens are unlinked, not deleted. A gift card record of theirs that is not tied to a reward (rare) is
       // archived like the rest (code left out) and removed, so no card link is left on an account that outlives the family.
@@ -168,6 +183,7 @@ export async function deleteAccount(formData: FormData) {
         JOIN households h ON h.id = c.household_id
         JOIN users u ON u.id = h.parent_user_id
         WHERE u.id = ${row.id}::uuid AND c.linked_at IS NOT NULL AND rr.reward_id IS NULL
+          AND EXISTS (SELECT 1 FROM users lu WHERE lu.id = ${row.id}::uuid)
       `,
       db`
         DELETE FROM reward_releases
