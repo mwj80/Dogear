@@ -335,7 +335,7 @@ export default async function KidProgressPage({
     <main>
       <header className="top">
         <Link href="/parent">Back to parent</Link>
-        <Link href={`/kid/${kid.id}`}>Open kid view</Link>
+        <Link href={`/kid/${kid.id}`}>See kid view</Link>
         {dual && <Link href="/teacher">Teacher</Link>}
       </header>
       <h1 style={{ color: "var(--ink)" }}>
