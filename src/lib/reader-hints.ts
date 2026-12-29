@@ -134,3 +134,27 @@ export function alreadyReadPart(i: { atLoc: number; credited: number; locTotal: 
   if (!(i.credited > 0)) return false;
   return i.atLoc <= i.credited && i.atLoc < i.locTotal - 1;
 }
+
+/**
+ * P590: display only. Kid-friendly wording for the reader's progress line, with the same numbers as countedText.
+ * "32 of 50 pages toward Movie night", "50 of 50 pages toward Movie night ✓", "Next goal: 6 of 30 pages toward Ice cream",
+ * "5 pages read today", "Goal reached ✓ · 5 pages read today".
+ */
+export function kidCountedText(
+  goal: { current: number; target: number; face?: string } | null,
+  todayPages: number,
+  opts: { done?: { target: number } | null; afterGoal?: boolean } = {}
+) {
+  const toward = (face?: string) => (face ? " toward " + face : "");
+  if (opts.done && opts.done.target > 0) {
+    const t = opts.done.target;
+    return t + " of " + t + " pages \u2713";
+  }
+  if (goal) {
+    const line = goal.current + " of " + goal.target + " pages" + toward(goal.face);
+    return opts.afterGoal ? "Next goal: " + line : line;
+  }
+  const n = Math.max(0, Math.floor(todayPages));
+  const today = (n === 1 ? "1 page" : n + " pages") + " read today";
+  return opts.afterGoal ? "Goal reached \u2713 \u00b7 " + today : today;
+}

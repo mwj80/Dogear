@@ -820,3 +820,9 @@ main:has(> .reader-shell:not(.reader-focus)) > p {
 .reader-shell.night .goal-cheer-card { background: #1c1916; }
 @keyframes goal-cheer-pop { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .goal-cheer-card { animation: none; } }
+
+/* P590: the small "?" that shows the goal-pages note on the kid book page. */
+.goal-pages-help { margin: 0.4rem 0; text-align: center; }
+.goal-pages-help > summary { display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border: 1px solid currentColor; border-radius: 50%; cursor: pointer; list-style: none; font-weight: 700; opacity: 0.7; }
+.goal-pages-help > summary::-webkit-details-marker { display: none; }
+.goal-pages-help > span { display: block; margin-top: 0.3rem; }

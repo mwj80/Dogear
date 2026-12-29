@@ -14,7 +14,6 @@ import { dayIn, dayOfIn } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
 import Reader from "./reader";
 import { OfflineBook } from "./offline-book";
-import { GOAL_PAGES_NOTE } from "@/lib/goal-pages";
 
 export async function generateMetadata({
   params
@@ -222,7 +221,11 @@ export default async function BookPage({
         assignments={assignments}
         today={today}
       />
-      <p className="muted">{GOAL_PAGES_NOTE}</p>
+      {/* P590: display only. A short note about goal pages, tucked behind a small "?" tap. */}
+      <details className="goal-pages-help">
+        <summary aria-label="What are goal pages?">?</summary>
+        <span className="muted">Goal pages are bigger than book pages.</span>
+      </details>
       {/* P263: only the kid themself (not a parent viewing the page) lists the book for offline reading. */}
       {ownSession && (
         <OfflineBook

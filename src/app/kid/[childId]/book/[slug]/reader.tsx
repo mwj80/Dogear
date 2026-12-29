@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveProgress } from "./actions";
 import { countText, pagesText } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
-import { HINT_ALREADY_READ, REREAD_AFTER_MS, aheadHint, alreadyReadPart, countedText, pickHint, rereadStalled, type HintKind } from "@/lib/reader-hints";
+import { HINT_ALREADY_READ, REREAD_AFTER_MS, aheadHint, alreadyReadPart, kidCountedText, pickHint, rereadStalled, type HintKind } from "@/lib/reader-hints";
 
 type RewardInfo = {
   id: string;
@@ -1674,7 +1674,7 @@ export default function Reader({
 
   let rewardAhead = "";
   // P96: the nearest active page goal, for the "Counted: X of Y" line.
-  let countedGoal: { left: number; current: number; target: number } | null = null;
+  let countedGoal: { left: number; current: number; target: number; face: string } | null = null;
   {
     let best: { left: number; face: string; type: string } | null = null;
     for (const r of active) {
@@ -1690,7 +1690,7 @@ export default function Reader({
       const left = target > 0 ? Math.max(0, target - (r.criteria_type === "finish_book" ? 1 : 0) - current) : 0;
       if (target <= 0) continue;
       if (!best || left < best.left) best = { left, face: r.face_value, type: r.criteria_type ?? "" };
-      if (r.criteria_type === "total_pages" && (!countedGoal || left < countedGoal.left)) countedGoal = { left, current, target };
+      if (r.criteria_type === "total_pages" && (!countedGoal || left < countedGoal.left)) countedGoal = { left, current, target, face: r.face_value };
     }
     if (best) {
       const { left, face, type } = best;
@@ -1702,6 +1702,11 @@ export default function Reader({
       else rewardAhead = `${pagesText(left)} to ${face}`;
     }
   }
+
+  // P590: display only. When the line above already names this reward ("32 of 50 pages toward Movie night"),
+  // the separate "18 pages to Movie night" line would repeat it, so it is hidden.
+  const aheadInCounted =
+    !!countedGoal && !goalDone && !goalDoneThisVisit && rewardAhead === pagesText(countedGoal.left) + " to " + countedGoal.face;
 
   const overdueCount = assignments.filter((assignment) => {
     const target =
@@ -1754,7 +1759,8 @@ export default function Reader({
                 Page {page}
               </p>
               <p className="muted" style={{ margin: "0.1rem 0", overflowWrap: "anywhere" }}>
-                {countedText(countedGoal, todayPages + readDelta, { done: goalDone, afterGoal: goalDoneThisVisit })}
+                {/* P590: display only. Friendlier wording; same numbers as countedText. */}
+                {kidCountedText(countedGoal, todayPages + readDelta, { done: goalDone, afterGoal: goalDoneThisVisit })}
               </p>
               {pctBase > 0 && (
                 <div
@@ -1771,7 +1777,7 @@ export default function Reader({
               )}
               </>
             )}
-            {rewardAhead ? (
+            {rewardAhead && !aheadInCounted ? (
               <p className="muted">{rewardAhead}</p>
             ) : unlocked.length > 0 && active.length === 0 ? (
               <p className="unlocked">Unlocked: {unlocked.map((r) => r.face_value).join(", ")}</p>
