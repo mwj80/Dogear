@@ -366,14 +366,6 @@ export default async function KidHomePage({
           <p className="unlocked" role="status">Account created! Link to a parent so they can add books and rewards.</p>
         </div>
       )}
-      {isOwnSession && (
-        <details open={!kid.avatar} style={{ marginBottom: "0.5rem" }}>
-          <summary className="btn secondary kid-setting-toggle">
-            {kid.avatar ? "Change my avatar" : "Pick my avatar"}
-          </summary>
-          <AvatarPicker childId={kid.id} current={kid.avatar} action={setMyAvatar} />
-        </details>
-      )}
       {/* P439: saving an avatar sent ?avatar=saved, but Kid Home never read it, so the kid got no word that it saved
           (the "Change my avatar" section also closes again once the kid has an avatar). Only the kid's own session. */}
       {isOwnSession && query.avatar === "saved" && (
@@ -386,9 +378,6 @@ export default async function KidHomePage({
         <p className="muted" style={{ marginTop: "0.5rem" }}>
           <Link href={`/kid/${kid.id}/delete`}>Delete my account</Link>
         </p>
-      )}
-      {isOwnSession && kid.username && (
-        <p className="muted" style={{ marginTop: "0.25rem" }}>Your username: <strong>{kid.username}</strong> (sign in with it and your PIN)</p>
       )}
 
       {query.used === "paused" && (
@@ -436,58 +425,6 @@ export default async function KidHomePage({
         </div>
       )}
 
-      {isOwnSession && kid.username && !kid.household_id && (
-        // P420: open after a username save, so "Username saved." or the reason it failed is seen (like Change my PIN).
-        <details open={!!query.uname} style={{ marginBottom: "0.5rem" }}>
-          <summary className="btn secondary kid-setting-toggle">
-            Change my username
-          </summary>
-          <p className="muted">
-            3-20 letters, numbers or _, not your real name. You can change it up to 3 times in 30 days; the
-            old one can&apos;t be taken by anyone else for 30 days. After you link to a parent, only they can
-            change it.
-          </p>
-          {query.uname === "changed" ? (
-            <p className="unlocked" role="status">Username saved. From now on sign in with your new username and your PIN.</p>
-          ) : query.uname === "linked" ? (
-            <p className="muted">A parent is linked to this account, so only they can change your username.</p>
-          ) : query.uname && query.uname in USERNAME_CHANGE_MESSAGES ? (
-            <p className="overdue" role="alert">{USERNAME_CHANGE_MESSAGES[query.uname as UsernameChangeError]}</p>
-          ) : null}
-          <form action={changeMyUsername} className="inline-form">
-            <input type="hidden" name="child_id" value={kid.id} />
-            <label>
-              New username
-              <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
-            </label>
-            <SubmitButton className="btn secondary" pendingLabel="Saving…">Save username</SubmitButton>
-          </form>
-        </details>
-      )}
-      {isOwnSession && kid.username && (!kid.household_id || kid.linked_at) && (
-        <details open={!!(query.pin && query.pin !== "changed")} style={{ marginBottom: "0.5rem" }}>
-          <summary className="btn secondary kid-setting-toggle">
-            Change my PIN
-          </summary>
-          <p className="muted">Enter your current PIN, then a new 4-digit PIN twice. Other signed-in devices will need to sign in again.</p>
-          <form action={changeMyPin} className="inline-form">
-            <input type="hidden" name="child_id" value={kid.id} />
-            <label>
-              Current PIN
-              <input name="current_pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="current-password" placeholder="4 digits" />
-            </label>
-            <label>
-              New PIN
-              <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
-            </label>
-            <label>
-              PIN again
-              <input name="pin2" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
-            </label>
-            <SubmitButton className="btn secondary" pendingLabel="Saving…">Save PIN</SubmitButton>
-          </form>
-        </details>
-      )}
       {isOwnSession && kid.household_id && kid.recently_linked && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           <p className="unlocked">You&apos;re now linked to a parent&apos;s family, so rewards can unlock. Keep signing in with your username and PIN.</p>
@@ -663,6 +600,72 @@ export default async function KidHomePage({
           </ul>
         )}
       </div>
+      {/* P574: the username line and the avatar, username and PIN settings sit below Books,
+          so Continue reading and Read are near the top of the page. */}
+      {isOwnSession && kid.username && (
+        <p className="muted" style={{ marginTop: "0.25rem" }}>Your username: <strong>{kid.username}</strong> (sign in with it and your PIN)</p>
+      )}
+      {/* P574: the avatar picker stays closed until the kid taps it, so reading comes first. */}
+      {isOwnSession && (
+        <details style={{ marginBottom: "0.5rem" }}>
+          <summary className="btn secondary kid-setting-toggle">
+            {kid.avatar ? "Change my avatar" : "Pick my avatar"}
+          </summary>
+          <AvatarPicker childId={kid.id} current={kid.avatar} action={setMyAvatar} />
+        </details>
+      )}
+      {isOwnSession && kid.username && !kid.household_id && (
+        // P420: open after a username save, so "Username saved." or the reason it failed is seen (like Change my PIN).
+        <details open={!!query.uname} style={{ marginBottom: "0.5rem" }}>
+          <summary className="btn secondary kid-setting-toggle">
+            Change my username
+          </summary>
+          <p className="muted">
+            3-20 letters, numbers or _, not your real name. You can change it up to 3 times in 30 days; the
+            old one can&apos;t be taken by anyone else for 30 days. After you link to a parent, only they can
+            change it.
+          </p>
+          {query.uname === "changed" ? (
+            <p className="unlocked" role="status">Username saved. From now on sign in with your new username and your PIN.</p>
+          ) : query.uname === "linked" ? (
+            <p className="muted">A parent is linked to this account, so only they can change your username.</p>
+          ) : query.uname && query.uname in USERNAME_CHANGE_MESSAGES ? (
+            <p className="overdue" role="alert">{USERNAME_CHANGE_MESSAGES[query.uname as UsernameChangeError]}</p>
+          ) : null}
+          <form action={changeMyUsername} className="inline-form">
+            <input type="hidden" name="child_id" value={kid.id} />
+            <label>
+              New username
+              <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
+            </label>
+            <SubmitButton className="btn secondary" pendingLabel="Saving…">Save username</SubmitButton>
+          </form>
+        </details>
+      )}
+      {isOwnSession && kid.username && (!kid.household_id || kid.linked_at) && (
+        <details open={!!(query.pin && query.pin !== "changed")} style={{ marginBottom: "0.5rem" }}>
+          <summary className="btn secondary kid-setting-toggle">
+            Change my PIN
+          </summary>
+          <p className="muted">Enter your current PIN, then a new 4-digit PIN twice. Other signed-in devices will need to sign in again.</p>
+          <form action={changeMyPin} className="inline-form">
+            <input type="hidden" name="child_id" value={kid.id} />
+            <label>
+              Current PIN
+              <input name="current_pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="current-password" placeholder="4 digits" />
+            </label>
+            <label>
+              New PIN
+              <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
+            </label>
+            <label>
+              PIN again
+              <input name="pin2" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="new-password" placeholder="4 digits" />
+            </label>
+            <SubmitButton className="btn secondary" pendingLabel="Saving…">Save PIN</SubmitButton>
+          </form>
+        </details>
+      )}
       {/* Game account request mothballed — re-enable for automated payouts
       <div className="card">
         <h2>Game account</h2>
