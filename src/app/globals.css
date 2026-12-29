@@ -810,3 +810,13 @@ main:has(> .reader-shell:not(.reader-focus)) > p {
 .chart-col .chart-day { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; font-size: 0.75rem; }
 .chart-col .chart-day small { font-size: 0.7rem; line-height: 1; }
 .chart-col span { font-size: 0.72rem; }
+
+/* P589: "Daily goal met!" celebration in the reader. A small card near the bottom; it never blocks page turns. */
+.goal-cheer { position: fixed; left: 0; right: 0; bottom: 5.5rem; display: flex; justify-content: center; pointer-events: none; z-index: 55; padding: 0 1rem; }
+.goal-cheer-card { pointer-events: auto; background: #fff; border: 2px solid var(--ok, #2e7d32); border-radius: 16px; padding: 0.8rem 1.2rem; text-align: center; box-shadow: 0 6px 24px rgba(0,0,0,0.18); animation: goal-cheer-pop 0.45s ease-out; }
+.goal-cheer-emoji { font-size: 2rem; margin: 0; }
+.goal-cheer-title { margin: 0.1rem 0; font-size: 1.25rem; font-weight: 700; color: var(--ink); }
+.goal-cheer-streak { margin: 0 0 0.5rem; color: var(--ok, #2e7d32); font-weight: 600; }
+.reader-shell.night .goal-cheer-card { background: #1c1916; }
+@keyframes goal-cheer-pop { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .goal-cheer-card { animation: none; } }

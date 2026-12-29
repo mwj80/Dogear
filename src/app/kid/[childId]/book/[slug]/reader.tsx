@@ -43,6 +43,9 @@ type Props = {
   readThis: number;
   readAcross: number;
   todayPages?: number;
+  /** P589: display only. Daily goal pages and the streak of days before today. */
+  dailyGoal?: number;
+  streakBefore?: number;
   rewards: RewardInfo[];
   assignments: AssignmentInfo[];
   today: string;
@@ -242,6 +245,8 @@ export default function Reader({
   readThis,
   readAcross,
   todayPages = 0,
+  dailyGoal = 0,
+  streakBefore = 0,
   rewards,
   assignments,
   today
@@ -357,6 +362,8 @@ export default function Reader({
   const itemsRef = useRef(rewards);
   itemsRef.current = items;
   const [justUnlocked, setJustUnlocked] = useState<string[]>([]);
+  // P589: display only. "Daily goal met!" celebration, shown at most once per kid per day.
+  const [goalCheer, setGoalCheer] = useState<number | null>(null);
   // P168: a page goal finished during this visit. Its full count stays on screen until the next
   // page turn a few seconds later, then the Counted line says it moved on. Display only.
   const [goalDone, setGoalDone] = useState<{ target: number; at: number } | null>(null);
@@ -1639,6 +1646,29 @@ export default function Reader({
   const bookPct = bookPercent(atLoc, pctBase);
   const readDelta = Math.max(0, highest - startLocation);
 
+  // P589: display only. When today's pages reach the daily goal during this visit, celebrate once per kid per day.
+  // Reads display state only; nothing here saves, credits or calls the server.
+  const goalMetAtOpen = useRef(dailyGoal > 0 && todayPages >= dailyGoal);
+  useEffect(() => {
+    if (!childId || !(dailyGoal > 0) || goalMetAtOpen.current) return;
+    if (todayPages + readDelta < dailyGoal) return;
+    const key = "ll-goal-met:" + childId + ":" + today;
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, "1");
+    } catch {
+      // Storage blocked: still show it once for this visit.
+      if (goalCheer !== null) return;
+    }
+    setGoalCheer(Math.max(0, streakBefore) + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readDelta, todayPages, dailyGoal, childId, today]);
+  useEffect(() => {
+    if (goalCheer === null) return;
+    const t = setTimeout(() => setGoalCheer(null), 6000);
+    return () => clearTimeout(t);
+  }, [goalCheer]);
+
   const active = items.filter((r) => r.status === "active");
   const unlocked = items.filter((r) => r.status === "unlocked");
 
@@ -1911,6 +1941,18 @@ export default function Reader({
           Next
         </button>
       </div>
+      )}
+      {goalCheer !== null && justUnlocked.length === 0 && (
+        <div className="goal-cheer" role="status" data-goal-cheer="">
+          <div className="goal-cheer-card">
+            <p className="goal-cheer-emoji" aria-hidden="true">🎉</p>
+            <p className="goal-cheer-title">Daily goal met!</p>
+            <p className="goal-cheer-streak">{goalCheer === 1 ? "1-day streak" : goalCheer + "-day streak"}</p>
+            <button type="button" className="btn secondary btn-sm" onClick={() => setGoalCheer(null)}>
+              Keep reading
+            </button>
+          </div>
+        </div>
       )}
       {justUnlocked.length > 0 && (
         <div className="modal" onClick={() => setJustUnlocked([])}>

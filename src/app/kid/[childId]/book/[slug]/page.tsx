@@ -9,6 +9,7 @@ import { ensureClassics } from "@/lib/ensure-classics";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
+import { dailyGoalPages } from "@/lib/goal-pages";
 import { dayIn, dayOfIn } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
 import Reader from "./reader";
@@ -41,14 +42,14 @@ export default async function BookPage({
   await ensureClassics();
 
   const kids = await db`
-    SELECT id, display_name, COALESCE(can_self_purchase, false) AS can_self_purchase, household_id
+    SELECT id, display_name, COALESCE(can_self_purchase, false) AS can_self_purchase, household_id, daily_goal_pages
     FROM children WHERE id = ${childId}::uuid LIMIT 1
   `;
   const books = await db`
     SELECT id, title, author, epub_path, cover_url, teaser FROM books WHERE slug = ${slug} LIMIT 1
   `;
   if (!kids[0] || !books[0]) notFound();
-  const kid = kids[0] as { id: string; display_name: string; can_self_purchase: boolean; household_id: string | null };
+  const kid = kids[0] as { id: string; display_name: string; can_self_purchase: boolean; household_id: string | null; daily_goal_pages: number | null };
 
   const owned = await db`
     SELECT 1 FROM kid_books WHERE child_id = ${childId}::uuid AND book_id = ${books[0].id}::uuid LIMIT 1
@@ -210,6 +211,9 @@ export default async function BookPage({
         readThis={readThis}
         readAcross={readAcross}
         todayPages={anyByDay.get(today) ?? 0}
+        // P589: display only. The daily goal and the streak so far, from data this page already loads.
+        dailyGoal={dailyGoalPages(kid.daily_goal_pages)}
+        streakBefore={streakEndingToday(anyByDay, today, dailyGoalPages(kid.daily_goal_pages)) - ((anyByDay.get(today) ?? 0) >= dailyGoalPages(kid.daily_goal_pages) ? 1 : 0)}
         title={book.title}
         author={book.author}
         coverUrl={book.cover_url}
