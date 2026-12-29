@@ -36,6 +36,9 @@ export async function ParentHeader({
         {admin && <Link href="/admin">Admin</Link>}
         <Link href="/parent">Dashboard</Link>
         <Link href="/parent/kid/new">Kids</Link>
+        {/* P576: Shop and Classes are in the header, so parents don't have to find the small dashboard links. */}
+        <Link href="/parent/shop">Shop</Link>
+        <Link href="/parent/classes">Classes</Link>
         <Link href="/parent/reward/new">Rewards</Link>
         <Link href="/parent/funds">Funds</Link>
         <Link href="/parent/settings">Settings</Link>
