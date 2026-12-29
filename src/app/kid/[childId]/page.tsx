@@ -223,12 +223,14 @@ export default async function KidHomePage({
   const pagesToday = byDay.get(today) ?? 0;
   const goalMet = pagesToday >= goal;
   const streak = streakEndingToday(byDay, today, goal);
-  const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+  // P586: single-letter weekday, so the label fits with the date number on a phone.
+  const WEEKDAY = ["S", "M", "T", "W", "T", "F", "S"];
   const last14 = Array.from({ length: 14 }, (_, i) => {
     const day = dayIn(timeZone, i - 13);
     return {
       day,
       label: WEEKDAY[weekdayOf(day)],
+      dateNum: Number(day.slice(8, 10)),
       pages: byDay.get(day) ?? 0,
       isToday: day === today
     };
@@ -538,7 +540,7 @@ export default async function KidHomePage({
                   />
                 </div>
                 <span>{d.pages}</span>
-                <span>{d.label}</span>
+                <span className="chart-day">{d.label}<small>{d.dateNum}</small></span>
               </div>
             );
           })}

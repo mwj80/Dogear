@@ -805,3 +805,8 @@ main:has(> .reader-shell:not(.reader-focus)) > p {
 .kid-book-bar .progress-fill { display: block; height: 100%; }
 .kid-book-pct { font-size: 0.8rem; white-space: nowrap; }
 .kid-book-finished { font-size: 0.75rem; font-weight: 700; color: var(--ok); background: #e8f5e9; border-radius: 99px; padding: 0.05rem 0.5rem; white-space: nowrap; }
+
+/* P586: 14-day chart labels show a single weekday letter with the date number under it, a bit larger, so they are readable on a phone. */
+.chart-col .chart-day { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; font-size: 0.75rem; }
+.chart-col .chart-day small { font-size: 0.7rem; line-height: 1; }
+.chart-col span { font-size: 0.72rem; }

@@ -242,7 +242,9 @@ export default async function KidProgressPage({
     const day = dayIn(timeZone, i - 13);
     return {
       day,
-      label: WEEKDAY[weekdayOf(day)],
+      // P586: single-letter weekday with the date number, readable on a phone.
+      label: WEEKDAY[weekdayOf(day)].slice(0, 1),
+      dateNum: Number(day.slice(8, 10)),
       pages: byDay.get(day) ?? 0,
       isToday: day === today
     };
@@ -427,7 +429,7 @@ export default async function KidProgressPage({
                   />
                 </div>
                 <span>{d.pages}</span>
-                <span>{d.label}</span>
+                <span className="chart-day">{d.label}<small>{d.dateNum}</small></span>
               </div>
             );
           })}
