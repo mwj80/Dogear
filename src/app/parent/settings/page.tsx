@@ -71,7 +71,7 @@ export default async function SettingsPage({
           <h2>Family code</h2>
           <p>
             Family code: <strong>{familyCode}</strong>
-            <span className="muted"> — kids use this with their name and PIN to sign in.</span>
+            <span className="muted"> — only needed for kids who don&apos;t have a username yet.</span>
           </p>
           {formError && <div className="warning" role="alert">{formError}</div>}
           {!formError && sp.famcode === "new" && (

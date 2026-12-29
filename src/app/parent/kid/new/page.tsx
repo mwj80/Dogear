@@ -128,7 +128,228 @@ export default async function FamilyAdminPage({
                 : codes === "off"
                   ? `${changedName || "Kid"} can no longer see reward codes.`
                   : null;
+  // P583: card order depends on whether the family has kids yet.
+  const addKidCard = (
+        <div className="card">
+          <h2>Add a kid</h2>
+          <form action={createChild} className="stack">
+            <label>
+              Name
+              <input name="display_name" type="text" required maxLength={40} />
+            </label>
+            <label>
+              Username
+              <input name="username" type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
+            </label>
+            <p className="muted" style={{ margin: 0 }}>
+              They sign in with this and a PIN. Make up a nickname, not their real name (like bookfox_27).
+            </p>
+            <label>
+              Age (optional)
+              <input name="age" type="number" inputMode="numeric" min={MIN_KID_AGE} max={MAX_KID_AGE} step={1} />
+            </label>
+            <p className="muted" style={{ margin: 0 }}>
+              Kids under 13 see the curated classics, without full-catalog search. Leave this blank if you&apos;d rather not say; the shop then
+              treats the kid as under 13. You can change it any time.
+            </p>
+            <label>
+              PIN (4 digits)
+              <input name="pin" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
+            </label>
+            <label>
+              PIN again
+              <input name="pin2" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
+            </label>
+            <SubmitButton pendingLabel="Adding…">
+              Add kid
+            </SubmitButton>
+          </form>
+        </div>
+  );
+  const kidsListCard = (
+        <div className="card">
+          <h2>Kids</h2>
+          {kids.length === 0 ? (
+            <p>No kids yet.</p>
+          ) : (
+            kids.map((kid) => (
+              <div key={kid.id} className="kid-block">
+                <p className="kid-name" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <Avatar id={kid.id} name={kid.display_name} avatar={kid.avatar} size={32} />
+                  <span>{kid.display_name}</span>
+                </p>
+                <p className="muted">
+                  {kid.username ? `Username: ${kid.username}` : "No username yet."} {kid.has_pin ? "PIN is set." : "No PIN yet."}
+                </p>
+                {/* P522: the "Renamed to ..." (P453) and "Daily goal saved." (P452) confirmations sit inside this kid's
+                    Edit section. After a save the section came back closed, so the parent saw no confirmation unless the
+                    browser opened it for the #name-/#goal- anchor. Open it for this kid after either save. */}
+                <details
+                  style={{ marginTop: "0.4rem" }}
+                  open={params.renamed === kid.id || (params.goal === "saved" && params.kid === kid.id) ? true : undefined}
+                >
+                  <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Edit</summary>
 
+                <p className="section-head">Sign-in PIN</p>
+                <p className="muted">
+                  {kid.has_pin
+                    ? kid.username
+                      ? "PIN is set. They sign in at Kid sign in with their username and this PIN."
+                      : "PIN is set. They sign in with the family code, their name and this PIN until you pick a username."
+                    : "No PIN yet. Set a 4-digit PIN so they can sign in on their own device."}
+                </p>
+                <PinForm childId={kid.id} hasPin={!!kid.has_pin} action={setKidPin} />
+
+                <p className="section-head">Avatar</p>
+                <p className="muted">The picture shown on &quot;Who&apos;s reading?&quot;. Kids can also pick their own on their page.</p>
+                <AvatarPicker childId={kid.id} current={kid.avatar} action={setKidAvatarByParent} />
+
+                {kid.username && (
+                  <>
+                    <p className="section-head">Username</p>
+                    <p className="muted">
+                      Now: {kid.username}. A new one must be a nickname, not their real name. You can change it up to 3
+                      times in 30 days; the old one can&apos;t be taken by anyone else for 30 days.
+                    </p>
+                    <form action={changeKidUsername} className="inline-form">
+                      <input type="hidden" name="child_id" value={kid.id} />
+                      <label>
+                        New username
+                        <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
+                      </label>
+                      <SubmitButton className="btn secondary" pendingLabel="Saving…">
+                        Change username
+                      </SubmitButton>
+                    </form>
+                  </>
+                )}
+
+                <p className="section-head">Name</p>
+                <form action={renameKid} className="inline-form">
+                  <input type="hidden" name="child_id" value={kid.id} />
+                  <label>
+                    Name
+                    <input name="display_name" required maxLength={40} defaultValue={kid.display_name} />
+                  </label>
+                  <SubmitButton pendingLabel="Saving…">
+                    Rename
+                  </SubmitButton>
+                </form>
+                {/* P453 (Matt, Dec 14): confirm a rename next to this kid's Name form, naming the kid by its saved name (kid id from the URL, only if it is this family's kid). */}
+                {params.renamed === kid.id && (
+                  <p className="unlocked" role="status" id={`name-${kid.id}`} style={{ margin: "0.35rem 0 0" }}>Renamed to {kid.display_name}.</p>
+                )}
+
+                <p className="section-head">Age</p>
+                <p className="muted">
+                  {kid.age != null ? `Age ${kid.age}. ` : "No age saved. "}
+                  Kids under 13 (or with no age) see the curated classics, without full-catalog search. Kids 13 and older can get
+                  full-catalog search on the web. The iPhone app never offers full-catalog search.
+                </p>
+                <form action={setKidAge} className="inline-form">
+                  <input type="hidden" name="child_id" value={kid.id} />
+                  <label>
+                    Age (blank = not saved)
+                    <input name="age" type="number" inputMode="numeric" min={MIN_KID_AGE} max={MAX_KID_AGE} step={1} defaultValue={kid.age ?? ""} />
+                  </label>
+                  <SubmitButton pendingLabel="Saving…">
+                    Save age
+                  </SubmitButton>
+                </form>
+
+                <p className="section-head">Daily reading goal</p>
+                <form action={setDailyGoal} className="inline-form">
+                  <input type="hidden" name="child_id" value={kid.id} />
+                  <label>
+                    Pages a day
+                    <input name="pages" type="number" min={MIN_DAILY_GOAL_PAGES} max={MAX_DAILY_GOAL_PAGES} step="1" defaultValue={dailyGoalPages(kid.daily_goal_pages)} required />
+                  </label>
+                  <SubmitButton pendingLabel="Saving…">
+                    Save goal
+                  </SubmitButton>
+                </form>
+                {/* P452 (Matt, Dec 14): confirm a saved daily goal next to this kid's goal form (kid id from the URL, only if it is this family's kid). */}
+                {params.goal === "saved" && params.kid === kid.id && (
+                  <p className="unlocked" role="status" id={`goal-${kid.id}`} style={{ margin: "0.35rem 0 0" }}>Daily goal saved.</p>
+                )}
+
+                <p className="section-head">Permissions</p>
+
+                <form action={toggleSelfPurchase} className="stack">
+                  <input type="hidden" name="child_id" value={kid.id} />
+                  {kid.can_self_purchase && <input type="hidden" name="can_self_purchase" value="" />}
+                  {!kid.can_self_purchase && <input type="hidden" name="can_self_purchase" value="on" />}
+                  <p className="muted" style={{ margin: "0 0 0.35rem" }}>
+                    {kid.can_self_purchase
+                      ? "This kid is permitted to purchase books."
+                      : "This kid is not permitted to purchase books."}
+                  </p>
+                  <button type="submit" className="btn secondary">
+                    {kid.can_self_purchase ? "Can buy books: On (tap to turn off)" : "Can buy books: Off (tap to turn on)"}
+                  </button>
+                </form>
+
+                {inApp || kidIsUnder13(kid.age) ? (
+                  <p className="muted" style={{ margin: "0 0 0.35rem" }}>
+                    {inApp
+                      ? "The app shows the curated classics. Full-catalog search is not offered here."
+                      : "Full-catalog search is only for kids 13 and older. This kid sees the curated classics. Save an age of 13 or more under Age (above) to change that."}
+                  </p>
+                ) : (
+                  <form action={toggleFullCatalog} className="stack">
+                    <input type="hidden" name="child_id" value={kid.id} />
+                    {kid.can_browse_adult && <input type="hidden" name="can_browse_adult" value="" />}
+                    {!kid.can_browse_adult && <input type="hidden" name="can_browse_adult" value="on" />}
+                    <p className="muted" style={{ margin: "0 0 0.35rem" }}>
+                      {kid.can_browse_adult
+                        ? "This kid can search the full catalog."
+                        : "This kid cannot search the full catalog."}
+                    </p>
+                    <button type="submit" className="btn secondary">
+                      {kid.can_browse_adult ? "Full catalog: On (tap to turn off)" : "Full catalog: Off (tap to turn on)"}
+                    </button>
+                  </form>
+                )}
+
+                <form action={toggleShowRewardCodes} className="stack">
+                  <input type="hidden" name="child_id" value={kid.id} />
+                  {kid.show_reward_codes && <input type="hidden" name="show_reward_codes" value="" />}
+                  {!kid.show_reward_codes && <input type="hidden" name="show_reward_codes" value="on" />}
+                  <p className="muted" style={{ margin: "0 0 0.35rem" }}>
+                    {kid.show_reward_codes
+                      ? "This kid can see gift card links and codes."
+                      : "Gift card links are hidden from this kid."}
+                    {" "}Older kids can open their own gift cards. Leave off for younger kids; you&apos;ll see the link on your dashboard.
+                  </p>
+                  <button type="submit" className="btn secondary">
+                    {kid.show_reward_codes ? "Gift card links: On (tap to turn off)" : "Gift card links: Off (tap to turn on)"}
+                  </button>
+                </form>
+
+                {robloxPerksEnabled() && (
+                  <RobloxPerksCard
+                    childId={kid.id}
+                    kidName={kid.display_name}
+                    confirmId={params.rbx_kid === kid.id ? params.rbx_id : undefined}
+                    notice={params.kid === kid.id ? params.rbx : undefined}
+                  />
+                )}
+                {/* Game accounts mothballed — re-enable when automated payouts are ready
+                <p className="section-head">Game accounts</p>
+                <p className="muted">Usernames and player IDs for future automated reward delivery.</p>
+                */}
+                <RemoveKidForm
+                  childId={kid.id}
+                  displayName={kid.display_name}
+                  linked={kid.linked}
+                  action={removeKid}
+                />
+                </details>
+              </div>
+            ))
+          )}
+        </div>
+  );
   return (
     <main>
       <ParentHeader back />
@@ -146,226 +367,10 @@ export default async function FamilyAdminPage({
         </div>
       )}
 
-      {/* P577: "Add a kid" comes first. With no kids yet it is the first card; otherwise the kids list and
-          "Add a kid" sit above the "Pick usernames" and "Shared family device" cards. */}
-      <div className="card">
-        <h2>Add a kid</h2>
-        <form action={createChild} className="stack">
-          <label>
-            Name
-            <input name="display_name" type="text" required maxLength={40} />
-          </label>
-          <label>
-            Username
-            <input name="username" type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
-          </label>
-          <p className="muted" style={{ margin: 0 }}>
-            They sign in with this and a PIN. Make up a nickname, not their real name (like bookfox_27).
-          </p>
-          <label>
-            Age (optional)
-            <input name="age" type="number" inputMode="numeric" min={MIN_KID_AGE} max={MAX_KID_AGE} step={1} />
-          </label>
-          <p className="muted" style={{ margin: 0 }}>
-            Kids under 13 see the curated classics, without full-catalog search. Leave this blank if you&apos;d rather not say; the shop then
-            treats the kid as under 13. You can change it any time.
-          </p>
-          <label>
-            PIN (4 digits)
-            <input name="pin" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
-          </label>
-          <label>
-            PIN again
-            <input name="pin2" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
-          </label>
-          <SubmitButton pendingLabel="Adding…">
-            Add kid
-          </SubmitButton>
-        </form>
-      </div>
-
-      <div className="card">
-        <h2>Kids</h2>
-        {kids.length === 0 ? (
-          <p>No kids yet.</p>
-        ) : (
-          kids.map((kid) => (
-            <div key={kid.id} className="kid-block">
-              <p className="kid-name" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Avatar id={kid.id} name={kid.display_name} avatar={kid.avatar} size={32} />
-                <span>{kid.display_name}</span>
-              </p>
-              <p className="muted">
-                {kid.username ? `Username: ${kid.username}` : "No username yet."} {kid.has_pin ? "PIN is set." : "No PIN yet."}
-              </p>
-              {/* P522: the "Renamed to ..." (P453) and "Daily goal saved." (P452) confirmations sit inside this kid's
-                  Edit section. After a save the section came back closed, so the parent saw no confirmation unless the
-                  browser opened it for the #name-/#goal- anchor. Open it for this kid after either save. */}
-              <details
-                style={{ marginTop: "0.4rem" }}
-                open={params.renamed === kid.id || (params.goal === "saved" && params.kid === kid.id) ? true : undefined}
-              >
-                <summary style={{ cursor: "pointer", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Edit</summary>
-
-              <p className="section-head">Sign-in PIN</p>
-              <p className="muted">
-                {kid.has_pin
-                  ? kid.username
-                    ? "PIN is set. They sign in at Kid sign in with their username and this PIN."
-                    : "PIN is set. They sign in with the family code, their name and this PIN until you pick a username."
-                  : "No PIN yet. Set a 4-digit PIN so they can sign in on their own device."}
-              </p>
-              <PinForm childId={kid.id} hasPin={!!kid.has_pin} action={setKidPin} />
-
-              <p className="section-head">Avatar</p>
-              <p className="muted">The picture shown on &quot;Who&apos;s reading?&quot;. Kids can also pick their own on their page.</p>
-              <AvatarPicker childId={kid.id} current={kid.avatar} action={setKidAvatarByParent} />
-
-              {kid.username && (
-                <>
-                  <p className="section-head">Username</p>
-                  <p className="muted">
-                    Now: {kid.username}. A new one must be a nickname, not their real name. You can change it up to 3
-                    times in 30 days; the old one can&apos;t be taken by anyone else for 30 days.
-                  </p>
-                  <form action={changeKidUsername} className="inline-form">
-                    <input type="hidden" name="child_id" value={kid.id} />
-                    <label>
-                      New username
-                      <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
-                    </label>
-                    <SubmitButton className="btn secondary" pendingLabel="Saving…">
-                      Change username
-                    </SubmitButton>
-                  </form>
-                </>
-              )}
-
-              <p className="section-head">Name</p>
-              <form action={renameKid} className="inline-form">
-                <input type="hidden" name="child_id" value={kid.id} />
-                <label>
-                  Name
-                  <input name="display_name" required maxLength={40} defaultValue={kid.display_name} />
-                </label>
-                <SubmitButton pendingLabel="Saving…">
-                  Rename
-                </SubmitButton>
-              </form>
-              {/* P453 (Matt, Dec 14): confirm a rename next to this kid's Name form, naming the kid by its saved name (kid id from the URL, only if it is this family's kid). */}
-              {params.renamed === kid.id && (
-                <p className="unlocked" role="status" id={`name-${kid.id}`} style={{ margin: "0.35rem 0 0" }}>Renamed to {kid.display_name}.</p>
-              )}
-
-              <p className="section-head">Age</p>
-              <p className="muted">
-                {kid.age != null ? `Age ${kid.age}. ` : "No age saved. "}
-                Kids under 13 (or with no age) see the curated classics, without full-catalog search. Kids 13 and older can get
-                full-catalog search on the web. The iPhone app never offers full-catalog search.
-              </p>
-              <form action={setKidAge} className="inline-form">
-                <input type="hidden" name="child_id" value={kid.id} />
-                <label>
-                  Age (blank = not saved)
-                  <input name="age" type="number" inputMode="numeric" min={MIN_KID_AGE} max={MAX_KID_AGE} step={1} defaultValue={kid.age ?? ""} />
-                </label>
-                <SubmitButton pendingLabel="Saving…">
-                  Save age
-                </SubmitButton>
-              </form>
-
-              <p className="section-head">Daily reading goal</p>
-              <form action={setDailyGoal} className="inline-form">
-                <input type="hidden" name="child_id" value={kid.id} />
-                <label>
-                  Pages a day
-                  <input name="pages" type="number" min={MIN_DAILY_GOAL_PAGES} max={MAX_DAILY_GOAL_PAGES} step="1" defaultValue={dailyGoalPages(kid.daily_goal_pages)} required />
-                </label>
-                <SubmitButton pendingLabel="Saving…">
-                  Save goal
-                </SubmitButton>
-              </form>
-              {/* P452 (Matt, Dec 14): confirm a saved daily goal next to this kid's goal form (kid id from the URL, only if it is this family's kid). */}
-              {params.goal === "saved" && params.kid === kid.id && (
-                <p className="unlocked" role="status" id={`goal-${kid.id}`} style={{ margin: "0.35rem 0 0" }}>Daily goal saved.</p>
-              )}
-
-              <p className="section-head">Permissions</p>
-
-              <form action={toggleSelfPurchase} className="stack">
-                <input type="hidden" name="child_id" value={kid.id} />
-                {kid.can_self_purchase && <input type="hidden" name="can_self_purchase" value="" />}
-                {!kid.can_self_purchase && <input type="hidden" name="can_self_purchase" value="on" />}
-                <p className="muted" style={{ margin: "0 0 0.35rem" }}>
-                  {kid.can_self_purchase
-                    ? "This kid is permitted to purchase books."
-                    : "This kid is not permitted to purchase books."}
-                </p>
-                <button type="submit" className="btn secondary">
-                  {kid.can_self_purchase ? "Can buy books: On (tap to turn off)" : "Can buy books: Off (tap to turn on)"}
-                </button>
-              </form>
-
-              {inApp || kidIsUnder13(kid.age) ? (
-                <p className="muted" style={{ margin: "0 0 0.35rem" }}>
-                  {inApp
-                    ? "The app shows the curated classics. Full-catalog search is not offered here."
-                    : "Full-catalog search is only for kids 13 and older. This kid sees the curated classics. Save an age of 13 or more under Age (above) to change that."}
-                </p>
-              ) : (
-                <form action={toggleFullCatalog} className="stack">
-                  <input type="hidden" name="child_id" value={kid.id} />
-                  {kid.can_browse_adult && <input type="hidden" name="can_browse_adult" value="" />}
-                  {!kid.can_browse_adult && <input type="hidden" name="can_browse_adult" value="on" />}
-                  <p className="muted" style={{ margin: "0 0 0.35rem" }}>
-                    {kid.can_browse_adult
-                      ? "This kid can search the full catalog."
-                      : "This kid cannot search the full catalog."}
-                  </p>
-                  <button type="submit" className="btn secondary">
-                    {kid.can_browse_adult ? "Full catalog: On (tap to turn off)" : "Full catalog: Off (tap to turn on)"}
-                  </button>
-                </form>
-              )}
-
-              <form action={toggleShowRewardCodes} className="stack">
-                <input type="hidden" name="child_id" value={kid.id} />
-                {kid.show_reward_codes && <input type="hidden" name="show_reward_codes" value="" />}
-                {!kid.show_reward_codes && <input type="hidden" name="show_reward_codes" value="on" />}
-                <p className="muted" style={{ margin: "0 0 0.35rem" }}>
-                  {kid.show_reward_codes
-                    ? "This kid can see gift card links and codes."
-                    : "Gift card links are hidden from this kid."}
-                  {" "}Older kids can open their own gift cards. Leave off for younger kids; you&apos;ll see the link on your dashboard.
-                </p>
-                <button type="submit" className="btn secondary">
-                  {kid.show_reward_codes ? "Gift card links: On (tap to turn off)" : "Gift card links: Off (tap to turn on)"}
-                </button>
-              </form>
-
-              {robloxPerksEnabled() && (
-                <RobloxPerksCard
-                  childId={kid.id}
-                  kidName={kid.display_name}
-                  confirmId={params.rbx_kid === kid.id ? params.rbx_id : undefined}
-                  notice={params.kid === kid.id ? params.rbx : undefined}
-                />
-              )}
-              {/* Game accounts mothballed — re-enable when automated payouts are ready
-              <p className="section-head">Game accounts</p>
-              <p className="muted">Usernames and player IDs for future automated reward delivery.</p>
-              */}
-              <RemoveKidForm
-                childId={kid.id}
-                displayName={kid.display_name}
-                linked={kid.linked}
-                action={removeKid}
-              />
-              </details>
-            </div>
-          ))
-        )}
-      </div>
+      {/* P583 (Matt, Dec 29): with no kids yet, "Add a kid" comes first. Once the family has kids, the kids list
+          comes first, then "Add a kid", then the "Pick usernames" and "Shared family device" cards. */}
+      {kids.length === 0 ? addKidCard : kidsListCard}
+      {kids.length === 0 ? kidsListCard : addKidCard}
 
       {kids.some((k) => !k.username) && (
         <div className="card" style={{ borderColor: "#f9a825" }}>
