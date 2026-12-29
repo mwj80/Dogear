@@ -50,13 +50,10 @@ export default async function HomePage() {
           <small>Read pages. Earn loot.</small>
         </div>
         <span>
-          <Link href="/kid/sign-in">Kid sign in</Link>
-          {" · "}
-          <Link href="/kid/create">Create kid account</Link>
           <SignedOut>
             <SignInButton mode="redirect" forceRedirectUrl="/role">
               <button type="button" className="btn">
-                Sign in
+                Parent / teacher sign in
               </button>
             </SignInButton>
           </SignedOut>
