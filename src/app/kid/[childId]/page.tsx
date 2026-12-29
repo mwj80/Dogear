@@ -548,20 +548,23 @@ export default async function KidHomePage({
         <p style={{ display: "flex", alignItems: "baseline", gap: "1rem", flexWrap: "wrap" }}>
           <span className="section-head" style={{ margin: 0 }}>Books</span>
           {kid.can_self_purchase && (
-            <Link href={`/kid/${kid.id}/shop`}>Shop for books</Link>
+            <Link className="tap-link" href={`/kid/${kid.id}/shop`}>Shop for books</Link>
           )}
         </p>
         {books.length === 0 ? (
           <p>No books on your reader yet.</p>
         ) : (
-          <ul className="reward-list">
+          <ul className="reward-list kid-book-list">
             {books.map((book) => {
               const b = book as { slug: string; title: string; author: string; source: string; drm_required: boolean; shelf_source: string };
               const bookAssignments = assignments.filter((a) => a.slug === b.slug);
               const badge = sourceBadge(b.source, b.drm_required);
               return (
                 <li key={b.slug}>
-                  <Link href={`/kid/${kid.id}/book/${b.slug}`}>{b.title}</Link>
+                  {/* P578: the whole book row is one link, at least 44 px tall, so young kids can tap it easily. */}
+                  <Link className="kid-book-row" href={`/kid/${kid.id}/book/${b.slug}`}>
+                  <span>
+                  <span className="kid-book-title">{b.title}</span>
                   {b.author ? ` — ${b.author}` : ""}
                   {" · "}
                   <span className="muted" style={{ fontSize: "0.85rem" }}>{badge}</span>
@@ -594,6 +597,8 @@ export default async function KidHomePage({
                       })}
                     </span>
                   )}
+                  </span>
+                  </Link>
                 </li>
               );
             })}

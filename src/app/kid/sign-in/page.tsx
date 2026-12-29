@@ -188,7 +188,7 @@ export default async function KidSignInPage({
           </button>
         </form>
       </div>
-          <p><Link href="/kid/create">Create a kid account</Link> (no parent needed)</p>
+          <p><Link className="tap-link" href="/kid/create">Create a kid account</Link> (no parent needed)</p>
     </main>
   );
 }
