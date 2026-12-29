@@ -79,10 +79,11 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
         Reward
         <select name="curated_id" value={curatedId} onChange={(e) => setCuratedId(e.target.value)} required>
           {GIFT_OPTIONS.map((item) => {
-            const fee = (item.amount * (markup - 1)).toFixed(2);
+            // P587: display only. The fee percent comes from the same markup the option already receives.
+            const feePct = Math.round((markup - 1) * 1000) / 10;
             return (
               <option key={item.id} value={item.id}>
-                {item.label} (+${fee} markup)
+                {item.label} (+{feePct}% fee)
               </option>
             );
           })}

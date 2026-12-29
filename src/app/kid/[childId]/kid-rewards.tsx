@@ -120,7 +120,10 @@ export function KidRewards({ across, byBook, hidden, kid, log, paidToday, passin
                     <div className="progress-bar">
                       <div className={`progress-fill ${fillClass}`} style={{ width: `${fill}%` }} />
                     </div>
-                    <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
+                    {/* P587: a finish-the-book reward already shows its percent above the bar, so it is not repeated here. */}
+                    {reward.criteria_type !== "finish_book" && (
+                      <div style={{ display: "block", marginTop: "0.35rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
+                    )}
                   </>
                 )}
                 {waitingOnDailyLimit(reward, passingCheck.has(reward.id), paidToday) && (
