@@ -80,6 +80,60 @@ async function unlandedCheckoutCents(householdId: string): Promise<number | null
   }
 }
 
+/**
+ * P573: checkout starts for one family take turns. Two submits at the same moment used to both scan the family's
+ * earlier checkouts before either had noted its new session, so a new family's "one open checkout at a time" rule
+ * (and the cap check that counts unfinished checkouts) missed the other submit, and both sessions stayed open.
+ *
+ * The database is reached over Neon's HTTP driver, where a transaction is one batch and ends with it, so a
+ * pg_advisory_xact_lock cannot stay held across the Stripe calls in the middle (the scan, the create and the note).
+ * Instead the turn is a short lease row in kid_sign_in_attempts (key checkoutlease:<household>): claiming it takes the
+ * per-family advisory lock checkout:<household> only for that one short transaction, checks for a live lease and
+ * inserts its own, so two claims can never both win. No connection or transaction stays open while Stripe is called.
+ * The lease is deleted when the turn ends. A lease older than CHECKOUT_LEASE_SECONDS (a request that died mid-way) is
+ * ignored, so a crash cannot block the family for long. A submit that cannot get its turn within
+ * CHECKOUT_LEASE_WAIT_MS opens nothing and goes back to the funds page as busy.
+ */
+const CHECKOUT_LEASE_SECONDS = 60;
+const CHECKOUT_LEASE_WAIT_MS = 20_000;
+
+async function claimCheckoutTurn(householdId: string): Promise<string | null> {
+  const db = sql();
+  const key = `checkoutlease:${householdId}`;
+  const [, claimed] = await db.transaction([
+    db`SELECT pg_advisory_xact_lock(hashtext(${`checkout:${householdId}`}))`,
+    db`
+      INSERT INTO kid_sign_in_attempts (key)
+      SELECT ${key}
+      WHERE NOT EXISTS (
+        SELECT 1 FROM kid_sign_in_attempts
+        WHERE key = ${key} AND created_at > now() - make_interval(secs => ${CHECKOUT_LEASE_SECONDS})
+      )
+      RETURNING id::text AS id
+    `
+  ]);
+  return (claimed as { id: string }[])[0]?.id ?? null;
+}
+
+async function takeCheckoutTurn(householdId: string): Promise<string | null> {
+  const deadline = Date.now() + CHECKOUT_LEASE_WAIT_MS;
+  for (;;) {
+    const id = await claimCheckoutTurn(householdId);
+    if (id) return id;
+    if (Date.now() >= deadline) return null;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+async function releaseCheckoutTurn(leaseId: string) {
+  try {
+    await sql()`DELETE FROM kid_sign_in_attempts WHERE id = ${leaseId}::uuid`;
+  } catch (e) {
+    // Left behind, it stops counting after CHECKOUT_LEASE_SECONDS.
+    console.error("checkout turn release failed", e instanceof Error ? e.message : e);
+  }
+}
+
 export async function createCheckoutSession(formData: FormData) {
   if (!paymentsReady()) {
     redirect("/parent/funds?error=stripe");
@@ -115,6 +169,20 @@ export async function createCheckoutSession(formData: FormData) {
     FROM first
   `;
   const w = window[0] as { in_window: boolean; loaded: number } | undefined;
+  // P573: from the unfinished-checkout scan through noting the new session, one checkout start per family at a time.
+  const turn = await takeCheckoutTurn(household.household_id);
+  if (!turn) redirect("/parent/funds?error=busy");
+  try {
+    return await startCheckoutSession({ householdId: household.household_id, email, cents, inWindow: Boolean(w?.in_window), loaded: Number(w?.loaded ?? 0) });
+  } finally {
+    await releaseCheckoutTurn(turn);
+  }
+}
+
+async function startCheckoutSession(o: { householdId: string; email: string; cents: number; inWindow: boolean; loaded: number }) {
+  const { cents } = o;
+  const household = { household_id: o.householdId };
+  const w = { in_window: o.inWindow, loaded: o.loaded };
   // P102: unfinished checkouts. A new family keeps one open checkout at a time:
   // older open ones are expired here, and any that can no longer be expired
   // (paid, money not landed yet) count toward the cap.
@@ -151,7 +219,7 @@ export async function createCheckoutSession(formData: FormData) {
       mode: "payment",
       // P190: card only (3D Secure is requested below). Apple Pay and Google Pay are card wallets.
       payment_method_types: ["card"],
-      customer_email: email,
+      customer_email: o.email,
       line_items: [
         {
           price_data: {

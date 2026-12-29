@@ -106,6 +106,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ received: true, ignored: "livemode mismatch" });
   }
 
+  // P573: a signed event without its data object cannot be handled. Answer 200 (ignored) so Stripe does not keep
+  // retrying it; nothing is credited.
+  const dataObject = (event.data as { object?: unknown } | undefined)?.object;
+  if (!dataObject || typeof dataObject !== "object") {
+    console.warn("webhook ignored, missing data.object", event.id, event.type);
+    return NextResponse.json({ received: true, ignored: "missing data object" });
+  }
+
   await ensureSchema();
 
   try {
