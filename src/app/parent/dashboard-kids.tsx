@@ -110,8 +110,8 @@ export function DashboardKids({ classes, days, dbError, dueToday, enrolledClasse
                       <span className={kidStatus === "overdue" ? "overdue" : kidStatus === "done" ? "unlocked" : "muted"}>
                         {kidStatus === "overdue" ? countText(overdueCount, "overdue assignment") : kidStatus === "done" ? "Caught up" : "In progress"}
                       </span>
-                      <Link href={`/parent/kid/${kid.id}`}>Open</Link>
-                      <Link href={`/kid/${kid.id}`} className="muted">Open kid view</Link>
+                      <Link href={`/parent/kid/${kid.id}`}>See details</Link>
+                      <Link href={`/kid/${kid.id}`} className="muted">See kid view</Link>
                     </p>
                     <p className={todayMet ? "kid-meta unlocked" : "kid-meta muted"}>Today: {countText(todayPages, "page")} · goal {goal}</p>
                     <div className="progress-bar" style={{ margin: "0.3rem 0 0.5rem" }}>
@@ -270,7 +270,7 @@ export function DashboardKids({ classes, days, dbError, dueToday, enrolledClasse
                     <div className="legend">
                       <span><span className="swatch met"></span> goal met</span>
                       <span><span className="swatch overdue">•</span> overdue</span>
-                      <span><span className="swatch unlocked">•</span> done</span>
+                      <span><span className="swatch unlocked">•</span> finished</span>
                       <span><span className="swatch">•</span> open</span>
                     </div>
                     {kidProgress.length === 0 ? (

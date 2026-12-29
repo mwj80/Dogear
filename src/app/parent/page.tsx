@@ -473,15 +473,15 @@ export default async function ParentPage({
           <>
             <div className="balance-strip">
               <div>
-                <span>In the pot</span>
+                <span>Available balance</span>
                 <strong>{money(availableCents)}</strong>
               </div>
               <div>
-                <span>Promised to rewards</span>
+                <span>Set aside for rewards</span>
                 <strong>{money(allocatedCents)}</strong>
               </div>
               <div>
-                <span>Left over</span>
+                <span>Not set aside</span>
                 <strong>{money(remainingCents)}</strong>
                 {leftNotYetCents > 0 && <span>{money(leftNotYetCents)} {leftNotYetWord}</span>}
               </div>
