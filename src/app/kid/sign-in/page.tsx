@@ -182,7 +182,7 @@ export default async function KidSignInPage({
               style={{ fontSize: "1.5rem", letterSpacing: "0.3em", textAlign: "center" }}
             />
           </label>
-          <p className="muted">Forgot your PIN? <Link className="tap-link" href="/kid/forgot-pin">Use a reset code</Link> (a grown-up can get one from LitLoot support). Forgot your username? Ask a grown-up to contact LitLoot support.</p>
+          <p className="muted">Forgot your PIN? Ask your parent to set a new one on their Kids page. No parent linked? <Link className="tap-link" href="/kid/forgot-pin">Use a reset code</Link>. Forgot your username? Ask a grown-up to contact LitLoot support.</p>
           <button type="submit" className="btn btn-lg btn-block">
             Sign in
           </button>

@@ -29,8 +29,8 @@ export default async function ForgotPinPage({
       </header>
       <h1>Forgot your PIN?</h1>
       <p>
-        Ask a grown-up to contact LitLoot support. After checking who you are, support gives you a one-time
-        reset code. Enter it here with your username and pick a new PIN.
+        Ask your parent to set a new one on their Kids page. If you don&apos;t have a linked parent and have a
+        reset code, enter it here with your username and pick a new PIN.
       </p>
       {error && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
