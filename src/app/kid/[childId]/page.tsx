@@ -24,6 +24,8 @@ import { changeMyUsername } from "./username-actions";
 import { changeMyPin } from "./pin-actions";
 import { USERNAME_CHANGE_MESSAGES, usernameChangeNotice, type UsernameChangeError } from "@/lib/username";
 import { Avatar, AvatarPicker } from "@/app/avatar";
+import CoverTile from "@/app/cover-tile";
+import { coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
 import { dueLabel } from "@/lib/due-label";
 import { KidClasses } from "./kid-classes";
 import { kidIsUnder13 } from "@/lib/nine-plus";
@@ -107,7 +109,7 @@ export default async function KidHomePage({
   const today = dayIn(timeZone);
 
   const books = await db`
-    SELECT b.slug, b.title, b.author,
+    SELECT b.id::text AS id, b.slug, b.title, b.author, b.cover_url,
            COALESCE(b.source, 'gutenberg') AS source,
            COALESCE(b.drm_required, false) AS drm_required,
            COALESCE(kb.source, 'legacy') AS shelf_source
@@ -556,13 +558,19 @@ export default async function KidHomePage({
         ) : (
           <ul className="reward-list kid-book-list">
             {books.map((book) => {
-              const b = book as { slug: string; title: string; author: string; source: string; drm_required: boolean; shelf_source: string };
+              const b = book as { id: string; slug: string; title: string; author: string; cover_url: string | null; source: string; drm_required: boolean; shelf_source: string };
+              // P581: display only. Same progress rows and percent rule as the parent's Books list.
+              const prog = progressByBook.get(b.id);
+              const pct = prog ? bookPercent(Number(prog.max_location), Number(prog.total_locations)) : 0;
+              const cover = b.cover_url || coverAndTeaserForSlug(b.slug).cover;
               const bookAssignments = assignments.filter((a) => a.slug === b.slug);
               const badge = sourceBadge(b.source, b.drm_required);
               return (
                 <li key={b.slug}>
                   {/* P578: the whole book row is one link, at least 44 px tall, so young kids can tap it easily. */}
                   <Link className="kid-book-row" href={`/kid/${kid.id}/book/${b.slug}`}>
+                  <CoverTile src={cover} title={b.title} />
+                  <span className="kid-book-info">
                   <span>
                   <span className="kid-book-title">{b.title}</span>
                   {b.author ? ` — ${b.author}` : ""}
@@ -597,6 +605,20 @@ export default async function KidHomePage({
                       })}
                     </span>
                   )}
+                  </span>
+                  <span className="kid-book-progress">
+                    <span
+                      className="progress-bar kid-book-bar"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={pct}
+                      aria-label={`${b.title} progress`}
+                    >
+                      <span className="progress-fill" style={{ width: `${pct}%` }} />
+                    </span>
+                    {pct >= 100 ? <span className="kid-book-finished">Finished</span> : <span className="muted kid-book-pct">{pct}% read</span>}
+                  </span>
                   </span>
                   </Link>
                 </li>

@@ -794,3 +794,14 @@ main:has(> .reader-shell:not(.reader-focus)) > p {
   text-decoration: none;
 }
 .kid-book-title { color: var(--accent); text-decoration: underline; }
+
+/* P581: kid bookshelf rows show a small cover, the percent read and a thin progress bar. */
+.kid-book-row { gap: 0.7rem; padding: 0.5rem 0.25rem; }
+.kid-book-row > img, .kid-book-row > div { width: 40px !important; height: 60px !important; }
+.kid-book-info { flex: 1 1 auto; min-width: 0; display: block; }
+.kid-book-info > span { display: block; }
+.kid-book-progress { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.3rem; }
+.kid-book-bar { flex: 1 1 auto; height: 6px; margin: 0; display: block; }
+.kid-book-bar .progress-fill { display: block; height: 100%; }
+.kid-book-pct { font-size: 0.8rem; white-space: nowrap; }
+.kid-book-finished { font-size: 0.75rem; font-weight: 700; color: var(--ok); background: #e8f5e9; border-radius: 99px; padding: 0.05rem 0.5rem; white-space: nowrap; }
