@@ -146,73 +146,8 @@ export default async function FamilyAdminPage({
         </div>
       )}
 
-      {kids.some((k) => !k.username) && (
-        <div className="card" style={{ borderColor: "#f9a825" }}>
-          <h2>Pick usernames</h2>
-          <p>
-            Kids now sign in with a username and their PIN instead of the family code. Make up a nickname, not
-            their real name (like bookfox_27): 3-20 letters, numbers or _. Until you pick one, they can still
-            use the family code.
-          </p>
-          {kids
-            .filter((k) => !k.username)
-            .map((k) => (
-              <form key={k.id} action={setKidUsername} className="inline-form" style={{ marginBottom: "0.5rem" }}>
-                <input type="hidden" name="child_id" value={k.id} />
-                <label>
-                  Username for {k.display_name}
-                  <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
-                </label>
-                <SubmitButton pendingLabel="Saving…">
-                  Save username
-                </SubmitButton>
-              </form>
-            ))}
-        </div>
-      )}
-
-      <div className="card">
-        <h2>Shared family device</h2>
-        {thisDeviceIsOurs ? (
-          <p>
-            This device is remembered: at Kid sign in your kids tap their picture and enter their PIN (wrong PINs
-            still lock an account after 10 tries).
-          </p>
-        ) : (
-          <>
-            <p>
-              On a tablet or computer your family shares at home, remember this device so kids can sign in by
-              tapping their picture and entering their PIN. Don&apos;t do this on a school or public device.
-            </p>
-            <form action={rememberDevice} className="inline-form">
-              <label>
-                Name this device
-                <input name="label" maxLength={40} placeholder="Family iPad" />
-              </label>
-              <SubmitButton pendingLabel="Remembering…">
-                Remember this device
-              </SubmitButton>
-            </form>
-          </>
-        )}
-        {devices.length > 0 && (
-          <ul className="reward-list" style={{ marginTop: "0.5rem" }}>
-            {devices.map((d) => (
-              <li key={d.id}>
-                <strong>{d.label || "Family device"}</strong>
-                {thisDevice?.deviceId === d.id ? " (this device)" : ""} · added {etDay(d.created_at)} · last kid sign-in {etDay(d.last_used_at)}
-                <form action={forgetDevice} style={{ display: "inline", marginLeft: "0.5rem" }}>
-                  <input type="hidden" name="device_id" value={d.id} />
-                  <button type="submit" className="btn btn-sm secondary">
-                    Forget
-                  </button>
-                </form>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
+      {/* P577: "Add a kid" comes first. With no kids yet it is the first card; otherwise the kids list and
+          "Add a kid" sit above the "Pick usernames" and "Shared family device" cards. */}
       <div className="card">
         <h2>Add a kid</h2>
         <form action={createChild} className="stack">
@@ -248,7 +183,6 @@ export default async function FamilyAdminPage({
           </SubmitButton>
         </form>
       </div>
-
 
       <div className="card">
         <h2>Kids</h2>
@@ -432,6 +366,74 @@ export default async function FamilyAdminPage({
           ))
         )}
       </div>
+
+      {kids.some((k) => !k.username) && (
+        <div className="card" style={{ borderColor: "#f9a825" }}>
+          <h2>Pick usernames</h2>
+          <p>
+            Kids now sign in with a username and their PIN instead of the family code. Make up a nickname, not
+            their real name (like bookfox_27): 3-20 letters, numbers or _. Until you pick one, they can still
+            use the family code.
+          </p>
+          {kids
+            .filter((k) => !k.username)
+            .map((k) => (
+              <form key={k.id} action={setKidUsername} className="inline-form" style={{ marginBottom: "0.5rem" }}>
+                <input type="hidden" name="child_id" value={k.id} />
+                <label>
+                  Username for {k.display_name}
+                  <input name="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="off" autoCapitalize="none" />
+                </label>
+                <SubmitButton pendingLabel="Saving…">
+                  Save username
+                </SubmitButton>
+              </form>
+            ))}
+        </div>
+      )}
+
+      <div className="card">
+        <h2>Shared family device</h2>
+        {thisDeviceIsOurs ? (
+          <p>
+            This device is remembered: at Kid sign in your kids tap their picture and enter their PIN (wrong PINs
+            still lock an account after 10 tries).
+          </p>
+        ) : (
+          <>
+            <p>
+              On a tablet or computer your family shares at home, remember this device so kids can sign in by
+              tapping their picture and entering their PIN. Don&apos;t do this on a school or public device.
+            </p>
+            <form action={rememberDevice} className="inline-form">
+              <label>
+                Name this device
+                <input name="label" maxLength={40} placeholder="Family iPad" />
+              </label>
+              <SubmitButton pendingLabel="Remembering…">
+                Remember this device
+              </SubmitButton>
+            </form>
+          </>
+        )}
+        {devices.length > 0 && (
+          <ul className="reward-list" style={{ marginTop: "0.5rem" }}>
+            {devices.map((d) => (
+              <li key={d.id}>
+                <strong>{d.label || "Family device"}</strong>
+                {thisDevice?.deviceId === d.id ? " (this device)" : ""} · added {etDay(d.created_at)} · last kid sign-in {etDay(d.last_used_at)}
+                <form action={forgetDevice} style={{ display: "inline", marginLeft: "0.5rem" }}>
+                  <input type="hidden" name="device_id" value={d.id} />
+                  <button type="submit" className="btn btn-sm secondary">
+                    Forget
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
     </main>
   );
 }
