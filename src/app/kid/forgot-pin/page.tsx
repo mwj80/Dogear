@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SubmitButton } from "@/app/submit-button";
 import { resetPinWithCode } from "./actions";
 
 export const metadata = { title: "Forgot PIN" };
@@ -55,9 +56,9 @@ export default async function ForgotPinPage({
             New PIN again
             <input name="pin2" type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" placeholder="4 digits" />
           </label>
-          <button type="submit" className="btn btn-lg btn-block">
+          <SubmitButton className="btn btn-lg btn-block" pendingLabel="Saving…">
             Set new PIN
-          </button>
+          </SubmitButton>
         </form>
       </div>
     </main>

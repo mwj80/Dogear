@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/app/submit-button";
 export const metadata = { title: "Shop for books" };
 
 import Link from "next/link";
@@ -245,9 +246,9 @@ export default async function KidShopPage({
                     <input type="hidden" name="child_id" value={kid.id} />
                     <input type="hidden" name="book_id" value={book.id} />
                     <input type="hidden" name="by" value="self" />
-                    <button type="submit" className="btn">
+                    <SubmitButton pendingLabel={freeNow ? "Adding…" : "Buying…"}>
                       {freeNow ? "Get it free" : `Buy for ${priceText}`}
-                    </button>
+                    </SubmitButton>
                   </form>
                 ) : (
                   <p className="muted">{status.frozen ? "Books can't be bought right now. Ask your parent." : "Not enough balance."}</p>
@@ -279,7 +280,7 @@ export default async function KidShopPage({
                   <input type="hidden" name="title" value={hit.title} />
                   <input type="hidden" name="author" value={hit.author} />
                   <input type="hidden" name="by" value="self" />
-                  <button type="submit" className="btn">{freeNow ? "Get it free" : `Buy for ${priceText}`}</button>
+                  <SubmitButton pendingLabel={freeNow ? "Adding…" : "Buying…"}>{freeNow ? "Get it free" : `Buy for ${priceText}`}</SubmitButton>
                 </form>
                 ) : (
                   <p className="muted">{status.frozen ? "Books can't be bought right now. Ask your parent." : "Not enough balance."}</p>

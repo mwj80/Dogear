@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SubmitButton } from "@/app/submit-button";
 import { redirect } from "next/navigation";
 import { signInKid, signInDeviceKid } from "./actions";
 import { readKidSession } from "@/lib/kid-auth";
@@ -87,9 +88,9 @@ export default async function KidSignInPage({
                       style={{ fontSize: "1.5rem", letterSpacing: "0.3em", textAlign: "center" }}
                     />
                   </label>
-                  <button type="submit" className="btn btn-lg btn-block">
+                  <SubmitButton className="btn btn-lg btn-block" pendingLabel="Signing in…">
                     Sign in
-                  </button>
+                  </SubmitButton>
                 </form>
               </div>
               <p>
@@ -183,9 +184,9 @@ export default async function KidSignInPage({
             />
           </label>
           <p className="muted">Forgot your PIN? Ask your parent to set a new one on their Kids page. No parent linked? <Link className="tap-link" href="/kid/forgot-pin">Use a reset code</Link>. Forgot your username? Ask a grown-up to contact LitLoot support.</p>
-          <button type="submit" className="btn btn-lg btn-block">
+          <SubmitButton className="btn btn-lg btn-block" pendingLabel="Signing in…">
             Sign in
-          </button>
+          </SubmitButton>
         </form>
       </div>
           <p><Link className="tap-link" href="/kid/create">Create a kid account</Link> (no parent needed)</p>

@@ -1,4 +1,5 @@
 // P552: the Rewards card of the parent dashboard, moved as-is from page.tsx.
+import { SubmitButton } from "@/app/submit-button";
 import { PAYOUT_RULES } from "@/lib/payout-rules";
 import CopyCode from "@/app/copy-code";
 import { retryRelease } from "./retry-release";
@@ -125,7 +126,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                         {(release.status === "pending" || release.status === "unmatched") && (
                           <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
                             <input type="hidden" name="release_id" value={release.id} />
-                            <button type="submit" className="btn secondary btn-sm">Reward used</button>
+                            <SubmitButton className="btn secondary btn-sm" pendingLabel="Saving…">Reward used</SubmitButton>
                           </form>
                         )}
                       </>
@@ -147,7 +148,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                     {item.cost_cents === 0 && !item.has_release && (
                       <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
                         <input type="hidden" name="reward_id" value={item.id} />
-                        <button type="submit" className="btn secondary btn-sm">Reward used</button>
+                        <SubmitButton className="btn secondary btn-sm" pendingLabel="Saving…">Reward used</SubmitButton>
                       </form>
                     )}
                   </li>

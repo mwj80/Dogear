@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SubmitButton } from "@/app/submit-button";
 import CoverTile from "@/app/cover-tile";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
@@ -224,9 +225,9 @@ export default async function ParentShopPage({
                         <input type="hidden" name="child_id" value={buyer} />
                         <input type="hidden" name="book_id" value={book.id} />
                         <input type="hidden" name="by" value="parent" />
-                        <button type="submit" className="btn secondary">
+                        <SubmitButton className="btn secondary" pendingLabel={freeNow ? "Adding…" : "Buying…"}>
                           {freeNow ? "Get free for the family" : `Buy for the family · ${priceText}`}
-                        </button>
+                        </SubmitButton>
                       </form>
                     )}
                   </div>
@@ -254,9 +255,9 @@ export default async function ParentShopPage({
                       <input type="hidden" name="title" value={hit.title} />
                       <input type="hidden" name="author" value={hit.author} />
                       <input type="hidden" name="by" value="parent" />
-                      <button type="submit" className="btn secondary">
+                      <SubmitButton className="btn secondary" pendingLabel={freeNow ? "Adding…" : "Buying…"}>
                         {freeNow ? "Get free for the family" : `Buy for the family · ${priceText}`}
-                      </button>
+                      </SubmitButton>
                     </form>
                   </div>
                 </div>

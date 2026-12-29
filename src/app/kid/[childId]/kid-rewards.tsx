@@ -1,4 +1,5 @@
 // P553: the Rewards card of Kid Home and its criteriaLabel helper, moved as-is from page.tsx.
+import { SubmitButton } from "@/app/submit-button";
 import { hideReward, unhideReward } from "./reward-actions";
 import { streakEndingToday } from "@/lib/check-unlocks";
 import { dayOfIn } from "@/lib/today";
@@ -152,7 +153,7 @@ export function KidRewards({ across, byBook, hidden, kid, log, paidToday, passin
                     no longer stays on the kid's list for good. */}
                 {unlocked && (reward.release_status == null || reward.release_status === "pending" || (reward.release_status === "unmatched" && !!reward.code) || reward.release_status === "sent" || reward.release_status === "canceled") && (
                   <form action={hideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
-                    <button type="submit" className="btn secondary btn-sm">Reward used</button>
+                    <SubmitButton className="btn secondary btn-sm" pendingLabel="Saving…">Reward used</SubmitButton>
                   </form>
                 )}
               </div>
