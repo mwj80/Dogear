@@ -53,7 +53,7 @@ export default async function DeleteAccountPage({
       </header>
       <h1>Delete account</h1>
       <p>
-        Deleting permanently removes your household, the kids you added, their reading progress, and rewards. It is final and cannot be undone. A record of payments, refunds, and gift cards is kept for fraud prevention and accounting.
+        Deleting permanently removes your household, the kids you added, their reading progress, and rewards. It is final and cannot be undone. A record of payments, refunds, and loot is kept for fraud prevention and accounting.
       </p>
       {linkedTeens > 0 && (
         <div className="card" data-delete-teens="">
@@ -63,14 +63,14 @@ export default async function DeleteAccountPage({
         </div>
       )}
       <p>
-        Available balance: {money(pot)}. Unredeemed gift cards: {cards.length}.
+        Available balance: {money(pot)}. Unredeemed loot (digital gift cards): {cards.length}.
       </p>
       {inFlight > 0 && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-issuing="">
           <p className="overdue" role="alert">
             {undelivered.processing > 0
               ? "Your reward is still being issued, try again in a few minutes."
-              : "A gift card is still waiting to be sent (on hold, or waiting for funds)."}
+              : "Loot is still waiting to be sent (on hold, or waiting for funds)."}
             {undelivered.processing > 0 && undelivered.waiting > 0 ? " Another is waiting to be sent (on hold, or waiting for funds)." : ""}
             {" "}You can delete your account once {inFlight === 1 ? "it has" : "they have"} been issued. Questions: admin@litloot.net.
           </p>
@@ -79,12 +79,12 @@ export default async function DeleteAccountPage({
       {cards.length > 0 && !blocked && (
         <div className="card" data-delete-cards="">
           <p>
-            You have {cards.length} gift card{cards.length === 1 ? "" : "s"} that {cards.length === 1 ? "hasn't" : "haven't"} been redeemed yet:
+            You have {cards.length} unredeemed loot that {cards.length === 1 ? "hasn't" : "haven't"} been redeemed yet:
           </p>
           <ul className="reward-list">
             {cards.map((c) => (
               <li key={c.id}>
-                {c.kid} · {c.face_value} gift card{c.when ? ` · ${c.when}` : ""}
+                {c.kid} · {c.face_value} loot{c.when ? ` · ${c.when}` : ""}
               </li>
             ))}
           </ul>
@@ -113,13 +113,13 @@ export default async function DeleteAccountPage({
       {error === "cards_email" && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-cards-email-error="">
           <p className="overdue" role="alert">
-            We couldn&apos;t email your gift cards, so nothing was deleted{refunded > 0 ? ` (${money(refunded)} was already refunded to your card; it takes 5–10 business days to show up)` : ""}. Try again, or email admin@litloot.net.
+            We couldn&apos;t email your loot, so nothing was deleted{refunded > 0 ? ` (${money(refunded)} was already refunded to your card; it takes 5–10 business days to show up)` : ""}. Try again, or email admin@litloot.net.
           </p>
         </div>
       )}
       {error === "cards_changed" && (
         <div className="card" style={{ borderColor: "#d32f2f" }}>
-          <p className="overdue" role="alert">Your gift cards changed while we were emailing them, so nothing was deleted. Try again.</p>
+          <p className="overdue" role="alert">Your loot changed while we were emailing it, so nothing was deleted. Try again.</p>
         </div>
       )}
       {error === "refund" && (

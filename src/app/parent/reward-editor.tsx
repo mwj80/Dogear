@@ -105,9 +105,9 @@ export default function RewardEditor({
           )}
           {reward.reward_type === "gift_card" ? (
             <label>
-              Gift card
+              Loot (a digital gift card)
               <select name="curated_id" value={cardId} onChange={(e) => setCardId(e.target.value)} required={!reward.product_id}>
-                {!reward.product_id && <option value="">Choose a gift card</option>}
+                {!reward.product_id && <option value="">Choose loot</option>}
                 {GIFT_OPTIONS.map((item) => (
                   <option key={item.id} value={item.id}>{item.label}</option>
                 ))}
@@ -124,7 +124,7 @@ export default function RewardEditor({
           )}
           {shownError && <p className="warning" role="alert">{shownError}</p>}
           <SubmitButton>Save changes</SubmitButton>
-          <p className="muted">Book and scope stay as they are. Cost stays the same unless you change the gift card.</p>
+          <p className="muted">Book and scope stay as they are. Cost stays the same unless you change the loot.</p>
         </form>
         <form action={removeReward} onSubmit={(e) => {
           if (!confirm("Remove this reward?")) e.preventDefault();

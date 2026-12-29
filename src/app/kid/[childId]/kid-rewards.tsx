@@ -129,7 +129,7 @@ export function KidRewards({ across, byBook, hidden, kid, log, paidToday, passin
                 {unlocked && reward.code && kid.show_reward_codes && (
                   <p style={{ margin: "0.45rem 0 0" }}>
                     {/^https?:\/\//.test(reward.code) ? (
-                      <a className="btn" href={reward.code} target="_blank" rel="noopener noreferrer">Open gift card</a>
+                      <a className="btn" href={reward.code} target="_blank" rel="noopener noreferrer">Open loot</a>
                     ) : (
                       <CopyCode code={reward.code} />
                     )}
@@ -140,7 +140,7 @@ export function KidRewards({ across, byBook, hidden, kid, log, paidToday, passin
                 )}
                 {/* P427: with codes shown to the kid, say why a gift card isn't here yet (display only; held keeps its own line). */}
                 {unlocked && kid.show_reward_codes && (reward.release_status === "ordering" || reward.release_status === "awaiting_funds") && (
-                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>Your gift card is on its way.</p>
+                  <p className="muted" style={{ margin: "0.45rem 0 0" }}>Your loot is on its way.</p>
                 )}
                 {unlocked && kid.show_reward_codes && (reward.release_status === "failed" || reward.release_status === "canceled") && (
                   <p className="muted" style={{ margin: "0.45rem 0 0" }}>Ask a parent about this reward.</p>
@@ -169,7 +169,7 @@ export function KidRewards({ across, byBook, hidden, kid, log, paidToday, passin
                         {reward.code && kid.show_reward_codes && (
                           <p style={{ margin: "0.45rem 0 0" }}>
                             {/^https?:\/\//.test(reward.code) ? (
-                              <a className="btn" href={reward.code} target="_blank" rel="noopener noreferrer">Open gift card</a>
+                              <a className="btn" href={reward.code} target="_blank" rel="noopener noreferrer">Open loot</a>
                             ) : (
                               <CopyCode code={reward.code} />
                             )}

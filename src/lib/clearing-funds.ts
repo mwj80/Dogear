@@ -50,7 +50,7 @@ export function clearingParts(potCents: number, f: ClearingFunds) {
 export function clearingLine(potCents: number, f: ClearingFunds): string | null {
   const { notYet, usable, clearing, review } = clearingParts(potCents, f);
   if (notYet <= 0) return null;
-  let line = `Usable now for gift cards: ${money(usable)}`;
+  let line = `Usable now for loot: ${money(usable)}`;
   if (clearing > 0) {
     const when = f.firstAt
       ? f.lastAt && f.lastAt !== f.firstAt

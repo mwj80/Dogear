@@ -113,7 +113,7 @@ export default async function AddFundsPage({
             New funds are added to your balance right away.
             {PAYOUT_RULES.holdHoursNewFamily > 0 && (
               <>
-                {" "}Gift cards are paid only from funds that have cleared: {holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families; after the first week,{" "}
+                {" "}Loot is paid only from funds that have cleared: {holdText(PAYOUT_RULES.holdHoursNewFamily)} for new families; after the first week,{" "}
                 {PAYOUT_RULES.holdHoursEstablished > 0 ? `${holdText(PAYOUT_RULES.holdHoursEstablished)} on a card you've used before` : "no wait on a card you've used before"}, and{" "}
                 {holdText(PAYOUT_RULES.newCardHoldHours)} on a card this family hasn&apos;t used before.
               </>
@@ -144,7 +144,7 @@ export default async function AddFundsPage({
                   <div style={{ overflowWrap: "anywhere" }}>{row.label}</div>
                   <div className="muted">
                     {activityDate(row.at)}
-                    {row.pendingUntil && <> · pending: clears for gift cards {activityDate(row.pendingUntil)}</>}
+                    {row.pendingUntil && <> · pending: clears for loot {activityDate(row.pendingUntil)}</>}
                   </div>
                 </div>
                 <div style={{ whiteSpace: "nowrap", fontWeight: 600 }}>

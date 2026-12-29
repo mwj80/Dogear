@@ -23,14 +23,14 @@ export function activityLabel(kind: string, note: string | null): { label: strin
       return { label: title ? `Book purchase: ${title}` : "Book purchase", sign: "-" };
     }
     if (UNLOCK_LABELS[n]) return { label: UNLOCK_LABELS[n], sign: "-" };
-    if (n === "Cover shortfall") return { label: "Covered a gift card shortfall", sign: "-" };
+    if (n === "Cover shortfall") return { label: "Covered a loot shortfall", sign: "-" };
     return { label: "Spent", sign: "-" };
   }
   if (kind === "adjust") {
     if (n.startsWith("Stripe refund")) return { label: "Card payment refunded", sign: "-" };
     if (n.startsWith("Stripe dispute")) return { label: "Card payment disputed", sign: "-" };
-    if (n === "Gift card canceled after freeze (credit)") return { label: "Gift card canceled (credited back)", sign: "+" };
-    if (n === "Refund shortfall after order failure") return { label: "Gift card order failed (credited back)", sign: "+" };
+    if (n === "Gift card canceled after freeze (credit)") return { label: "Loot canceled (credited back)", sign: "+" };
+    if (n === "Refund shortfall after order failure") return { label: "Loot order failed (credited back)", sign: "+" };
     // P391: money put back after a won dispute or a failed refund (the ledger row is negative, so it was shown
     // unsigned as "Balance adjustment"). These add to the balance.
     if (n.startsWith("Dispute won, credited back")) return { label: "Card dispute won (credited back)", sign: "+" };

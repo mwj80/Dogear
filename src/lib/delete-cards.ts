@@ -78,19 +78,19 @@ function escapeHtml(text: string): string {
 /** One email to the account email with every card. True only when the sender accepted it. */
 export async function emailCardsBeforeDelete(to: string, cards: DeliveredCard[]): Promise<boolean> {
   const n = cards.length;
-  const lines = cards.map((c, i) => `${i + 1}. ${c.kid}: ${c.face_value} gift card${c.when ? `, created ${c.when}` : ""}\n   ${c.code}`);
+  const lines = cards.map((c, i) => `${i + 1}. ${c.kid}: ${c.face_value} loot${c.when ? `, created ${c.when}` : ""}\n   ${c.code}`);
   const text = [
-    `You are deleting your LitLoot account. ${n === 1 ? "This gift card was" : `These ${n} gift cards were`} created but not redeemed yet. This email is the only copy we send, so keep it and use ${n === 1 ? "it" : "them"} from the link or code below.`,
+    `You are deleting your LitLoot account. ${n === 1 ? "This loot (a digital gift card) was" : `These ${n} loot rewards (digital gift cards) were`} created but not redeemed yet. This email is the only copy we send, so keep it and use ${n === 1 ? "it" : "them"} from the link or code below.`,
     "",
     ...lines,
     "",
     "If you did not ask to delete your account, email admin@litloot.net right away."
   ].join("\n");
-  const html = `<p>You are deleting your LitLoot account. ${n === 1 ? "This gift card was" : `These ${n} gift cards were`} created but not redeemed yet. This email is the only copy we send, so keep it and use ${n === 1 ? "it" : "them"} from the link or code below.</p><ol>${cards
+  const html = `<p>You are deleting your LitLoot account. ${n === 1 ? "This loot (a digital gift card) was" : `These ${n} loot rewards (digital gift cards) were`} created but not redeemed yet. This email is the only copy we send, so keep it and use ${n === 1 ? "it" : "them"} from the link or code below.</p><ol>${cards
     .map((c) => {
       const code = /^https:\/\//i.test(c.code) ? `<a href="${escapeHtml(c.code)}">${escapeHtml(c.code)}</a>` : escapeHtml(c.code);
-      return `<li>${escapeHtml(c.kid)}: ${escapeHtml(c.face_value)} gift card${c.when ? `, created ${escapeHtml(c.when)}` : ""}<br>${code}</li>`;
+      return `<li>${escapeHtml(c.kid)}: ${escapeHtml(c.face_value)} loot${c.when ? `, created ${escapeHtml(c.when)}` : ""}<br>${code}</li>`;
     })
     .join("")}</ol><p>If you did not ask to delete your account, email admin@litloot.net right away.</p>`;
-  return sendEmailChecked({ to, subject: `LitLoot: your ${n === 1 ? "gift card" : `${n} gift cards`} from the account you deleted`, text, html });
+  return sendEmailChecked({ to, subject: `LitLoot: your ${n === 1 ? "loot" : `${n} loot rewards`} from the account you deleted`, text, html });
 }

@@ -10,7 +10,7 @@ export function unlockEmailText(input: { kid: string; faceValue: string; rewardT
   if (rewardType === "gift_card" || rewardType === "robux" || rewardType === "clash_royale") {
     return (
       head +
-      "We're getting the gift card ready now. It will be ready soon, and we'll email you again when it is.\n\n" +
+      "We're getting the loot (a digital gift card) ready now. It will be ready soon, and we'll email you again when it is.\n\n" +
       `See it on your dashboard:\n${dashboardUrl}`
     );
   }

@@ -42,8 +42,8 @@ export async function sendCardReadyEmail(releaseId: string): Promise<boolean> {
     const amount = Number(card.amount_cents) > 0 ? ` $${(Number(card.amount_cents) / 100).toFixed(2)}` : "";
     await sendEmail({
       to: card.email,
-      subject: `LitLoot: ${name}'s gift card is ready`,
-      text: `${name}'s${amount} gift card is ready.\n\nOpen your LitLoot dashboard to see it and send it to ${name}:\n${PARENT_DASHBOARD_URL}`
+      subject: `LitLoot: ${name}'s loot is ready`,
+      text: `${name}'s${amount} loot (a digital gift card) is ready.\n\nOpen your LitLoot dashboard to see it and send it to ${name}:\n${PARENT_DASHBOARD_URL}`
     });
     return true;
   } catch (e) {

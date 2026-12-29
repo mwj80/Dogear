@@ -79,7 +79,7 @@ export function usableForRewardsText(at: string | Date) {
   const d = new Date(at);
   const day = d.toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
   const time = d.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
-  return `You can use this money for gift card rewards starting ${day} at ${time} ET.`;
+  return `You can use this money for loot rewards starting ${day} at ${time} ET.`;
 }
 
 /** Copy shown to a kid while their gift card is held for any reason. */

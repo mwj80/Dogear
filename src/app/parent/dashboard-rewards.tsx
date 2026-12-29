@@ -33,7 +33,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                     {" · "}
                     {decodeEscapes(release.face_value)}
                     {" · "}
-                    {release.provider === "roblox" || release.provider === "clash_royale" ? "Gift card" : "Gift card"}
+                    {release.provider === "roblox" || release.provider === "clash_royale" ? "Loot" : "Loot"}
                     {" · "}
                     <span style={{ textTransform: "capitalize" }}>{release.status === "pending" || (release.status === "unmatched" && !!release.code) ? "Ready" : release.status === "held" ? "On hold" : release.status.replace(/_/g, " ")}</span>
                     {release.status === "held" ? (
@@ -41,35 +41,35 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                         {" · "}
                         <span className="muted">
                           {release.identifier === "first_review"
-                            ? "Your family's first gift card gets a quick check by LitLoot before it's sent."
+                            ? "Your family's first loot gets a quick check by LitLoot before it's sent."
                             : release.identifier === "clearing"
                               ? `New funds are clearing${release.held_until ? `; it sends after ${new Date(release.held_until).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : ""}.`
                               : release.identifier === "daily_cap"
-                                ? `Daily gift card limit (${`$${(PAYOUT_RULES.dailyPayoutCapCents / 100).toFixed(0)}`}) reached; it sends tomorrow.`
+                                ? `Daily loot limit (${`$${(PAYOUT_RULES.dailyPayoutCapCents / 100).toFixed(0)}`}) reached; it sends tomorrow.`
                                 : release.identifier === "review"
                                   ? Number(release.amount_cents ?? 0) > 0 && Number(release.amount_cents) < PAYOUT_RULES.reviewAtOrAboveCents
-                                    ? `Gift cards get a quick check by LitLoot before they're sent: every card during a family's first ${PAYOUT_RULES.newFamilyDays} days, and Visa cards during the first ${PAYOUT_RULES.visaReviewUntilFamilyDays} days.`
-                                    : `Gift cards of ${`$${(PAYOUT_RULES.reviewAtOrAboveCents / 100).toFixed(0)}`} or more get a quick check by LitLoot before they're sent.`
+                                    ? `Loot gets a quick check by LitLoot before it's sent: every card during a family's first ${PAYOUT_RULES.newFamilyDays} days, and Visa cards during the first ${PAYOUT_RULES.visaReviewUntilFamilyDays} days.`
+                                    : `Loot of ${`$${(PAYOUT_RULES.reviewAtOrAboveCents / 100).toFixed(0)}`} or more gets a quick check by LitLoot before they're sent.`
                                   : release.identifier === "weekly_cap"
-                                    ? `Weekly gift card limit reached; it sends${release.held_until ? ` after ${new Date(release.held_until).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : " later"}.`
+                                    ? `Weekly loot limit reached; it sends${release.held_until ? ` after ${new Date(release.held_until).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : " later"}.`
                                   : release.identifier === "load_review"
                                     ? "Your latest balance load is larger than usual and gets a quick check by LitLoot first; the card sends once it's approved."
                                   : release.identifier === "new_family_cap"
-                                    ? "LitLoot limits gift cards for new families each day; it sends tomorrow."
+                                    ? "LitLoot limits loot for new families each day; it sends tomorrow."
                                   : release.identifier === "site_cap"
-                                    ? "LitLoot has sent a lot of gift cards today; it sends tomorrow."
+                                    ? "LitLoot has sent a lot of loot today; it sends tomorrow."
                                     : "Being checked before it's sent."}
                         </span>
                       </>
                     ) : release.status === "ordering" ? (
                       <>
                         {" · "}
-                        <span className="muted">Still creating the gift card.</span>
+                        <span className="muted">Still creating the loot.</span>
                       </>
                     ) : release.status === "awaiting_funds" ? (
                       <>
                         {" · "}
-                        <span className="muted">Reward unlocked — needs more funds. Add funds to release the gift card.</span>
+                        <span className="muted">Reward unlocked — needs more funds. Add funds to release the loot.</span>
                       </>
                     ) : release.status === "failed" ? (
                       <>
@@ -77,19 +77,19 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                         <span className="muted">
                           {release.identifier === "needs_product"
                             ? cardChoicesFor(release).length > 0
-                              ? "This reward unlocked without a gift card choice. Pick the card to send; it costs what was already charged."
-                              : "This reward unlocked without a gift card choice, and an unlocked reward can't be edited. Email admin@litloot.net and we'll sort it out."
+                              ? "This reward unlocked without a loot choice. Pick the loot to send; it costs what was already charged."
+                              : "This reward unlocked without a loot choice, and an unlocked reward can't be edited. Email admin@litloot.net and we'll sort it out."
                             : release.identifier === "product_chosen"
-                              ? "Gift card chosen. Press Retry to create it."
+                              ? "Loot chosen. Press Retry to create it."
                             : release.identifier === "needs_email"
-                              ? "A parent email is needed before the gift card can be created."
-                              : "Gift card couldn't be created, retry"}
+                              ? "A parent email is needed before the loot can be created."
+                              : "Loot couldn't be created, retry"}
                         </span>
                         {" "}
                         {release.identifier === "needs_product" ? (
                           cardChoicesFor(release).length > 0 ? (
                             <form action={chooseFailedCard.bind(null, release.id)} style={{ display: "inline" }}>
-                              <select name="curated_id" aria-label="Gift card" defaultValue={cardChoicesFor(release)[0].id}>
+                              <select name="curated_id" aria-label="Loot" defaultValue={cardChoicesFor(release)[0].id}>
                                 {cardChoicesFor(release).map((o) => (
                                   <option key={o.id} value={o.id}>{o.label}</option>
                                 ))}
@@ -109,7 +109,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                                 <summary className="btn secondary btn-sm">Return to balance</summary>
                                 <form action={returnReleaseToBalance.bind(null, release.id)} style={{ marginTop: "0.35rem" }}>
                                   <span className="muted">
-                                    Cancel this gift card and put {money(Math.max(0, Number(release.return_cents)))} back in your balance? This can&apos;t be undone.
+                                    Cancel this loot and put {money(Math.max(0, Number(release.return_cents)))} back in your balance? This can&apos;t be undone.
                                   </span>
                                   {" "}
                                   <button type="submit" className="btn btn-sm">Yes, return {money(Math.max(0, Number(release.return_cents)))}</button>

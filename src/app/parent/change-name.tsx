@@ -23,7 +23,7 @@ export function ChangeName({ current }: { current: string }) {
       <button type="submit" className="btn secondary">Save</button>
       </div>
       <p id="parent-name-help" className="muted" style={{ fontSize: "0.85rem", margin: "0.35rem 0 0" }}>
-        Shown on gift card orders. Use your own name, not your child&apos;s.
+        Shown on loot orders. Use your own name, not your child&apos;s.
       </p>
     </form>
   );

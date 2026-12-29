@@ -56,7 +56,7 @@ export default function CopyCode({ code }: { code: string }) {
           type="button"
           className="btn secondary btn-sm"
           onClick={open}
-          title="Open the gift-card page"
+          title="Open the loot page"
         >
           Open
         </button>

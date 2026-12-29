@@ -110,9 +110,9 @@ export function copyHelpText(releases: { code?: string | null; status: string }[
   const shown = releases.filter((r) => r.code && !["held", "ordering", "awaiting_funds", "failed"].includes(r.status));
   const links = shown.some((r) => /^https?:\/\//i.test(String(r.code)));
   const codes = shown.some((r) => !/^https?:\/\//i.test(String(r.code)));
-  if (links && !codes) return "Copy Link copies the link. Open opens the gift-card page.";
+  if (links && !codes) return "Copy Link copies the link. Open opens the loot page.";
   if (codes && !links) return "Copy Code copies the code.";
-  return "Copy Link copies the link and Copy Code copies the code. Open opens the gift-card page when there is a link.";
+  return "Copy Link copies the link and Copy Code copies the code. Open opens the loot page when there is a link.";
 }
 
 // P469 (Matt, Dec 14): friendly reward status labels instead of the raw status words.

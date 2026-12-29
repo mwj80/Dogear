@@ -408,7 +408,7 @@ export async function updateReward(formData: FormData) {
     const existing = await db`SELECT criteria_json FROM rewards WHERE id = ${rewardId}::uuid LIMIT 1`;
     const json = (existing[0] as { criteria_json?: unknown } | undefined)?.criteria_json;
     const parsed = typeof json === "string" ? JSON.parse(json || "{}") : (json || {});
-    if (!parsed.tremendous_product_id) failEdit("Choose a gift card");
+    if (!parsed.tremendous_product_id) failEdit("Choose loot");
   }
 
   // P92: an edit cannot turn a paid reward into an instant or tiny one.

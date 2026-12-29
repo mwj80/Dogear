@@ -24,11 +24,11 @@ export type ReturnResult =
   | { ok: false; reason: "not_found" | "frozen" | "not_failed" | "order_exists" | "check_failed" };
 
 export const RETURN_MESSAGES: Record<Exclude<ReturnResult, { ok: true }>["reason"], string> = {
-  not_found: "We couldn't find that gift card. Refresh the page and try again.",
-  frozen: "Your account is paused, so this gift card can't be returned right now. Email admin@litloot.net for help.",
-  not_failed: "This gift card is no longer waiting for a retry, so it can't be returned to your balance. Refresh the page to see where it is.",
-  order_exists: "This gift card was already created by our gift card provider, so it can't be returned to your balance. Refresh the page in a minute to see it.",
-  check_failed: "We couldn't check with our gift card provider just now, so nothing was changed. Try again in a few minutes."
+  not_found: "We couldn't find that loot. Refresh the page and try again.",
+  frozen: "Your account is paused, so this loot can't be returned right now. Email admin@litloot.net for help.",
+  not_failed: "This loot is no longer waiting for a retry, so it can't be returned to your balance. Refresh the page to see where it is.",
+  order_exists: "This loot was already created by our loot provider, so it can't be returned to your balance. Refresh the page in a minute to see it.",
+  check_failed: "We couldn't check with our loot provider just now, so nothing was changed. Try again in a few minutes."
 };
 
 function adminEmails() {

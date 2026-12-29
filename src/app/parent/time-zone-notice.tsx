@@ -36,7 +36,7 @@ export function TimeZoneNotice({ zones, changeAllowedOn = null }: { zones: strin
         </form>
       )}
       <p className="muted" style={{ margin: "0.4rem 0 0", fontSize: "0.85rem" }}>
-        Days already read stay as they were. Gift card daily limits still use New York time.
+        Days already read stay as they were. Loot daily limits still use New York time.
       </p>
     </div>
   );

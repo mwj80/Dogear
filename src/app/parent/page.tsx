@@ -114,7 +114,7 @@ export default async function ParentPage({
         // P546 (Matt, Dec 15): display only. A large payment waiting for LitLoot's review (load_review = 'pending',
         // set when it was recorded) said nothing about the wait; it now says so. No money rule reads this.
         if (fundsAdded > 0 && loaded[0]?.in_review === true) {
-          fundsUsableText = "This payment is larger than usual, so LitLoot gives it a quick check first. Gift cards it pays for send once it's approved.";
+          fundsUsableText = "This payment is larger than usual, so LitLoot gives it a quick check first. Loot it pays for sends once it's approved.";
         }
       } catch {
         fundsAdded = 0;
@@ -338,10 +338,10 @@ export default async function ParentPage({
       const reason =
         release.identifier === "needs_product"
           ? cardChoicesFor(release).length > 0
-            ? "pick the gift card to send"
-            : "unlocked without a gift card; email admin@litloot.net"
+            ? "pick the loot to send"
+            : "unlocked without loot; email admin@litloot.net"
           : release.identifier === "product_chosen"
-            ? "gift card chosen; press Retry to create it"
+            ? "loot chosen; press Retry to create it"
           : release.identifier === "needs_email"
             ? "needs a parent email"
             : "couldn't be created; retry it or return it to your balance";
@@ -409,7 +409,7 @@ export default async function ParentPage({
       <FundsBanner cents={fundsAdded} held={frozen} usableText={fundsUsableText} />
       {returnedCents != null && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
-          <p className="unlocked" role="status" style={{ margin: 0 }}>{money(returnedCents)} returned to your balance. The gift card was canceled.</p>
+          <p className="unlocked" role="status" style={{ margin: 0 }}>{money(returnedCents)} returned to your balance. The loot was canceled.</p>
         </div>
       )}
       {/* P462 (Matt, Dec 14): confirmation after saving the family time zone. */}

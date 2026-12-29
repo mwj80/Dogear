@@ -17,9 +17,9 @@ import { removeRobloxPerksBefore, robloxPerksEnabled } from "@/lib/roblox-perks"
 import { classIdsOfKids, endClassBooksForClasses } from "@/lib/assignment-books";
 
 const KID_HAS_GIFT_CARDS_MESSAGE =
-  "This kid can't be removed because they have gift card history. Contact support if you need help.";
+  "This kid can't be removed because they have loot history. Contact support if you need help.";
 const TEEN_HAS_GIFT_CARDS_MESSAGE =
-  "This teen can't be unlinked because they have gift card history. Contact support if you need help.";
+  "This teen can't be unlinked because they have loot history. Contact support if you need help.";
 
 async function householdOfUser() {
   const { userId } = await auth();
