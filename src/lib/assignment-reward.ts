@@ -1,6 +1,7 @@
 // P591: a parent can start a reward from a school assignment. The link copies the assignment as it is now;
 // the saved reward is independent, and later edits by the teacher do not change it.
 import { parseRewardFormDefaults, type RewardFormValues } from "@/lib/reward-form-state";
+import { MAX_GOAL_PAGES } from "@/lib/goal-pages";
 
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => Array.isArray(v) ? v[0] : v;
@@ -37,6 +38,13 @@ export function assignmentRewardDefaults(p: Params, kids: { id: string }[]): Par
   if (goal === "reach" && parsed.pages && Number(parsed.pages) >= 1) {
     out.goal = "reach";
     out.pages = parsed.pages;
+  } else if (goal === "reach") {
+    // P592: teachers can assign up to 10,000 pages. Ask the parent to enter a goal a reward can use.
+    const raw = String(one(p.pages) ?? "").trim();
+    if (/^\d+$/.test(raw) && Number(raw) > MAX_GOAL_PAGES) {
+      out.goal = "reach";
+      out.pages = "";
+    }
   }
   return out;
 }

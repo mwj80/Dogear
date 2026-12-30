@@ -223,6 +223,7 @@ export default async function RewardAdminPage({
               error={createError}
               defaults={fromAssignment ? assignmentDefaults : formDefaults}
               fromAssignment={fromAssignment}
+              assignmentPagesOverLimit={fromAssignment && assignmentDefaults.goal === "reach" && assignmentDefaults.pages === ""}
             />
           </>
         )}

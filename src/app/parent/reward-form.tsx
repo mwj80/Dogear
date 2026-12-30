@@ -12,7 +12,7 @@ import type { RewardFormValues } from "@/lib/reward-form-state";
 type Kid = { id: string; display_name: string };
 type Book = { id: string; title: string };
 
-export default function RewardForm({ kids, shelves = {}, markup = 1.2, availableCents = 0, allocatedCents = 0, error = "", defaults = {}, fromAssignment = false }: { kids: Kid[]; books: Book[]; shelves?: Record<string, Book[]>; markup?: number; availableCents?: number; allocatedCents?: number; error?: string; defaults?: Partial<RewardFormValues>; fromAssignment?: boolean }) {
+export default function RewardForm({ kids, shelves = {}, markup = 1.2, availableCents = 0, allocatedCents = 0, error = "", defaults = {}, fromAssignment = false, assignmentPagesOverLimit = false }: { kids: Kid[]; books: Book[]; shelves?: Record<string, Book[]>; markup?: number; availableCents?: number; allocatedCents?: number; error?: string; defaults?: Partial<RewardFormValues>; fromAssignment?: boolean; assignmentPagesOverLimit?: boolean }) {
   // P99: after a failed save the page remounts this form (new key) with the parent's choices as defaults.
   const startKid = kids.some((k) => k.id === defaults.kid) ? (defaults.kid as string) : kids[0]?.id ?? "";
   const startScope = defaults.scope ?? "book";
@@ -176,6 +176,11 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
               ? "Pages each day"
               : "How many pages"}
           <input name="pages" type="number" min="1" max={MAX_GOAL_PAGES} step="1" defaultValue={defaults.pages ?? "10"} required />
+          {assignmentPagesOverLimit && (
+            <span className="warning" style={{ display: "block", marginTop: "0.5rem" }}>
+              This assignment asks for more than {MAX_GOAL_PAGES.toLocaleString("en-US")} goal pages, the most a reward can use. Enter a page goal.
+            </span>
+          )}
           <span className="muted" style={{ display: "block", marginTop: "0.25rem" }}>{GOAL_PAGES_NOTE}</span>
         </label>
       )}
