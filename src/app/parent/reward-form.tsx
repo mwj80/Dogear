@@ -12,7 +12,7 @@ import type { RewardFormValues } from "@/lib/reward-form-state";
 type Kid = { id: string; display_name: string };
 type Book = { id: string; title: string };
 
-export default function RewardForm({ kids, shelves = {}, markup = 1.2, availableCents = 0, allocatedCents = 0, error = "", defaults = {} }: { kids: Kid[]; books: Book[]; shelves?: Record<string, Book[]>; markup?: number; availableCents?: number; allocatedCents?: number; error?: string; defaults?: Partial<RewardFormValues> }) {
+export default function RewardForm({ kids, shelves = {}, markup = 1.2, availableCents = 0, allocatedCents = 0, error = "", defaults = {}, fromAssignment = false }: { kids: Kid[]; books: Book[]; shelves?: Record<string, Book[]>; markup?: number; availableCents?: number; allocatedCents?: number; error?: string; defaults?: Partial<RewardFormValues>; fromAssignment?: boolean }) {
   // P99: after a failed save the page remounts this form (new key) with the parent's choices as defaults.
   const startKid = kids.some((k) => k.id === defaults.kid) ? (defaults.kid as string) : kids[0]?.id ?? "";
   const startScope = defaults.scope ?? "book";
@@ -32,6 +32,9 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
   }, [error]);
   const shelf = shelves[childId] ?? [];
   const shelfEmpty = scope === "book" && shelf.length === 0;
+  // P591: never silently substitute a different book when the assigned book isn't on this kid's shelf.
+  const assignedBookMissing =
+    fromAssignment && childId === defaults.kid && !!defaults.book && !shelf.some((b) => b.id === defaults.book);
 
   const goals = useMemo(
     () =>
@@ -134,7 +137,18 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
         ) : (
           <label>
             Book
-            <select name="book_id" required defaultValue={shelf.some((b) => b.id === defaults.book) ? defaults.book : undefined}>
+            {assignedBookMissing && (
+              <span className="muted" style={{ display: "block", marginBottom: "0.25rem" }}>
+                The book for this assignment isn&apos;t on this kid&apos;s shelf yet. Choose another book, or choose Any book.
+              </span>
+            )}
+            <select
+              key={fromAssignment ? childId : undefined}
+              name="book_id"
+              required
+              defaultValue={shelf.some((b) => b.id === defaults.book) ? defaults.book : assignedBookMissing ? "" : undefined}
+            >
+              {assignedBookMissing && <option value="" disabled>Choose a book</option>}
               {shelf.map((book) => (
                 <option key={book.id} value={book.id}>
                   {book.title}

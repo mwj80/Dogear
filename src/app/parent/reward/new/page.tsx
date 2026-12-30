@@ -10,6 +10,7 @@ import RewardEditor from "../../reward-editor";
 import { pagesText } from "@/lib/goal-pages";
 import { ensurePageLog } from "@/lib/page-log";
 import { parseRewardEditDefaults, parseRewardFormDefaults } from "@/lib/reward-form-state";
+import { assignmentRewardDefaults } from "@/lib/assignment-reward";
 import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
 import { criteriaLabel, decodeEscapes } from "@/lib/reward-text";
@@ -174,6 +175,9 @@ export default async function RewardAdminPage({
   } catch {
     clearingText = null;
   }
+  // P591: errors from a failed save restore the parent's own choices; otherwise an assignment link can prefill the form.
+  const assignmentDefaults = fromCreate ? {} : assignmentRewardDefaults(params, kids);
+  const fromAssignment = !!assignmentDefaults.kid;
   const filtered = statusFilter === "all" ? rewards : rewards.filter((r) => r.status === statusFilter);
   // P441: group by the kid's id, not the name, so two kids in the family with the same name each get
   // their own heading and their rewards are not mixed together (same idea as P363/P364 for classes).
@@ -209,7 +213,7 @@ export default async function RewardAdminPage({
           <>
             {clearingText && <p className="muted" style={{ fontSize: "0.85rem" }}>{clearingText}</p>}
             <RewardForm
-              key={createError ? `err-${String(params.n ?? "")}` : "new"}
+              key={createError ? `err-${String(params.n ?? "")}` : fromAssignment ? JSON.stringify(assignmentDefaults) : "new"}
               kids={kids}
               books={books}
               shelves={shelves}
@@ -217,7 +221,8 @@ export default async function RewardAdminPage({
               availableCents={availableCents}
               allocatedCents={allocatedCents}
               error={createError}
-              defaults={formDefaults}
+              defaults={fromAssignment ? assignmentDefaults : formDefaults}
+              fromAssignment={fromAssignment}
             />
           </>
         )}

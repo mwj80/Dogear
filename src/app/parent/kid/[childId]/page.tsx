@@ -18,6 +18,7 @@ import { shownError } from "@/lib/form-error";
 import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
 import { dueLabel } from "@/lib/due-label";
 import { decodeEscapes } from "@/lib/reward-text";
+import { AssignmentRewardLink } from "../../assignment-reward-link";
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
@@ -391,9 +392,15 @@ export default async function KidProgressPage({
                       <li
                         key={`${assignment.class_name}-${assignment.title}-${i}`}
                         className={done ? "unlocked" : overdue ? "overdue" : ""}
+                        style={{ padding: "0.5rem 0" }}
                       >
-                        {assignment.title} · {assignment.book_title}
-                        {due ? ` · ${due}` : ""} — {done ? "done" : shown}
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem 1rem" }}>
+                          <span style={{ flex: "1 1 16rem", overflowWrap: "anywhere" }}>
+                            {assignment.title} · {assignment.book_title}
+                            {due ? ` · ${due}` : ""} — {done ? "done" : shown}
+                          </span>
+                          <AssignmentRewardLink childId={kid.id} assignment={assignment} />
+                        </div>
                       </li>
                     );
                   })}

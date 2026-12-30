@@ -1,5 +1,6 @@
 // P552: the Kids section of the parent dashboard, moved as-is from page.tsx.
 import Link from "next/link";
+import { AssignmentRewardLink } from "./assignment-reward-link";
 import { parentDailyLimitMessage } from "@/lib/daily-unlock-wait";
 import { countText, dailyGoalPages } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
@@ -181,7 +182,10 @@ export function DashboardKids({ classes, days, dbError, dueToday, enrolledClasse
                                       className={done ? "unlocked" : overdue ? "overdue" : ""}
                                       style={{ marginBottom: "0.5rem" }}
                                     >
-                                      <div>{item.title} · {item.book_title}{due ? ` · ${due}` : ""}</div>
+                                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem 1rem" }}>
+                                        <span style={{ flex: "1 1 16rem", overflowWrap: "anywhere" }}>{item.title} · {item.book_title}{due ? ` · ${due}` : ""}</span>
+                                        <AssignmentRewardLink childId={kid.id} assignment={item} />
+                                      </div>
                                       <div style={{ fontSize: "0.85rem", marginTop: "0.15rem" }}>
                                         {done ? "done" : shown}
                                       </div>
