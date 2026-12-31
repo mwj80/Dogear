@@ -838,3 +838,10 @@ main:has(> .reader-shell:not(.reader-focus)) > p {
 @media (min-width: 700px) {
   .goal-cheer { bottom: 10rem; }
 }
+
+/* P594: kid shop genre sections, "Show all", and the catalog note under the books. */
+.shop-section h2 { margin-top: 1.25rem; }
+.shop-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; padding: 0 0.25rem; }
+.shop-note { margin-top: 1.25rem; font-size: 0.9rem; text-align: center; }
+[data-shop-book][hidden], [data-shop-section][hidden] { display: none !important; }
+.shop-more > summary[hidden] { display: none !important; }

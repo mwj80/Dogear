@@ -19,6 +19,10 @@ import { clip, oneLine } from "@/lib/form-text";
 import { FILTERED_SHOP_SLUGS, kidIsUnder13, kidShopNote, shopGenres } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
 import { moneyText } from "@/lib/book-pricing";
+import { ShopFilter } from "./shop-filter";
+
+// P594: display only. How many books a genre section shows before "Show all".
+const SHOP_SECTION_PREVIEW = 4;
 
 function money(cents: number) {
   // P449: a negative family balance was written $-12.50 here; show it as -$12.50, like the parent pages (P390/P445).
@@ -149,6 +153,48 @@ export default async function KidShopPage({
   `) as { slug: string; title: string; author: string }[];
   const freshCatalog = freshCatalogHits(relevantCatalogHits(catalogResult.hits, q), knownRows);
 
+  const renderBook = (book: (typeof books)[number]) => {
+          const canAfford = !status.frozen && (freeNow || balance >= SHOP_BOOK_PRICE_CENTS);
+          const meta = { cover: book.cover_url || coverAndTeaserForSlug(book.slug).cover, teaser: book.teaser || coverAndTeaserForSlug(book.slug).teaser };
+          const seriesLabel = book.series
+            ? `${book.series}${book.series_number ? ` #${book.series_number}` : ""}`
+            : null;
+          return (
+            <div key={book.id} className="card" data-shop-book="" data-shop-text={book.title + " " + book.author} style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
+              {meta.cover && (
+<CoverTile src={meta.cover} title={book.title} />
+              )}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {seriesLabel && (
+                  <p className="muted" style={{ margin: "0 0 0.15rem", fontSize: "0.8rem", fontWeight: 600 }}>
+                    {seriesLabel}
+                  </p>
+                )}
+                <p style={{ margin: "0 0 0.2rem" }}>
+                  <strong>{book.title}</strong> — {book.author}
+                  {book.genre ? ` · ${book.genre}` : ""}
+                </p>
+                {meta.teaser && (
+                  <p className="muted" style={{ margin: "0 0 0.35rem", fontSize: "0.9rem" }}>{meta.teaser}</p>
+                )}
+                <p className="muted" style={{ margin: "0 0 0.5rem" }}>{freeNow ? "Free" : priceText}</p>
+                {canAfford ? (
+                  <form action={addOrBuyBook}>
+                    <input type="hidden" name="child_id" value={kid.id} />
+                    <input type="hidden" name="book_id" value={book.id} />
+                    <input type="hidden" name="by" value="self" />
+                    <SubmitButton pendingLabel={freeNow ? "Adding…" : "Buying…"}>
+                      {freeNow ? "Get it free" : `Buy for ${priceText}`}
+                    </SubmitButton>
+                  </form>
+                ) : (
+                  <p className="muted">{status.frozen ? "Books can't be bought right now. Ask your parent." : "Not enough balance."}</p>
+                )}
+              </div>
+            </div>
+          );
+  };
+
   return (
     <main>
       <header className="top">
@@ -189,12 +235,6 @@ export default async function KidShopPage({
         )}
       </form>
 
-      {shopNote && (
-        <div className="card">
-          <p className="muted">{shopNote}</p>
-        </div>
-      )}
-
       {catalogResult.error && books.length === 0 && freshCatalog.length === 0 && (
         <div className="card">
           <p className="muted">{catalogResult.error}</p>
@@ -215,48 +255,22 @@ export default async function KidShopPage({
         </div>
       ) : (
         <>
-        {books.length > 0 && <h2>In the shop</h2>}
-        {books.map((book) => {
-          const canAfford = !status.frozen && (freeNow || balance >= SHOP_BOOK_PRICE_CENTS);
-          const meta = { cover: book.cover_url || coverAndTeaserForSlug(book.slug).cover, teaser: book.teaser || coverAndTeaserForSlug(book.slug).teaser };
-          const seriesLabel = book.series
-            ? `${book.series}${book.series_number ? ` #${book.series_number}` : ""}`
-            : null;
-          return (
-            <div key={book.id} className="card" style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
-              {meta.cover && (
-<CoverTile src={meta.cover} title={book.title} />
-              )}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                {seriesLabel && (
-                  <p className="muted" style={{ margin: "0 0 0.15rem", fontSize: "0.8rem", fontWeight: 600 }}>
-                    {seriesLabel}
-                  </p>
-                )}
-                <p style={{ margin: "0 0 0.2rem" }}>
-                  <strong>{book.title}</strong> — {book.author}
-                  {book.genre ? ` · ${book.genre}` : ""}
-                </p>
-                {meta.teaser && (
-                  <p className="muted" style={{ margin: "0 0 0.35rem", fontSize: "0.9rem" }}>{meta.teaser}</p>
-                )}
-                <p className="muted" style={{ margin: "0 0 0.5rem" }}>{freeNow ? "Free" : priceText}</p>
-                {canAfford ? (
-                  <form action={addOrBuyBook}>
-                    <input type="hidden" name="child_id" value={kid.id} />
-                    <input type="hidden" name="book_id" value={book.id} />
-                    <input type="hidden" name="by" value="self" />
-                    <SubmitButton pendingLabel={freeNow ? "Adding…" : "Buying…"}>
-                      {freeNow ? "Get it free" : `Buy for ${priceText}`}
-                    </SubmitButton>
-                  </form>
-                ) : (
-                  <p className="muted">{status.frozen ? "Books can't be bought right now. Ask your parent." : "Not enough balance."}</p>
-                )}
-              </div>
-            </div>
-          );
-        })}
+        {/* P594: display only. Books grouped by genre, a few per section with "Show all", filtered
+            client-side by the search box above. The cards, prices and purchase forms are unchanged. */}
+        <ShopFilter>
+        {shopSections(books).map((section) => (
+        <section key={section.name} className="shop-section" data-shop-section="">
+        <h2>{section.name}</h2>
+        {section.books.slice(0, SHOP_SECTION_PREVIEW).map((book) => renderBook(book))}
+        {section.books.length > SHOP_SECTION_PREVIEW && (
+          <details className="shop-more">
+            <summary>Show all {section.books.length} {section.name} books</summary>
+            {section.books.slice(SHOP_SECTION_PREVIEW).map((book) => renderBook(book))}
+          </details>
+        )}
+        </section>
+        ))}
+        </ShopFilter>
         </>
       )}
 
@@ -290,6 +304,23 @@ export default async function KidShopPage({
           ))}
         </>
       )}
+      {/* P594: the note about full catalog search now sits below the books, so the books come first. */}
+      {shopNote && (
+        <p className="muted shop-note" data-shop-note="">{shopNote}</p>
+      )}
     </main>
   );
+}
+
+/** P594: display only. Group the listed books by genre (A to Z), keeping each genre's existing order; no genre goes last. */
+function shopSections<T extends { genre: string }>(books: T[]): { name: string; books: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const b of books) {
+    const name = (b.genre || "").trim() || "More books";
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name)!.push(b);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === "More books" ? 1 : b === "More books" ? -1 : a.localeCompare(b)))
+    .map(([name, list]) => ({ name, books: list }));
 }
