@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { SignOutNow } from "./sign-out-now";
+import { BackLink } from "@/app/back-link";
 
 export const metadata = { title: "Account deleted", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -41,6 +41,9 @@ export default async function AccountDeletedPage(props: {
   const refunded = refundedCentsFromParam((await searchParams)?.refunded);
   return (
     <main className="center">
+      <header className="top">
+        <BackLink href="/" place="LitLoot" />
+      </header>
       <div className="card" style={{ maxWidth: 420, textAlign: "center" }}>
         <h1>Account deleted</h1>
         <p>This LitLoot account has been deleted, and you are signed out.</p>
@@ -49,9 +52,6 @@ export default async function AccountDeletedPage(props: {
             Your leftover balance of ${(refunded / 100).toFixed(2)} is being refunded to your card. It can take 5–10 business days to appear.
           </p>
         )}
-        <p>
-          <Link href="/">Back to LitLoot</Link>
-        </p>
         {stale && <SignOutNow />}
       </div>
     </main>

@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { publicPageMetadata } from "@/lib/page-meta";
+import { BackLink } from "@/app/back-link";
 
 export const metadata = publicPageMetadata("/support", "Support");
 
@@ -7,7 +7,7 @@ export default function SupportPage() {
   return (
     <main>
       <header className="top">
-        <Link href="/">Home</Link>
+        <BackLink href="/" place="LitLoot" />
       </header>
       <h1>Support</h1>
       <div className="card">

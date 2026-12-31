@@ -20,6 +20,7 @@ import { FILTERED_SHOP_SLUGS, kidIsUnder13, kidShopNote, shopGenres } from "@/li
 import { requestFromApp } from "@/lib/nine-plus-server";
 import { moneyText } from "@/lib/book-pricing";
 import { ShopFilter } from "./shop-filter";
+import { BackLink } from "@/app/back-link";
 
 // P594: display only. How many books a genre section shows before "Show all".
 const SHOP_SECTION_PREVIEW = 4;
@@ -94,7 +95,7 @@ export default async function KidShopPage({
     return (
       <main>
         <header className="top">
-          <Link href={`/kid/${kid.id}`}>Back</Link>
+          <BackLink href={`/kid/${kid.id}`} place="Kid Home" />
         </header>
         <h1>Shop for books</h1>
         <p>You don’t have permission to buy books. Ask a parent.</p>
@@ -198,7 +199,7 @@ export default async function KidShopPage({
   return (
     <main>
       <header className="top">
-        <Link href={`/kid/${kid.id}`}>Back</Link>
+        <BackLink href={`/kid/${kid.id}`} place="Kid Home" />
       </header>
       <h1>Shop for books</h1>
       <p>Available balance: {money(balance)}{freeNow ? ` · your family has ${freeLeftText(status.freeLeft)}` : ""}</p>

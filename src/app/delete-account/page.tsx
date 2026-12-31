@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { publicPageMetadata } from "@/lib/page-meta";
+import { BackLink } from "@/app/back-link";
 
 export const metadata = publicPageMetadata("/delete-account", "Delete account");
 
@@ -14,7 +15,7 @@ export default async function DeleteAccountPage({
   return (
     <main>
       <header className="top">
-        <Link href="/">Home</Link>
+        <BackLink href="/" place="LitLoot" />
       </header>
       <h1>Delete account</h1>
       <div className="card">

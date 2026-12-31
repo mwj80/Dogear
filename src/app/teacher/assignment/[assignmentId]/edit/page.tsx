@@ -88,7 +88,7 @@ export default async function EditAssignmentPage({
 
   return (
     <main>
-      <TeacherHeader dual={teacher.dual} />
+      <TeacherHeader dual={teacher.dual} back />
       {saved && !formError && (
         <div className="card" style={{ borderColor: "#2e7d32" }}>
           <p className="unlocked" role="status">Assignment saved.</p>

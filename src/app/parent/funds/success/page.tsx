@@ -1,5 +1,4 @@
 import { TabTitle } from "@/app/tab-title";
-import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { stripe } from "@/lib/stripe";
@@ -8,6 +7,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { creditStripeSession } from "@/lib/credit-stripe";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { claimAttempts } from "@/lib/rate-limit";
+import { BackLink } from "@/app/back-link";
 
 const CHECKOUT_SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9]{10,200}$/;
 const SUCCESS_LOOKUPS_PER_HOUR = 30;
@@ -16,8 +16,10 @@ function NotCompleted() {
   return (
     <main>
       <TabTitle title="Payment not completed" />
+      <header className="top">
+        <BackLink href="/parent/funds" place="Add funds" />
+      </header>
       <h1>Payment not completed</h1>
-      <p><Link href="/parent/funds">Back to Add funds</Link></p>
     </main>
   );
 }
@@ -62,8 +64,10 @@ export default async function FundsSuccessPage({
     return (
       <main>
         <TabTitle title="Could not apply funds" />
+        <header className="top">
+          <BackLink href="/parent/funds" place="Add funds" />
+        </header>
         <h1>Could not apply funds</h1>
-        <p><Link href="/parent/funds">Back to Add funds</Link></p>
       </main>
     );
   }

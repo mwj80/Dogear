@@ -12,7 +12,7 @@ export async function GET() {
   if (session && isUuid(session)) {
     const rows = await sql()`SELECT 1 FROM children WHERE id = ${session}::uuid LIMIT 1`;
     if (rows[0]) {
-      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Sign out</title></head><body style="font-family:system-ui,sans-serif;max-width:28rem;margin:4rem auto;padding:0 1rem"><h1>Sign out?</h1><form method="post" action="/kid/sign-in/clear"><button type="submit" style="font-size:1.1rem;padding:.6rem 1.2rem">Sign out</button></form><p><a href="/kid/${session}">Go back</a></p></body></html>`;
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Sign out</title></head><body style="font-family:system-ui,sans-serif;max-width:28rem;margin:4rem auto;padding:0 1rem"><p><a href="/kid/${session}" style="display:inline-flex;align-items:center;min-height:44px">← Back to Kid Home</a></p><h1>Sign out?</h1><form method="post" action="/kid/sign-in/clear"><button type="submit" style="font-size:1.1rem;padding:.6rem 1.2rem">Sign out</button></form></body></html>`;
       return new Response(html, {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }
       });

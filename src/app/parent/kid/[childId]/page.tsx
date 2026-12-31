@@ -19,6 +19,7 @@ import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "
 import { dueLabel } from "@/lib/due-label";
 import { decodeEscapes } from "@/lib/reward-text";
 import { AssignmentRewardLink } from "../../assignment-reward-link";
+import { BackLink } from "@/app/back-link";
 
 const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
@@ -335,7 +336,7 @@ export default async function KidProgressPage({
   return (
     <main>
       <header className="top">
-        <Link href="/parent">Back to parent</Link>
+        <BackLink href="/parent" place="parent" />
         <Link href={`/kid/${kid.id}`}>See kid view</Link>
         {dual && <Link href="/teacher">Teacher</Link>}
       </header>

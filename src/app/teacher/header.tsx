@@ -1,15 +1,21 @@
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
+import { BackLink } from "@/app/back-link";
 
 export function TeacherHeader({
-  dual = false
+  dual = false,
+  back = false
 }: {
   dual?: boolean;
+  /** P595: teacher subpages go back to the teacher page. */
+  back?: boolean;
 }) {
   return (
     <header className="top">
-      {dual ? (
-        <Link href="/parent">Back to parent</Link>
+      {back ? (
+        <BackLink href="/teacher" place="teacher" />
+      ) : dual ? (
+        <BackLink href="/parent" place="parent" />
       ) : (
         <Link href="/teacher">Teacher</Link>
       )}

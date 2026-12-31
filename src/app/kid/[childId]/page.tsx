@@ -32,6 +32,7 @@ import { kidIsUnder13 } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
 import { KidRewards } from "./kid-rewards";
 import type { KidLogRow, KidProgressRow, KidRewardRow, KidAssignmentRow, KidRow } from "./kid-home-types";
+import { BackLink } from "@/app/back-link";
 
 const LINK_COOKIE = "lit_link"; // set by createLinkCode
 
@@ -357,7 +358,7 @@ export default async function KidHomePage({
             </form>
           </>
         ) : (
-          <Link href="/parent">Back to parent</Link>
+          <BackLink href="/parent" place="parent" />
         )}
       </header>
       <h1 style={{ color: "var(--ink)", display: "flex", alignItems: "center", gap: "0.6rem" }}>

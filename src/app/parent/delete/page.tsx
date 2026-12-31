@@ -1,6 +1,5 @@
 export const metadata = { title: "Delete account" };
 
-import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { ensureHousehold } from "@/lib/ensure-household";
@@ -10,6 +9,7 @@ import { sql } from "@/lib/db";
 import { deleteAccount } from "./actions";
 import { DeleteForm } from "@/app/delete-form";
 import { moneyText } from "@/lib/book-pricing";
+import { BackLink } from "@/app/back-link";
 
 function money(cents: number) {
   // P445: a negative balance was written $-12.50 here; show it as -$12.50, like the parent dashboard and Add Funds page (P390).
@@ -49,7 +49,7 @@ export default async function DeleteAccountPage({
   return (
     <main style={{ maxWidth: 480, margin: "2rem auto", padding: "0 1rem" }}>
       <header className="top">
-        <Link href="/parent">Back to dashboard</Link>
+        <BackLink href="/parent" place="parent" />
       </header>
       <h1>Delete account</h1>
       <p>

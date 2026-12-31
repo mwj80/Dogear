@@ -134,7 +134,7 @@ export default async function TeacherKidPage({
 
   return (
     <main>
-      <TeacherHeader dual={teacher.dual} />
+      <TeacherHeader dual={teacher.dual} back />
       <h1 style={{ color: "var(--ink)" }}>
         {kid.display_name}
       </h1>

@@ -63,7 +63,7 @@ export default async function AssignPage({
 
   return (
     <main>
-      <TeacherHeader dual={teacher.dual} />
+      <TeacherHeader dual={teacher.dual} back />
       {formError && <div className="warning" role="alert">{formError}</div>}
       <TabTitle title={`Assign to ${klass.name}`} />
       <h1>Assign to {klass.name}</h1>

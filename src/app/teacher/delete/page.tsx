@@ -28,7 +28,7 @@ export default async function TeacherDeletePage({
 
   return (
     <main style={{ maxWidth: 480, margin: "2rem auto", padding: "0 1rem" }}>
-      <TeacherHeader dual={teacher.dual} />
+      <TeacherHeader dual={teacher.dual} back />
       <h1>Delete account</h1>
       <p>
         Deleting permanently removes your teacher account: your {counts.classes} class{counts.classes === 1 ? "" : "es"} and join codes, your {counts.assignments} assignment{counts.assignments === 1 ? "" : "s"}, and your sign-in. It cannot be undone.

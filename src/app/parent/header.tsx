@@ -3,6 +3,7 @@ import { UserButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { isLegacyDual } from "@/lib/teacher-access";
 import { sql } from "@/lib/db";
+import { BackLink } from "@/app/back-link";
 
 export async function ParentHeader({
   isTeacher,
@@ -26,7 +27,7 @@ export async function ParentHeader({
   return (
     <header className="top">
       {back ? (
-        <Link href="/parent">Back to parent</Link>
+        <BackLink href="/parent" place="parent" />
       ) : (
         <Link href="/">✨ LitLoot</Link>
       )}

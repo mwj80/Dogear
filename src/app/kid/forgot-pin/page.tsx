@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { SubmitButton } from "@/app/submit-button";
 import { resetPinWithCode } from "./actions";
+import { BackLink } from "@/app/back-link";
 
 export const metadata = { title: "Forgot PIN" };
 
@@ -26,7 +26,7 @@ export default async function ForgotPinPage({
   return (
     <main className="narrow">
       <header className="top">
-        <Link href="/kid/sign-in">Back to kid sign in</Link>
+        <BackLink href="/kid/sign-in" place="kid sign in" />
       </header>
       <h1>Forgot your PIN?</h1>
       <p>

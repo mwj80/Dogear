@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { isAdmin } from "@/lib/admin";
 import { notFound, redirect } from "next/navigation";
@@ -8,6 +7,7 @@ import { changeUsernameAsAdmin, makePinResetCode, releaseHoldAsAdmin } from "../
 import { ResetForm } from "./reset-form";
 import { USERNAME_CHANGE_MESSAGES, type UsernameChangeError } from "@/lib/username";
 import { clip, oneLine } from "@/lib/form-text";
+import { BackLink } from "@/app/back-link";
 
 export const metadata = { title: "Kid sign-in help" };
 export const dynamic = "force-dynamic";
@@ -95,7 +95,7 @@ export default async function AdminKidAccessPage({
   return (
     <main className="narrow">
       <header className="top">
-        <Link href="/admin">Back to admin</Link>
+        <BackLink href="/admin" place="admin" />
       </header>
       <h1>Kid sign-in help</h1>
       <p>

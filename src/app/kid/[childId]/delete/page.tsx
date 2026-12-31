@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
 import { assertKidAccess } from "@/lib/kid-auth";
 import { isUuid } from "@/lib/ids";
 import { deleteTeenAccount } from "./actions";
 import { DeleteForm } from "@/app/delete-form";
+import { BackLink } from "@/app/back-link";
 
 export const metadata = { title: "Delete account" };
 
@@ -31,7 +31,7 @@ export default async function KidDeletePage({
   return (
     <main style={{ maxWidth: 480, margin: "2rem auto", padding: "0 1rem" }}>
       <header className="top">
-        <Link href={`/kid/${childId}`}>Back</Link>
+        <BackLink href={`/kid/${childId}`} place="Kid Home" />
       </header>
       <h1>Delete my account</h1>
       <p>

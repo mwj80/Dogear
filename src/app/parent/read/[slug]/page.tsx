@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { notFound, redirect } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -8,6 +7,7 @@ import { ensureHousehold } from "@/lib/ensure-household";
 import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import Reader from "../../../kid/[childId]/book/[slug]/reader";
+import { BackLink } from "@/app/back-link";
 
 export async function generateMetadata({
   params
@@ -64,7 +64,7 @@ export default async function ParentBookPage({
   return (
     <main>
       <header className="top">
-        <Link href="/parent/read">Back to books</Link>
+        <BackLink href="/parent/read" place="books" />
       </header>
       <h1>{book.title}</h1>
       <p className="muted">{book.author}</p>

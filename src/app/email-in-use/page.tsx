@@ -1,5 +1,5 @@
 import { UserButton } from "@clerk/nextjs";
-import Link from "next/link";
+import { BackLink } from "@/app/back-link";
 
 export const metadata = { title: "Email already in use", robots: { index: false } };
 
@@ -10,6 +10,9 @@ export const metadata = { title: "Email already in use", robots: { index: false 
 export default function EmailInUsePage() {
   return (
     <main className="center">
+      <header className="top">
+        <BackLink href="/" place="LitLoot" />
+      </header>
       <div className="card" style={{ maxWidth: 480 }}>
         <h1>This email is already used</h1>
         <p>
@@ -26,7 +29,6 @@ export default function EmailInUsePage() {
         <p style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
           <UserButton />
           <span className="muted">Open the menu to sign out.</span>
-          <Link href="/">Home</Link>
         </p>
       </div>
     </main>

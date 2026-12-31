@@ -14,6 +14,7 @@ import { ReviewSignals } from "./review-signals";
 import { brandOfProduct } from "@/lib/curated-rewards";
 import { updatedLabel } from "@/lib/admin-label";
 import { decodeEscapes } from "@/lib/reward-text";
+import { BackLink } from "@/app/back-link";
 
 export const metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
@@ -161,7 +162,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
   return (
     <main>
       <header className="top">
-        <Link href="/parent">Back to parent</Link>
+        <BackLink href="/parent" place="parent" />
         {" · "}
         <Link href="/admin/kid-access">Kid sign-in help</Link>
       </header>

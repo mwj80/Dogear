@@ -14,6 +14,7 @@ import { dayIn, dayOfIn } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
 import Reader from "./reader";
 import { OfflineBook } from "./offline-book";
+import { BackLink } from "@/app/back-link";
 
 export async function generateMetadata({
   params
@@ -57,7 +58,7 @@ export default async function BookPage({
     return (
       <main className="narrow">
         <header className="top">
-          <Link href={`/kid/${childId}`}>Back</Link>
+          <BackLink href={`/kid/${childId}`} place="Kid Home" />
         </header>
         <h1>Not on your reader</h1>
         <p>This book is not on your reader yet. Ask a parent to add or buy it, or buy it yourself if you have permission.</p>
@@ -189,7 +190,7 @@ export default async function BookPage({
   return (
     <main className="narrow">
       <header className="top">
-        <Link href={`/kid/${kid.id}`}>Kid Home</Link>
+        <BackLink href={`/kid/${kid.id}`} place="Kid Home" />
         {ownSession && (
           <form action={signOutKid}>
             <button type="submit" style={{ background: "none", border: "none", color: "#fff", cursor: "pointer", font: "inherit", padding: "0 0.4rem", minHeight: "44px" }}>Sign out</button>

@@ -22,7 +22,7 @@ export default async function NewClassPage({
 
   return (
     <main>
-      <TeacherHeader dual={teacher.dual} />
+      <TeacherHeader dual={teacher.dual} back />
       <h1>New class</h1>
       {formError && <div className="warning" role="alert">{formError}</div>}
 
