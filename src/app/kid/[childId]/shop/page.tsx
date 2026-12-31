@@ -10,7 +10,7 @@ import { assertKidAccess } from "@/lib/kid-auth";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { ensureClassics } from "@/lib/ensure-classics";
 import { BOOK_GENRES, coverAndTeaserForSlug } from "@/lib/gutenberg-classics";
-import { searchGutendex, freshCatalogHits, relevantCatalogHits, localSearchTerms } from "@/lib/gutendex";
+import { searchGutendex, freshCatalogHits, relevantCatalogHits } from "@/lib/gutendex";
 import { addOrBuyBook, addCatalogBook } from "@/app/parent/purchase-actions";
 import { shownError } from "@/lib/form-error";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
@@ -20,6 +20,7 @@ import { FILTERED_SHOP_SLUGS, kidIsUnder13, kidShopNote, shopGenres } from "@/li
 import { requestFromApp } from "@/lib/nine-plus-server";
 import { moneyText } from "@/lib/book-pricing";
 import { ShopFilter } from "./shop-filter";
+import { shopBookMatches } from "@/lib/shop-search";
 import { BackLink } from "@/app/back-link";
 
 // P594: display only. How many books a genre section shows before "Show all".
@@ -42,11 +43,9 @@ export default async function KidShopPage({
   await assertKidAccess(childId);
   if (!isUuid(childId)) notFound();
   const filters = await searchParams;
-  // Cap the search at 100 characters, and make % and _ match themselves in the title/author
-  // search instead of acting as wildcards.
+  // Cap the search at 100 characters. Matching ignores accents, apostrophe style and case,
+  // and looks at the title, author and series name.
   const q = clip(oneLine(filters.q), 100); // P401: never cut an emoji in half
-  const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
-  const terms = localSearchTerms(q).join(" ");
   let genre = String(filters.genre ?? "").trim();
   const error = shownError(filters.error, filters.es);
   const db = sql();
@@ -126,10 +125,9 @@ export default async function KidShopPage({
       SELECT 1 FROM kid_books kb
       WHERE kb.child_id = ${kid.id}::uuid AND kb.book_id = b.id
     )
-      AND (${q} = '' OR b.title ILIKE ${like} OR b.author ILIKE ${like}
-           OR (${terms}::text <> '' AND NOT EXISTS (
-                 SELECT 1 FROM unnest(string_to_array(${terms}::text, ' ')) AS t(term)
-                 WHERE b.title NOT ILIKE '%' || t.term || '%' AND b.author NOT ILIKE '%' || t.term || '%')))
+      -- P596: DRM-required and unavailable books are not listed. The purchase action still refuses them.
+      AND COALESCE(b.drm_required, false) = false
+      AND COALESCE(b.license_status, 'available') = 'available'
       AND (${genre} = '' OR b.genre = ${genre})
       AND (${filtered}::boolean = false OR b.slug = ANY(${[...FILTERED_SHOP_SLUGS]}::text[]))
       -- Full catalog off: only the curated kids classics, not books imported from Project Gutenberg.
@@ -141,6 +139,10 @@ export default async function KidShopPage({
              WHERE kb2.book_id = b.id AND c2.household_id = ${kid.household_id}::uuid))
     ORDER BY COALESCE(b.series, b.title), b.series_number NULLS LAST, b.title
   `) as { id: string; slug: string; title: string; author: string; genre: string; price_cents: number; series: string | null; series_number: number | null; teaser: string | null; cover_url: string | null }[];
+
+  // P596: search in app code so accents, apostrophe style, case and series names match the live filter.
+  // The query is still capped at 100 characters above. Visibility rules stay in the SQL.
+  const listedBooks = q ? books.filter((book) => shopBookMatches(q, book)) : books;
 
   // Full catalog off: no Project Gutenberg search at all (adding one would be refused anyway).
   const catalogResult = q && allowAdult ? await searchGutendex({ q, allowAdult }) : { hits: [] };
@@ -154,14 +156,14 @@ export default async function KidShopPage({
   `) as { slug: string; title: string; author: string }[];
   const freshCatalog = freshCatalogHits(relevantCatalogHits(catalogResult.hits, q), knownRows);
 
-  const renderBook = (book: (typeof books)[number]) => {
+  const renderBook = (book: (typeof listedBooks)[number]) => {
           const canAfford = !status.frozen && (freeNow || balance >= SHOP_BOOK_PRICE_CENTS);
           const meta = { cover: book.cover_url || coverAndTeaserForSlug(book.slug).cover, teaser: book.teaser || coverAndTeaserForSlug(book.slug).teaser };
           const seriesLabel = book.series
             ? `${book.series}${book.series_number ? ` #${book.series_number}` : ""}`
             : null;
           return (
-            <div key={book.id} className="card" data-shop-book="" data-shop-text={book.title + " " + book.author} style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
+            <div key={book.id} className="card" data-shop-book="" data-shop-text={[book.title, book.author, book.series || ""].join(" ")} style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
               {meta.cover && (
 <CoverTile src={meta.cover} title={book.title} />
               )}
@@ -236,13 +238,13 @@ export default async function KidShopPage({
         )}
       </form>
 
-      {catalogResult.error && books.length === 0 && freshCatalog.length === 0 && (
+      {catalogResult.error && listedBooks.length === 0 && freshCatalog.length === 0 && (
         <div className="card">
           <p className="muted">{catalogResult.error}</p>
         </div>
       )}
 
-      {books.length === 0 && freshCatalog.length === 0 && catalogResult.error ? null : books.length === 0 && freshCatalog.length === 0 ? (
+      {listedBooks.length === 0 && freshCatalog.length === 0 && catalogResult.error ? null : listedBooks.length === 0 && freshCatalog.length === 0 ? (
         <div className="card">
           <p>{q || genre ? "No books match that search." : "No more books to add right now."}</p>
           <p className="muted">
@@ -259,7 +261,7 @@ export default async function KidShopPage({
         {/* P594: display only. Books grouped by genre, a few per section with "Show all", filtered
             client-side by the search box above. The cards, prices and purchase forms are unchanged. */}
         <ShopFilter>
-        {shopSections(books).map((section) => (
+        {shopSections(listedBooks).map((section) => (
         <section key={section.name} className="shop-section" data-shop-section="">
         <h2>{section.name}</h2>
         {section.books.slice(0, SHOP_SECTION_PREVIEW).map((book) => renderBook(book))}
