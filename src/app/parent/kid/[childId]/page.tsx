@@ -5,7 +5,7 @@ import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { dayIn, dayOfIn, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
-import { countText, dailyGoalPages, pagesText } from "@/lib/goal-pages";
+import { chartCount, countText, dailyGoalPages, pagesText } from "@/lib/goal-pages";
 import { ensureHousehold } from "@/lib/ensure-household";
 import { isLegacyDual } from "@/lib/teacher-access";
 import { clerkIdentity } from "@/lib/clerk-identity";
@@ -435,7 +435,7 @@ export default async function KidProgressPage({
                     title={countText(d.pages, "page")}
                   />
                 </div>
-                <span>{d.pages}</span>
+                <span className="chart-count">{chartCount(d.pages)}</span>
                 <span className="chart-day">{d.label}<small>{d.dateNum}</small></span>
               </div>
             );

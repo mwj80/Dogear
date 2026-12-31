@@ -95,13 +95,13 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                                 ))}
                               </select>
                               {" "}
-                              <button type="submit" className="btn btn-sm">Choose card</button>
+                              <SubmitButton className="btn btn-sm">Choose card</SubmitButton>
                             </form>
                           ) : null
                         ) : (
                           <>
                             <form action={retryRelease.bind(null, release.id)} style={{ display: "inline" }}>
-                              <button type="submit" className="btn btn-sm">Retry</button>
+                              <SubmitButton className="btn btn-sm" pendingLabel="Retrying…">Retry</SubmitButton>
                             </form>
                             {/* P342: give up on this card and get its cost back; a confirm step first. */}
                             {!release.code && release.return_cents != null && (
@@ -112,7 +112,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                                     Cancel this loot and put {money(Math.max(0, Number(release.return_cents)))} back in your balance? This can&apos;t be undone.
                                   </span>
                                   {" "}
-                                  <button type="submit" className="btn btn-sm">Yes, return {money(Math.max(0, Number(release.return_cents)))}</button>
+                                  <SubmitButton className="btn btn-sm" pendingLabel="Returning…">Yes, return {money(Math.max(0, Number(release.return_cents)))}</SubmitButton>
                                 </form>
                               </details>
                             )}
@@ -173,7 +173,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                     )}
                     <form action={restoreRewardUsed} style={{ display: "inline", marginLeft: "0.4rem" }}>
                       <input type="hidden" name="reward_id" value={item.id} />
-                      <button type="submit" className="btn secondary btn-sm">Move back</button>
+                      <SubmitButton className="btn secondary btn-sm" pendingLabel="Moving…">Move back</SubmitButton>
                     </form>
                   </li>
                 ))}

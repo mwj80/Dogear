@@ -143,15 +143,17 @@ export function alreadyReadPart(i: { atLoc: number; credited: number; locTotal: 
 export function kidCountedText(
   goal: { current: number; target: number; face?: string } | null,
   todayPages: number,
-  opts: { done?: { target: number } | null; afterGoal?: boolean } = {}
+  opts: { done?: { target: number; face?: string } | null; afterGoal?: boolean } = {}
 ) {
   const toward = (face?: string) => (face ? " toward " + face : "");
+  // P593: "page" when the target is 1.
+  const pagesWord = (t: number) => (t === 1 ? " page" : " pages");
   if (opts.done && opts.done.target > 0) {
     const t = opts.done.target;
-    return t + " of " + t + " pages \u2713";
+    return t + " of " + t + pagesWord(t) + toward(opts.done.face) + " \u2713";
   }
   if (goal) {
-    const line = goal.current + " of " + goal.target + " pages" + toward(goal.face);
+    const line = goal.current + " of " + goal.target + pagesWord(goal.target) + toward(goal.face);
     return opts.afterGoal ? "Next goal: " + line : line;
   }
   const n = Math.max(0, Math.floor(todayPages));

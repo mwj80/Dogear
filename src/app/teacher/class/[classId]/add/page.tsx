@@ -8,6 +8,7 @@ import { requireTeacher } from "@/lib/teacher-access";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { enrollKid, removeClass, removeEnrollment, renameClass, createJoinCode } from "../../../actions";
 import { ConfirmButton } from "../../../confirm-button";
+import { SubmitButton } from "@/app/submit-button";
 import { shownError } from "@/lib/form-error";
 
 export default async function ClassAdminPage({
@@ -110,7 +111,7 @@ export default async function ClassAdminPage({
             <form action={createJoinCode}>
               <input type="hidden" name="class_id" value={klass.id} />
               <p className="muted">If this code was shared with the wrong people, make a new one. The old code stops working right away. Students already in the class stay in it.</p>
-              <button type="submit" className="btn secondary">New join code</button>
+              <SubmitButton className="btn secondary">New join code</SubmitButton>
             </form>
           </>
         ) : (

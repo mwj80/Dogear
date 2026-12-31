@@ -184,7 +184,7 @@ export function DashboardKids({ classes, days, dbError, dueToday, enrolledClasse
                                     >
                                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem 1rem" }}>
                                         <span style={{ flex: "1 1 16rem", overflowWrap: "anywhere" }}>{item.title} · {item.book_title}{due ? ` · ${due}` : ""}</span>
-                                        <AssignmentRewardLink childId={kid.id} assignment={item} />
+                                        <AssignmentRewardLink childId={kid.id} assignment={item} childName={kid.display_name} />
                                       </div>
                                       <div style={{ fontSize: "0.85rem", marginTop: "0.15rem" }}>
                                         {done ? "done" : shown}

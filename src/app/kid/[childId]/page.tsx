@@ -12,7 +12,7 @@ import { familyBookStatus, refreshKidShelf } from "@/lib/family-books";
 import { activePaidRewardsPassingCheck, streakEndingToday } from "@/lib/check-unlocks";
 import { dayIn, weekdayOf } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
-import { countText, dailyGoalPages } from "@/lib/goal-pages";
+import { chartCount, countText, dailyGoalPages } from "@/lib/goal-pages";
 import { bookPercent } from "@/lib/progress-pct";
 import { paidUnlocksToday } from "@/lib/daily-unlock-wait";
 import { readKidSession, assertKidAccess } from "@/lib/kid-auth";
@@ -539,7 +539,7 @@ export default async function KidHomePage({
                     title={countText(d.pages, "page")}
                   />
                 </div>
-                <span>{d.pages}</span>
+                <span className="chart-count">{chartCount(d.pages)}</span>
                 <span className="chart-day">{d.label}<small>{d.dateNum}</small></span>
               </div>
             );

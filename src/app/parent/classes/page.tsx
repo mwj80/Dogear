@@ -8,6 +8,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { joinClassByCode } from "@/app/teacher/actions";
 import { leaveClass } from "@/app/parent/leave-class";
+import { SubmitButton } from "@/app/submit-button";
 import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "Classes" };
@@ -151,7 +152,7 @@ export default async function ClassesPage({
                       <p className="muted">
                         {kid.display_name} will be taken out of this class and the teacher will no longer see their progress. The class&apos;s books leave their shelf (books your family owns stay). Reading progress is kept. To rejoin, you need the class code again.
                       </p>
-                      <button type="submit" className="btn">Yes, remove {kid.display_name}</button>
+                      <SubmitButton pendingLabel="Removing…">Yes, remove {kid.display_name}</SubmitButton>
                     </form>
                   </details>
                 ))}
@@ -167,7 +168,7 @@ export default async function ClassesPage({
         {/* P414: a plain form POST, so the browser loads the answer page in full and the Linked!/error banner always shows. */}
         <form action="/parent/classes/link" method="post" className="inline-form">
           <input name="link_code" placeholder="Link code" aria-label="Link code" required maxLength={12} autoComplete="off" style={{ textTransform: "uppercase" }} />
-          <button type="submit" className="btn">Link</button>
+          <SubmitButton pendingLabel="Linking…">Link</SubmitButton>
         </form>
       </div>
 

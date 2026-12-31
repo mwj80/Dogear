@@ -39,3 +39,11 @@ export function dailyGoalPages(raw: unknown) {
   if (!Number.isFinite(n) || n < MIN_DAILY_GOAL_PAGES) return DEFAULT_DAILY_GOAL_PAGES;
   return Math.min(MAX_DAILY_GOAL_PAGES, Math.floor(n));
 }
+
+/** P593: display only. The page count under a "Last 14 days" bar; 1,000 or more is shortened ("1k", "1.2k") so it fits on a narrow phone. */
+export function chartCount(pages: number): string {
+  const n = Math.max(0, Math.floor(Number(pages) || 0));
+  if (n < 1000) return String(n);
+  const k = Math.floor(n / 100) / 10;
+  return (Number.isInteger(k) ? String(k) : k.toFixed(1)) + "k";
+}

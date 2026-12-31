@@ -23,6 +23,7 @@ type Reward = {
 
 export default function RewardEditor({
   reward,
+  markup = 1.2,
   error = "",
   defaults = {}
 }: {
@@ -108,9 +109,13 @@ export default function RewardEditor({
               Loot (a digital gift card)
               <select name="curated_id" value={cardId} onChange={(e) => setCardId(e.target.value)} required={!reward.product_id}>
                 {!reward.product_id && <option value="">Choose loot</option>}
-                {GIFT_OPTIONS.map((item) => (
-                  <option key={item.id} value={item.id}>{item.label}</option>
-                ))}
+                {GIFT_OPTIONS.map((item) => {
+                  // P593: display only, same fee label as the new-reward form (P587).
+                  const feePct = Math.round((markup - 1) * 1000) / 10;
+                  return (
+                    <option key={item.id} value={item.id}>{item.label} (+{feePct}% fee)</option>
+                  );
+                })}
               </select>
             </label>
           ) : (
@@ -130,7 +135,7 @@ export default function RewardEditor({
           if (!confirm("Remove this reward?")) e.preventDefault();
         }}>
           <input type="hidden" name="reward_id" value={reward.id} />
-          <button type="submit" className="btn secondary">Remove</button>
+          <SubmitButton className="btn secondary" pendingLabel="Removing…">Remove</SubmitButton>
         </form>
         </>
       )}

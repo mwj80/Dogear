@@ -8,6 +8,7 @@ import { ParentHeader } from "../header";
 import { ChangeName } from "../change-name";
 import { rotateFamilyCode, setOfflineCredit } from "../actions";
 import { ConfirmButton } from "../../teacher/confirm-button";
+import { SubmitButton } from "@/app/submit-button";
 import { shownError } from "@/lib/form-error";
 
 export const metadata = { title: "Settings" };
@@ -111,9 +112,9 @@ export default async function SettingsPage({
           )}
           <form action={setOfflineCredit}>
             <input type="hidden" name="offline_credit" value={offlineCreditOn ? "off" : "on"} />
-            <button type="submit" className="btn secondary">
+            <SubmitButton className="btn secondary">
               {offlineCreditOn ? "Turn off offline credit" : "Turn on offline credit"}
-            </button>
+            </SubmitButton>
           </form>
         </div>
       )}

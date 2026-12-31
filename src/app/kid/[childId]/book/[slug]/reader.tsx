@@ -364,10 +364,12 @@ export default function Reader({
   const [justUnlocked, setJustUnlocked] = useState<string[]>([]);
   // P589: display only. "Daily goal met!" celebration, shown at most once per kid per day.
   const [goalCheer, setGoalCheer] = useState<number | null>(null);
+  // P593: remember that this visit already showed the card, even when localStorage is blocked.
+  const goalCheerShownRef = useRef(false);
   // P168: a page goal finished during this visit. Its full count stays on screen until the next
   // page turn a few seconds later, then the Counted line says it moved on. Display only.
-  const [goalDone, setGoalDone] = useState<{ target: number; at: number } | null>(null);
-  const goalDoneRef = useRef<{ target: number; at: number } | null>(null);
+  const [goalDone, setGoalDone] = useState<{ target: number; at: number; face?: string } | null>(null);
+  const goalDoneRef = useRef<{ target: number; at: number; face?: string } | null>(null);
   const [goalDoneThisVisit, setGoalDoneThisVisit] = useState(false);
   const [highest, setHighest] = useState(startLocation);
   // Current location, for the visible percent bar only. Does not affect credit or saves.
@@ -387,7 +389,8 @@ export default function Reader({
       (item) => item.criteria_type === "total_pages" && item.status === "active" && Number(item.pages) > 0 && unlocked.some((u) => u.id === item.id)
     );
     if (doneGoal) {
-      const d = { target: Number(doneGoal.pages), at: Date.now() };
+      // P593: keep the reward name so the finished line can say "toward <reward>", as its wording describes.
+      const d = { target: Number(doneGoal.pages), at: Date.now(), face: doneGoal.face_value };
       goalDoneRef.current = d;
       setGoalDone(d);
       setGoalDoneThisVisit(true);
@@ -1652,6 +1655,7 @@ export default function Reader({
   useEffect(() => {
     if (!childId || !(dailyGoal > 0) || goalMetAtOpen.current) return;
     if (todayPages + readDelta < dailyGoal) return;
+    if (goalCheerShownRef.current) return;
     const key = "ll-goal-met:" + childId + ":" + today;
     try {
       if (localStorage.getItem(key)) return;
@@ -1660,6 +1664,7 @@ export default function Reader({
       // Storage blocked: still show it once for this visit.
       if (goalCheer !== null) return;
     }
+    goalCheerShownRef.current = true;
     setGoalCheer(Math.max(0, streakBefore) + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readDelta, todayPages, dailyGoal, childId, today]);

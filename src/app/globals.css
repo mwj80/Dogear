@@ -826,3 +826,15 @@ main:has(> .reader-shell:not(.reader-focus)) > p {
 .goal-pages-help > summary { display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border: 1px solid currentColor; border-radius: 50%; cursor: pointer; list-style: none; font-weight: 700; opacity: 0.7; }
 .goal-pages-help > summary::-webkit-details-marker { display: none; }
 .goal-pages-help > span { display: block; margin-top: 0.3rem; }
+
+/* P593: on narrow phones the page counts above the "Last 14 days" labels are smaller, so 3-digit counts on neighbouring days do not run together. */
+@media (max-width: 360px) {
+  .chart { gap: 0.1rem; }
+  .chart-col .chart-count { font-size: 0.5rem; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+}
+
+/* P593: the "Daily goal met!" card sits higher, above the reader's bottom Previous/Next bar and the "?" goal note under the book (also when the note is open). */
+.goal-cheer { bottom: 8rem; }
+@media (min-width: 700px) {
+  .goal-cheer { bottom: 10rem; }
+}
