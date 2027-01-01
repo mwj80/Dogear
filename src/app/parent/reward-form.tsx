@@ -17,7 +17,10 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
   const startKid = kids.some((k) => k.id === defaults.kid) ? (defaults.kid as string) : kids[0]?.id ?? "";
   const startScope = defaults.scope ?? "book";
   const startGoal = startScope === "any" && (defaults.goal === "reach" || defaults.goal === "finish") ? "read" : defaults.goal ?? (startScope === "any" ? "read" : "reach");
-  const startGift = defaults.gift && (defaults.gift === "custom" || GIFT_OPTIONS.some((g) => g.id === defaults.gift)) ? defaults.gift : "amazon-5";
+  const chosenGift = defaults.gift && (defaults.gift === "custom" || GIFT_OPTIONS.some((g) => g.id === defaults.gift)) ? defaults.gift : "";
+  // P602: an assignment's "Add a reward" link fills in the kid, book and goal, but preselects no reward. The parent picks one.
+  // A failed save still puts back the reward the parent chose.
+  const startGift = chosenGift || (fromAssignment ? "" : "amazon-5");
   const [scope, setScope] = useState<string>(startScope);
   const [goal, setGoal] = useState<string>(startGoal);
   const [curatedId, setCuratedId] = useState<string>(startGift);
@@ -81,6 +84,7 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
       <label>
         Reward
         <select name="curated_id" value={curatedId} onChange={(e) => setCuratedId(e.target.value)} required>
+          {startGift === "" && <option value="">Choose a reward</option>}
           {GIFT_OPTIONS.map((item) => {
             // P587: display only. The fee percent comes from the same markup the option already receives.
             const feePct = Math.round((markup - 1) * 1000) / 10;
@@ -99,11 +103,26 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
           <input name="face_value" maxLength={60} placeholder="Describe the reward…" defaultValue={defaults.face ?? ""} required />
         </label>
       )}
+      {curatedId !== "" && (
       <p className="muted" style={{ fontSize: "0.85rem", margin: "0.2rem 0 0.6rem" }}>
         {curatedId === "custom"
           ? "Custom rewards are noted only — no loot is sent."
           : "The kid sees the selected loot (a digital gift card). A redemption link is created when the reward unlocks."}
       </p>
+      )}
+      {(() => {
+        // P602: display only. Show the amount plus the fee before saving, using the same markup the saved cost uses.
+        const option = GIFT_OPTIONS.find((item) => item.id === curatedId);
+        if (!option) return null;
+        const amountCents = Math.round(option.amount * 100);
+        const cost = Math.round(option.amount * markup * 100);
+        const fee = cost - amountCents;
+        return (
+          <p className="muted" data-reward-total="" style={{ fontSize: "0.9rem", margin: "0 0 0.6rem" }}>
+            {option.label} + {moneyText(fee)} fee = {moneyText(cost)} from your balance
+          </p>
+        );
+      })()}
       {(() => {
         const option = GIFT_OPTIONS.find((item) => item.id === curatedId);
         const cost = curatedId === "custom" ? 0 : Math.round((option?.amount ?? 0) * markup * 100);
@@ -175,7 +194,7 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
             : goal === "streak"
               ? "Pages each day"
               : "How many pages"}
-          <input name="pages" type="number" min="1" max={MAX_GOAL_PAGES} step="1" defaultValue={defaults.pages ?? "10"} required />
+          <input name="pages" type="number" min="1" max={MAX_GOAL_PAGES} step="1" defaultValue={defaults.pages ?? "20"} required />
           {assignmentPagesOverLimit && (
             <span className="warning" style={{ display: "block", marginTop: "0.5rem" }}>
               This assignment asks for more than {MAX_GOAL_PAGES.toLocaleString("en-US")} goal pages, the most a reward can use. Enter a page goal.

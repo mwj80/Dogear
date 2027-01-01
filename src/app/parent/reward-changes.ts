@@ -91,7 +91,9 @@ export async function createFinishReward(formData: FormData) {
 
   const childId = String(formData.get("child_id") ?? "");
   const bookId = String(formData.get("book_id") ?? "");
-  const curatedId = String(formData.get("curated_id") ?? "amazon-5");
+  // P602: a blank choice (the assignment form starts with no reward picked) is not a custom reward.
+  const submittedCurated = formData.get("curated_id");
+  const curatedId = submittedCurated == null ? "amazon-5" : String(submittedCurated);
   const curated = curatedById(curatedId);
   const rewardType = curated && curated.productId ? "gift_card" : "custom";
   const enteredFace = clip(oneLine(formData.get("face_value")), 60);
@@ -115,6 +117,7 @@ export async function createFinishReward(formData: FormData) {
         face: String(formData.get("face_value") ?? "")
       })
     ));
+  if (curatedId === "") failForm("Choose a reward");
   if (childId && rewardType === "custom" && !enteredFace) failForm("Describe the reward the kid will see");
   if (!childId || !faceValue) failForm("Kid and reward value are required");
   if (!isUuid(childId)) failForm("Kid is not valid");

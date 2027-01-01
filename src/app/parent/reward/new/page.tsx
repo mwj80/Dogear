@@ -48,9 +48,10 @@ function money(cents: number) {
 }
 
 // P469 (Matt, Dec 14): friendly reward status labels instead of the raw status words.
-function rewardStatusLabel(status: string) {
+function rewardStatusLabel(status: string, usedAt?: string | null) {
   if (status === "active") return "Waiting";
-  if (status === "unlocked") return "Unlocked";
+  // P602: a reward the parent marked used is "Used". A kid hiding a reward only sets kid_hidden_at, so it stays "Unlocked" here.
+  if (status === "unlocked") return usedAt ? "Used" : "Unlocked";
   const words = String(status ?? "").replace(/_/g, " ").trim();
   return words ? words[0].toUpperCase() + words.slice(1) : "";
 }
@@ -116,7 +117,7 @@ export default async function RewardAdminPage({
   }
 
   const rewards = (await db`
-    SELECT r.id, r.face_value, r.reward_type, r.status, r.cost_cents,
+    SELECT r.id, r.face_value, r.reward_type, r.status, r.used_at::text AS used_at, r.cost_cents,
            r.shortfall_cents, r.child_id, r.criteria_type, r.scope,
            r.book_id::text AS book_id,
            (r.criteria_json->>'pages')::int AS pages,
@@ -140,6 +141,7 @@ export default async function RewardAdminPage({
     face_value: string;
     reward_type: string;
     status: string;
+    used_at: string | null;
     cost_cents: number;
     shortfall_cents: number;
     child_id: string;
@@ -265,7 +267,7 @@ export default async function RewardAdminPage({
                         color: reward.status === "unlocked" ? "#2e7d32" : "var(--muted)"
                       }}
                     >
-                      {rewardStatusLabel(reward.status)}
+                      {rewardStatusLabel(reward.status, reward.used_at)}
                     </span>
                   </div>
                   <div style={{ fontSize: "0.85rem", color: "var(--muted)", marginTop: "0.15rem" }}>
