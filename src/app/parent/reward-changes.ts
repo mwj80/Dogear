@@ -417,8 +417,18 @@ export async function updateReward(formData: FormData) {
   } else if (curated && curated.productId) {
     patch.tremendous_product_id = curated.productId;
     patch.tremendous_amount = curated.amount;
-    cost = Math.round(curated.amount * Number(rates.gift_multiplier || 1) * 100);
-    costSet = true;
+    // P600 (Matt approved): keep the cost saved with the reward unless the loot amount changes.
+    // Editing only the goal used to recompute the cost at the current fee, so a later fee change
+    // changed what a saved reward costs. The saved amount is the loot amount stored with the reward.
+    const savedJson = typeof current.criteria_json === "string"
+      ? JSON.parse(current.criteria_json || "{}")
+      : ((current.criteria_json as Record<string, unknown>) || {});
+    const savedAmount = Number((savedJson as { tremendous_amount?: unknown }).tremendous_amount);
+    const sameAmount = Number.isFinite(savedAmount) && savedAmount > 0 && savedAmount === Number(curated.amount);
+    if (!sameAmount) {
+      cost = Math.round(curated.amount * Number(rates.gift_multiplier || 1) * 100);
+      costSet = true;
+    }
   }
   if (current.reward_type === "gift_card" && !curated?.productId) {
     const existing = await db`SELECT criteria_json FROM rewards WHERE id = ${rewardId}::uuid LIMIT 1`;
