@@ -117,7 +117,7 @@ export function KidRewards({ across, byBook, hidden, kid, log, paidToday, passin
                 </p>
                 {!unlocked && target > 0 && (
                   <>
-                    <div className="progress-bar">
+                    <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={fill} aria-label={rewardDisplayName(reward.face_value, reward.reward_type) + " progress"}>
                       <div className={`progress-fill ${fillClass}`} style={{ width: `${fill}%` }} />
                     </div>
                     {/* P587: a finish-the-book reward already shows its percent above the bar, so it is not repeated here. */}
@@ -156,7 +156,7 @@ export function KidRewards({ across, byBook, hidden, kid, log, paidToday, passin
                     no longer stays on the kid's list for good. */}
                 {unlocked && (reward.release_status == null || reward.release_status === "pending" || (reward.release_status === "unmatched" && !!reward.code) || reward.release_status === "sent" || reward.release_status === "canceled") && (
                   <form action={hideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
-                    <SubmitButton className="btn secondary btn-sm" pendingLabel="Saving…">Reward used</SubmitButton>
+                    <SubmitButton className="btn secondary btn-sm" pendingLabel="Saving…" aria-label={"Reward used: " + rewardDisplayName(reward.face_value, reward.reward_type)}>Reward used</SubmitButton>
                   </form>
                 )}
               </div>
@@ -179,7 +179,7 @@ export function KidRewards({ across, byBook, hidden, kid, log, paidToday, passin
                           </p>
                         )}
                         <form action={unhideReward.bind(null, kid.id, reward.id)} style={{ marginTop: "0.45rem" }}>
-                          <button type="submit" className="btn secondary btn-sm">Show again</button>
+                          <button type="submit" className="btn secondary btn-sm" aria-label={"Show again: " + rewardDisplayName(reward.face_value, reward.reward_type)}>Show again</button>
                         </form>
                       </div>
                     ))}

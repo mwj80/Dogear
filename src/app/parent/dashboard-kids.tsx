@@ -115,7 +115,7 @@ export function DashboardKids({ classes, days, dbError, dueToday, enrolledClasse
                       <Link href={`/kid/${kid.id}`} className="muted">See kid view</Link>
                     </p>
                     <p className={todayMet ? "kid-meta unlocked" : "kid-meta muted"}>Today: {countText(todayPages, "page")} · goal {goal}</p>
-                    <div className="progress-bar" style={{ margin: "0.3rem 0 0.5rem" }}>
+                    <div className="progress-bar" style={{ margin: "0.3rem 0 0.5rem" }} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round((todayPages / Math.max(goal, 1)) * 100))} aria-label={kid.display_name + " today"}>
                       <div className={"progress-fill" + (todayPages >= goal ? "" : todayPages > 0 ? " mid" : " low")} style={{ width: Math.min(100, Math.round((todayPages / Math.max(goal, 1)) * 100)) + "%" }} />
                     </div>
                     <p className="kid-meta muted">This week: {countText(kidLog.reduce((n, l) => n + Number(l.pages), 0), "page")}</p>

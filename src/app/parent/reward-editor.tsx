@@ -73,7 +73,13 @@ export default function RewardEditor({
   return (
     <div className="reward-edit">
       <div className="reward-actions">
-        <button type="button" className="btn secondary" onClick={() => setOpen((v) => !v)}>
+        <button
+          type="button"
+          className="btn secondary"
+          aria-label={(open ? "Close " : "Edit ") + rewardDisplayName(reward.face_value, reward.reward_type)}
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
           {open ? "Close" : "Edit"}
         </button>
       </div>
@@ -107,7 +113,7 @@ export default function RewardEditor({
           )}
           {reward.reward_type === "gift_card" ? (
             <label>
-              Loot (a digital gift card)
+              Loot
               <select name="curated_id" value={cardId} onChange={(e) => setCardId(e.target.value)} required={!reward.product_id}>
                 {!reward.product_id && <option value="">Choose loot</option>}
                 {GIFT_OPTIONS.map((item) => {
@@ -136,7 +142,7 @@ export default function RewardEditor({
           if (!confirm("Remove this reward?")) e.preventDefault();
         }}>
           <input type="hidden" name="reward_id" value={reward.id} />
-          <SubmitButton className="btn secondary" pendingLabel="Removing…">Remove</SubmitButton>
+          <SubmitButton className="btn secondary" pendingLabel="Removing…" aria-label={"Remove " + rewardDisplayName(reward.face_value, reward.reward_type)}>Remove</SubmitButton>
         </form>
         </>
       )}

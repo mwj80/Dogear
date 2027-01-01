@@ -516,7 +516,7 @@ export default async function KidHomePage({
           Today: {pagesToday} / {goal} {goal === 1 ? "page" : "pages"}
           {goalMet ? " · Goal met!" : ` · ${goal - pagesToday} left`}
         </p>
-        <div className="progress-bar">
+        <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={todayPct} aria-label="Today's reading goal">
           <div className={`progress-fill${pagesToday === 0 ? " low" : !goalMet ? " mid" : ""}`} style={{ width: `${todayPct}%` }} />
         </div>
         <p className={streak > 0 ? "unlocked" : "muted"} style={{ margin: 0 }}>

@@ -63,7 +63,7 @@ export default async function DeleteAccountPage({
         </div>
       )}
       <p>
-        Available balance: {money(pot)}. Unredeemed loot (digital gift cards): {cards.length}.
+        Available balance: {money(pot)}. Unredeemed loot: {cards.length}.
       </p>
       {inFlight > 0 && (
         <div className="card" style={{ borderColor: "#d32f2f" }} data-delete-issuing="">

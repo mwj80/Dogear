@@ -48,12 +48,12 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                                 ? `Daily loot limit (${`$${(PAYOUT_RULES.dailyPayoutCapCents / 100).toFixed(0)}`}) reached; it sends tomorrow.`
                                 : release.identifier === "review"
                                   ? Number(release.amount_cents ?? 0) > 0 && Number(release.amount_cents) < PAYOUT_RULES.reviewAtOrAboveCents
-                                    ? `Loot gets a quick check by LitLoot before it's sent: every card during a family's first ${PAYOUT_RULES.newFamilyDays} days, and Visa cards during the first ${PAYOUT_RULES.visaReviewUntilFamilyDays} days.`
+                                    ? `Loot gets a quick check by LitLoot before it's sent: every loot reward during a family's first ${PAYOUT_RULES.newFamilyDays} days, and Visa cards during the first ${PAYOUT_RULES.visaReviewUntilFamilyDays} days.`
                                     : `Loot of ${`$${(PAYOUT_RULES.reviewAtOrAboveCents / 100).toFixed(0)}`} or more gets a quick check by LitLoot before they're sent.`
                                   : release.identifier === "weekly_cap"
                                     ? `Weekly loot limit reached; it sends${release.held_until ? ` after ${new Date(release.held_until).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : " later"}.`
                                   : release.identifier === "load_review"
-                                    ? "Your latest balance load is larger than usual and gets a quick check by LitLoot first; the card sends once it's approved."
+                                    ? "Your latest balance load is larger than usual and gets a quick check by LitLoot first; the loot sends once it's approved."
                                   : release.identifier === "new_family_cap"
                                     ? "LitLoot limits loot for new families each day; it sends tomorrow."
                                   : release.identifier === "site_cap"
@@ -95,7 +95,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                                 ))}
                               </select>
                               {" "}
-                              <SubmitButton className="btn btn-sm">Choose card</SubmitButton>
+                              <SubmitButton className="btn btn-sm">Choose loot</SubmitButton>
                             </form>
                           ) : null
                         ) : (
@@ -126,7 +126,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                         {(release.status === "pending" || release.status === "unmatched") && (
                           <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
                             <input type="hidden" name="release_id" value={release.id} />
-                            <SubmitButton className="btn secondary btn-sm" pendingLabel="Saving…">Reward used</SubmitButton>
+                            <SubmitButton className="btn secondary btn-sm" pendingLabel="Saving…" aria-label={"Reward used: " + rewardDisplayName(release.face_value, release.reward_type)}>Reward used</SubmitButton>
                           </form>
                         )}
                       </>
@@ -148,7 +148,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                     {item.cost_cents === 0 && !item.has_release && (
                       <form action="/parent/reward-used" method="post" style={{ display: "inline", marginLeft: "0.4rem" }}>
                         <input type="hidden" name="reward_id" value={item.id} />
-                        <SubmitButton className="btn secondary btn-sm" pendingLabel="Saving…">Reward used</SubmitButton>
+                        <SubmitButton className="btn secondary btn-sm" pendingLabel="Saving…" aria-label={"Reward used: " + rewardDisplayName(item.face_value, item.reward_type)}>Reward used</SubmitButton>
                       </form>
                     )}
                   </li>
@@ -173,7 +173,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
                     )}
                     <form action={restoreRewardUsed} style={{ display: "inline", marginLeft: "0.4rem" }}>
                       <input type="hidden" name="reward_id" value={item.id} />
-                      <SubmitButton className="btn secondary btn-sm" pendingLabel="Moving…">Move back</SubmitButton>
+                      <SubmitButton className="btn secondary btn-sm" pendingLabel="Moving…" aria-label={"Move back: " + rewardDisplayName(item.face_value, item.reward_type)}>Move back</SubmitButton>
                     </form>
                   </li>
                 ))}

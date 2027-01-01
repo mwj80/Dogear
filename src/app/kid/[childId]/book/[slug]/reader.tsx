@@ -1860,7 +1860,7 @@ export default function Reader({
                   )}
                 </div>
                 {!done && target > 0 && (
-                  <div className="progress-bar">
+                  <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={fill} aria-label="Assignment progress">
                     <div className="progress-fill" style={{ width: `${fill}%` }} />
                   </div>
                 )}
@@ -1897,7 +1897,7 @@ export default function Reader({
                       </span>
                       <div style={{ display: "block", marginTop: "0.2rem", fontSize: "0.75rem", color: "var(--muted)", textAlign: "right" }}>{fill}%</div>
                     </div>
-                    <div className="progress-bar">
+                    <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={fill} aria-label={r.face_value + " progress"}>
                       <div className="progress-fill" style={{ width: `${fill}%` }} />
                     </div>
                   </>

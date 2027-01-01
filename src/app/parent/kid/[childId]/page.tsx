@@ -535,7 +535,7 @@ export default async function KidProgressPage({
                 </p>
                 {!unlocked && target > 0 && (
                   <>
-                    <div className="progress-bar">
+                    <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={fill} aria-label={rewardDisplayName(reward.face_value, reward.reward_type) + " progress"}>
                       <div className={`progress-fill ${fillClass}`} style={{ width: `${fill}%` }} />
                     </div>
                     {/* P587: a finish-the-book reward already shows its percent above the bar, so it is not repeated here. */}

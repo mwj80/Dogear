@@ -25,13 +25,13 @@ export default function SupportPage() {
         <h2>Why can&apos;t my new funds pay for loot yet?</h2>
         <p>Funds show in your balance right away, but loot is paid only from funds that have cleared. New families, and payments from a card you haven’t used before, may wait a while. A payment much larger than your usual one may get a quick check by LitLoot first.</p>
         <h2>Why does loot cost more than its value?</h2>
-        <p>A loot reward (a digital gift card) includes a markup, which is shown next to each card when you create the reward. The cost is fixed when you save the reward. The markup can change for rewards created later.</p>
+        <p>A loot reward includes a markup, which is shown next to each loot option when you create the reward. The cost is fixed when you save the reward. The markup can change for rewards created later.</p>
         <h2>Why is my kid&apos;s loot on hold?</h2>
-        <p>Loot can wait for a quick check by LitLoot, for funds to clear, or for a daily or weekly loot limit to reset. Your dashboard shows the reason, and the card is sent when the hold ends.</p>
+        <p>Loot can wait for a quick check by LitLoot, for funds to clear, or for a daily or weekly loot limit to reset. Your dashboard shows the reason, and the loot is sent when the hold ends.</p>
         <h2>Why can&apos;t I set a small goal for a paid reward?</h2>
         <p>Paid rewards need a minimum reading goal. A kid can also have only a limited number of paid rewards waiting at once, and can unlock a limited number of paid rewards a day.</p>
         <h2>What if loot couldn&apos;t be created?</h2>
-        <p>Press Retry on your dashboard, or Return to balance to cancel the card and put what you paid back in your balance. If it asks you to pick a card, choose one that costs what was already charged, then press Retry. If it still doesn&apos;t work, email <a href="mailto:admin@litloot.net">admin@litloot.net</a>.</p>
+        <p>Press Retry on your dashboard, or Return to balance to cancel the loot and put what you paid back in your balance. If it asks you to pick loot, choose one that costs what was already charged, then press Retry. If it still doesn&apos;t work, email <a href="mailto:admin@litloot.net">admin@litloot.net</a>.</p>
         <h2>Can I get unused balance back?</h2>
         <p>Yes. Email <a href="mailto:admin@litloot.net">admin@litloot.net</a> to ask for your unused balance back without deleting your account. We refund it by hand to the card you used to add funds. When you delete your account, any leftover balance is refunded to that card automatically. Refunds take 5–10 business days to show up.</p>
         <h2>What happens to loot when I delete my account?</h2>

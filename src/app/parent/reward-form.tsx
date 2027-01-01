@@ -107,7 +107,7 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
       <p className="muted" style={{ fontSize: "0.85rem", margin: "0.2rem 0 0.6rem" }}>
         {curatedId === "custom"
           ? "Custom rewards are noted only — no loot is sent."
-          : "The kid sees the selected loot (a digital gift card). A redemption link is created when the reward unlocks."}
+          : "The kid sees the selected loot. A redemption link is created when the reward unlocks."}
       </p>
       )}
       {(() => {

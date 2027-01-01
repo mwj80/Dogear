@@ -43,7 +43,7 @@ export async function sendCardReadyEmail(releaseId: string): Promise<boolean> {
     await sendEmail({
       to: card.email,
       subject: `LitLoot: ${name}'s loot is ready`,
-      text: `${name}'s${amount} loot (a digital gift card) is ready.\n\nOpen your LitLoot dashboard to see it and send it to ${name}:\n${PARENT_DASHBOARD_URL}`
+      text: `${name}'s${amount} loot is ready.\n\nOpen your LitLoot dashboard to see it and send it to ${name}:\n${PARENT_DASHBOARD_URL}`
     });
     return true;
   } catch (e) {

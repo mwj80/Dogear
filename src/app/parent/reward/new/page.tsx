@@ -239,7 +239,7 @@ export default async function RewardAdminPage({
           <Link href="/parent/reward/new?status=all" className={statusFilter === "all" ? "btn btn-sm" : "btn secondary btn-sm"}>All</Link>
         </p>
         {filtered.length === 0 ? (
-          <p>None yet.</p>
+          <p>{statusFilter === "unlocked" ? "No unlocked rewards." : statusFilter === "all" ? "No rewards yet." : "No waiting rewards."}</p>
         ) : (
           Array.from(byKid.entries()).map(([kidId, list]) => (
             <div key={kidId} style={{ marginBottom: "1.25rem" }}>
