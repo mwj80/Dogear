@@ -13,7 +13,7 @@ import { parseRewardEditDefaults, parseRewardFormDefaults } from "@/lib/reward-f
 import { assignmentRewardDefaults } from "@/lib/assignment-reward";
 import { shownError } from "@/lib/form-error";
 import { isUuid } from "@/lib/ids";
-import { criteriaLabel, decodeEscapes } from "@/lib/reward-text";
+import { criteriaLabel, rewardDisplayName } from "@/lib/reward-text";
 import { clearingFunds, clearingLine } from "@/lib/clearing-funds";
 
 export const metadata = { title: "Rewards" };
@@ -245,7 +245,7 @@ export default async function RewardAdminPage({
               {list.map((reward) => (
                 <div key={reward.id} id={`reward-${reward.id}`} className="reward-item" style={{ marginBottom: "0.6rem" }}>
                   <div>
-                    <span>{decodeEscapes(reward.face_value)}</span>
+                    <span>{rewardDisplayName(reward.face_value, reward.reward_type)}</span>
                     {" for "}
                     {criteriaLabel(
                       reward.criteria_type,

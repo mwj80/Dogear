@@ -5,7 +5,7 @@ import { parentDailyLimitMessage } from "@/lib/daily-unlock-wait";
 import { countText, dailyGoalPages } from "@/lib/goal-pages";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { dueLabel } from "@/lib/due-label";
-import { criteriaLabel, decodeEscapes } from "@/lib/reward-text";
+import { criteriaLabel, rewardDisplayName } from "@/lib/reward-text";
 import { WEEKDAY, money, rewardStatusLabel, type DashKid, type DashReward, type DashProgress, type DashLogRow, type DashClassRow, type DashEnrolledClass } from "./dashboard-shared";
 
 export function DashboardKids({ classes, days, dbError, dueToday, enrolledClasses, kids, log, progress, rewards, waitingOnLimit }: {
@@ -233,7 +233,7 @@ export function DashboardKids({ classes, days, dbError, dueToday, enrolledClasse
                               className={reward.status === "unlocked" ? "unlocked" : ""}
                               style={{ marginBottom: "0.4rem" }}
                             >
-                              <div>{decodeEscapes(reward.face_value)}</div>
+                              <div>{rewardDisplayName(reward.face_value, reward.reward_type)}</div>
                               <div style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
                                 {criteriaLabel(
                                   reward.criteria_type,

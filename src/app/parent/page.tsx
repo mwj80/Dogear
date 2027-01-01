@@ -204,7 +204,7 @@ export default async function ParentPage({
       ORDER BY cl.name, cl.id
     `) as typeof enrolledClasses;
     recentUnlocks = (await db`
-      SELECT r.id::text AS id, r.face_value, c.display_name, r.unlocked_at::text AS unlocked_at,
+      SELECT r.id::text AS id, r.face_value, r.reward_type, c.display_name, r.unlocked_at::text AS unlocked_at,
              r.cost_cents, EXISTS (SELECT 1 FROM reward_releases rr WHERE rr.reward_id = r.id) AS has_release
       FROM rewards r
       JOIN children c ON c.id = r.child_id
@@ -217,7 +217,7 @@ export default async function ParentPage({
       LIMIT 8
     `) as typeof recentUnlocks;
     usedRewards = (await db`
-      SELECT r.id::text AS id, r.face_value, c.display_name,
+      SELECT r.id::text AS id, r.face_value, r.reward_type, c.display_name,
              r.unlocked_at::text AS unlocked_at, r.used_at::text AS used_at, rr.code
       FROM rewards r
       JOIN children c ON c.id = r.child_id

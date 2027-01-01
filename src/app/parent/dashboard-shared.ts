@@ -49,9 +49,9 @@ export type DashClassRow = {
 
 export type DashEnrolledClass = { child_id: string; class_id: string; class_name: string };
 
-export type DashRecentUnlock = { id: string; face_value: string; display_name: string; unlocked_at: string; cost_cents: number; has_release: boolean };
+export type DashRecentUnlock = { id: string; face_value: string; reward_type?: string | null; display_name: string; unlocked_at: string; cost_cents: number; has_release: boolean };
 
-export type DashUsedReward = { id: string; face_value: string; display_name: string; unlocked_at: string; used_at: string | null; code: string | null };
+export type DashUsedReward = { id: string; face_value: string; reward_type?: string | null; display_name: string; unlocked_at: string; used_at: string | null; code: string | null };
 
 export type DashRelease = {
   id: string;

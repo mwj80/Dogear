@@ -8,7 +8,7 @@ import { KID_HELD_MESSAGE } from "@/lib/payout-rules";
 import { bookPercent, goalProgressLabel } from "@/lib/progress-pct";
 import { KID_DAILY_LIMIT_MESSAGE, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
 import CopyCode from "@/app/copy-code";
-import { decodeEscapes } from "@/lib/reward-text";
+import { rewardDisplayName } from "@/lib/reward-text";
 import type { KidLogRow, KidProgressRow, KidRewardRow, KidRow } from "./kid-home-types";
 
 function criteriaLabel(
@@ -103,7 +103,7 @@ export function KidRewards({ across, byBook, hidden, kid, log, paidToday, passin
             return (
               <div key={reward.id} className={`reward-card${unlocked ? " unlocked" : ""}`}>
                 <p className="reward-card-title">
-                  {decodeEscapes(reward.face_value)}
+                  {rewardDisplayName(reward.face_value, reward.reward_type)}
                 </p>
                 <p className="reward-card-status muted" style={{ marginBottom: "0.35rem" }}>
                   {criteriaLabel(reward.criteria_type, reward.pages, reward.title, reward.scope, reward.mode, reward.days)}
@@ -167,7 +167,7 @@ export function KidRewards({ across, byBook, hidden, kid, log, paidToday, passin
                     <summary>Used rewards ({hidden.length})</summary>
                     {hidden.map((reward) => (
                       <div key={reward.id} className="reward-card unlocked" style={{ marginTop: "0.5rem" }}>
-                        <p className="reward-card-title">{decodeEscapes(reward.face_value)}</p>
+                        <p className="reward-card-title">{rewardDisplayName(reward.face_value, reward.reward_type)}</p>
                         <p className="muted" style={{ margin: "0.2rem 0" }}>Unlocked {dayOfIn(timeZone, reward.unlocked_at)}</p>
                         {reward.code && kid.show_reward_codes && (
                           <p style={{ margin: "0.45rem 0 0" }}>

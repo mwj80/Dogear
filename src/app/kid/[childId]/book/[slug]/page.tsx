@@ -9,6 +9,7 @@ import { ensureClassics } from "@/lib/ensure-classics";
 import { ensurePageLog } from "@/lib/page-log";
 import { ensureSchema } from "@/lib/ensure-schema";
 import { streakEndingToday } from "@/lib/check-unlocks";
+import { rewardDisplayName } from "@/lib/reward-text";
 import { dailyGoalPages } from "@/lib/goal-pages";
 import { dayIn, dayOfIn } from "@/lib/today";
 import { childTimeZone } from "@/lib/family-time-zone";
@@ -123,7 +124,7 @@ export default async function BookPage({
   }
 
   const rewards = (await db`
-    SELECT id, face_value, cost_cents, status, criteria_type, scope,
+    SELECT id, face_value, reward_type, cost_cents, status, criteria_type, scope,
            (criteria_json->>'pages')::int AS pages,
            (criteria_json->>'days')::int AS days,
            criteria_json->>'mode' AS mode,
@@ -148,6 +149,10 @@ export default async function BookPage({
     created_at: string | null;
   }[];
 
+  // P599: display only. Old custom rewards saved as "Custom (no gift card)" show as "Family reward" in the reader.
+  for (const reward of rewards as { face_value: string; reward_type?: string | null }[]) {
+    reward.face_value = rewardDisplayName(reward.face_value, reward.reward_type);
+  }
   const assignments = (await db`
     SELECT a.id::text AS id, cl.name AS class_name, a.title, a.criteria_type,
            (a.criteria_json->>'pages')::int AS pages,

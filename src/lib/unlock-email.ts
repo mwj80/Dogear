@@ -4,9 +4,12 @@
  * second email, so it must not promise one: it says the reward is the parent's to give and where to mark it used.
  * Pure text, no database: the caller passes the cleaned kid name and the dashboard link.
  */
+import { rewardDisplayName } from "./reward-text";
+
 export function unlockEmailText(input: { kid: string; faceValue: string; rewardType: string; dashboardUrl: string }): string {
   const { kid, faceValue, rewardType, dashboardUrl } = input;
-  const head = `${kid} unlocked a reward: ${faceValue}\n\n`;
+  const shownFace = rewardDisplayName(faceValue, rewardType);
+  const head = `${kid} unlocked a reward: ${shownFace}\n\n`;
   if (rewardType === "gift_card" || rewardType === "robux" || rewardType === "clash_royale") {
     return (
       head +

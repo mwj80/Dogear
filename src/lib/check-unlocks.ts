@@ -6,6 +6,7 @@ import { createTremendousLink, getTremendousOrderLink } from "./tremendous";
 import { sendEmail } from "./email";
 import { PARENT_DASHBOARD_URL, sendCardReadyEmail } from "./card-ready-email";
 import { unlockEmailText } from "./unlock-email";
+import { rewardDisplayName } from "./reward-text";
 import { dayIn, dayOfIn, shiftDay } from "./today";
 import { childTimeZone } from "./family-time-zone";
 import { cancelIfFrozen, isChildHouseholdFrozen, isHouseholdFrozen } from "./fraud";
@@ -836,7 +837,8 @@ export async function checkUnlocks(
     }
     if (!claimed) continue;
     await queueRelease(claimed, childId);
-    unlocked.push({ id: claimed.id, face_value: claimed.face_value });
+    // P599: display only, for the reader celebration. The stored name is unchanged.
+    unlocked.push({ id: reward.id, face_value: rewardDisplayName(claimed.face_value, claimed.reward_type) });
   }
   if (unlocked.length > 0) {
     try {

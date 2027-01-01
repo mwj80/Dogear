@@ -12,6 +12,7 @@ import { clerkIdentity } from "@/lib/clerk-identity";
 import { costCents } from "@/lib/rates";
 import { recheckHousehold } from "@/lib/check-unlocks";
 import { curatedById } from "@/lib/curated-rewards";
+import { LEGACY_CUSTOM_DISPLAY, LEGACY_CUSTOM_LABEL } from "@/lib/reward-text";
 import { MAX_GOAL_PAGES, PAID_MIN_GOAL_PAGES, isRewardGoal } from "@/lib/goal-pages";
 import { ensureBookLocationCount } from "@/lib/book-locations";
 import { isHouseholdFrozen } from "@/lib/fraud";
@@ -93,7 +94,9 @@ export async function createFinishReward(formData: FormData) {
   const curatedId = String(formData.get("curated_id") ?? "amazon-5");
   const curated = curatedById(curatedId);
   const rewardType = curated && curated.productId ? "gift_card" : "custom";
-  const faceValue = clip(oneLine(formData.get("face_value")), 60) || curated?.label || "Reward";
+  const enteredFace = clip(oneLine(formData.get("face_value")), 60);
+  // P599: a custom reward needs its own description. It used to fall back to the option label "Custom (no gift card)".
+  const faceValue = enteredFace || (rewardType === "custom" ? "" : curated?.label || "Reward");
   const scope = String(formData.get("scope") ?? "book") === "any" ? "any" : "book";
   let goal = String(formData.get("goal") ?? "reach");
   const pages = Number(formData.get("pages") ?? 0);
@@ -112,6 +115,7 @@ export async function createFinishReward(formData: FormData) {
         face: String(formData.get("face_value") ?? "")
       })
     ));
+  if (childId && rewardType === "custom" && !enteredFace) failForm("Describe the reward the kid will see");
   if (!childId || !faceValue) failForm("Kid and reward value are required");
   if (!isUuid(childId)) failForm("Kid is not valid");
   if (bookId && !isUuid(bookId)) failForm("Book is not valid");
@@ -335,15 +339,15 @@ export async function updateReward(formData: FormData) {
     ));
   };
   if (await isHouseholdFrozen(household.household_id)) failEdit(FROZEN_MESSAGE);
-  const faceValue = clip(oneLine(formData.get("face_value")), 60);
+  let faceValue = clip(oneLine(formData.get("face_value")), 60);
   const pages = Number(formData.get("pages") ?? 0);
   const days = Number(formData.get("days") ?? 0);
-  if (!rewardId || !faceValue) failEdit("Reward and value are required");
+  if (!rewardId) failEdit("Reward and value are required");
   if (!isUuid(rewardId)) fail("/parent/reward/new", "Reward is not valid");
 
   const db = sql();
   const rows = await db`
-    SELECT reward_type, scope, criteria_type, child_id::text AS child_id, book_id::text AS book_id, cost_cents, criteria_json
+    SELECT reward_type, scope, criteria_type, child_id::text AS child_id, book_id::text AS book_id, cost_cents, criteria_json, face_value
     FROM rewards
     WHERE id = ${rewardId}::uuid
       AND household_id = ${household.household_id}::uuid
@@ -359,9 +363,21 @@ export async function updateReward(formData: FormData) {
         book_id: string | null;
         cost_cents: number;
         criteria_json: unknown;
+        face_value: string;
       }
     | undefined;
   if (!current) fail("/parent/reward/new", "Waiting reward not found");
+  // P599: a custom reward needs its own description, like a new one.
+  if (!faceValue) failEdit(current.reward_type === "custom" ? "Describe the reward the kid will see" : "Reward and value are required");
+  // P599: the editor shows "Family reward" for a custom reward saved with the old label. Saving that shown name
+  // unchanged (for example when only the goal changed) keeps the stored name, so nothing is rewritten.
+  if (
+    current.reward_type === "custom" &&
+    current.face_value === LEGACY_CUSTOM_LABEL &&
+    faceValue === LEGACY_CUSTOM_DISPLAY
+  ) {
+    faceValue = LEGACY_CUSTOM_LABEL;
+  }
 
   let goal = String(formData.get("goal") ?? "reach");
   if (current.scope === "any" && (goal === "reach" || goal === "finish")) goal = "read";

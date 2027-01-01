@@ -5,6 +5,7 @@ import { removeReward, updateReward } from "./actions";
 import { SubmitButton } from "../submit-button";
 import { CURATED_REWARDS, GIFT_OPTIONS } from "@/lib/curated-rewards";
 import { GOAL_PAGES_NOTE, MAX_GOAL_PAGES } from "@/lib/goal-pages";
+import { rewardDisplayName } from "@/lib/reward-text";
 import type { RewardEditValues } from "@/lib/reward-form-state";
 
 type Reward = {
@@ -121,7 +122,7 @@ export default function RewardEditor({
           ) : (
             <label>
               Value the kid sees
-              <input name="face_value" maxLength={60} defaultValue={defaults.face ?? reward.face_value} required />
+              <input name="face_value" maxLength={60} defaultValue={defaults.face != null ? rewardDisplayName(defaults.face, reward.reward_type) : rewardDisplayName(reward.face_value, reward.reward_type)} required />
             </label>
           )}
           {reward.reward_type === "gift_card" && (

@@ -24,7 +24,8 @@ export const CURATED_REWARDS = [
   { id: "visa-5", label: "Visa $5", productId: "Q24BD9EZ332JT", amount: 5 },
   { id: "visa-10", label: "Visa $10", productId: "Q24BD9EZ332JT", amount: 10 },
   { id: "visa-25", label: "Visa $25", productId: "Q24BD9EZ332JT", amount: 25 },
-  { id: "custom", label: "Custom (no gift card)", productId: "", amount: 0 }
+  // P599: the custom option is a reward the parent gives. Its old label "Custom (no gift card)" is no longer used.
+  { id: "custom", label: "Custom reward (you provide it)", productId: "", amount: 0 }
 ] as const;
 
 export function curatedById(id: string) {

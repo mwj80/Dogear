@@ -7,6 +7,22 @@ export function decodeEscapes(s: string) {
   return s.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 }
 
+/** P599: the label older custom rewards were saved with when no description was given. */
+export const LEGACY_CUSTOM_LABEL = "Custom (no gift card)";
+/** P599: what those rewards show instead. Display only; the stored name is not changed. */
+export const LEGACY_CUSTOM_DISPLAY = "Family reward";
+
+/**
+ * P599: display only. A custom reward saved with the old label "Custom (no gift card)" shows as "Family reward".
+ * Every other name is shown as saved (after decodeEscapes). Without a reward type, only the exact old label is mapped.
+ */
+export function rewardDisplayName(face: string, rewardType?: string | null) {
+  const shown = decodeEscapes(face);
+  const custom = rewardType == null || rewardType === "custom";
+  if (custom && (shown === LEGACY_CUSTOM_LABEL || face === LEGACY_CUSTOM_LABEL)) return LEGACY_CUSTOM_DISPLAY;
+  return shown;
+}
+
 // Parent-facing goal wording (dashboard and reward form).
 export function criteriaLabel(
   type: string,

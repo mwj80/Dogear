@@ -17,7 +17,7 @@ import { PriorityAlerts, missingBookAlerts, bookAlert } from "../../priority-ale
 import { shownError } from "@/lib/form-error";
 import { paidUnlocksToday, parentDailyLimitMessage, waitingOnDailyLimit } from "@/lib/daily-unlock-wait";
 import { dueLabel } from "@/lib/due-label";
-import { decodeEscapes } from "@/lib/reward-text";
+import { rewardDisplayName } from "@/lib/reward-text";
 import { AssignmentRewardLink } from "../../assignment-reward-link";
 import { BackLink } from "@/app/back-link";
 
@@ -522,7 +522,7 @@ export default async function KidProgressPage({
             const fillClass = fill < 40 ? "low" : fill < 75 ? "mid" : "";
             return (
               <div key={reward.id} className={`reward-card${unlocked ? " unlocked" : ""}`}>
-                <p className="reward-card-title">{decodeEscapes(reward.face_value)}</p>
+                <p className="reward-card-title">{rewardDisplayName(reward.face_value, reward.reward_type)}</p>
                 <p className="reward-card-status muted">
                   {criteriaLabel(reward.criteria_type, reward.pages, reward.title, reward.scope, reward.mode, reward.days)}
                 </p>

@@ -90,7 +90,7 @@ export default function RewardForm({ kids, shelves = {}, markup = 1.2, available
               </option>
             );
           })}
-          <option value="custom">Custom (describe below)</option>
+          <option value="custom">Custom reward (you provide it)</option>
         </select>
       </label>
       {curatedId === "custom" && (

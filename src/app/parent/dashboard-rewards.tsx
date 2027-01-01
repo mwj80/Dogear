@@ -7,7 +7,7 @@ import { returnReleaseToBalance } from "./return-release";
 import { chooseFailedCard } from "./choose-failed-card";
 import { restoreRewardUsed } from "./kid/actions";
 import { dayOfIn } from "@/lib/today";
-import { decodeEscapes } from "@/lib/reward-text";
+import { decodeEscapes, rewardDisplayName } from "@/lib/reward-text";
 import { cardChoicesFor, money, copyHelpText, type DashRecentUnlock, type DashUsedReward, type DashRelease } from "./dashboard-shared";
 
 export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases, usedRewards }: {
@@ -142,7 +142,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
               <ul className="reward-list">
                 {recentUnlocks.map((item) => (
                   <li key={item.id} className="unlocked">
-                    {item.display_name} unlocked {decodeEscapes(item.face_value)}
+                    {item.display_name} unlocked {rewardDisplayName(item.face_value, item.reward_type)}
                     {" · "}
                     {dayOfIn(familyZone, item.unlocked_at)}
                     {item.cost_cents === 0 && !item.has_release && (
@@ -162,7 +162,7 @@ export function DashboardRewards({ dbError, familyZone, recentUnlocks, releases,
               <ul className="reward-list">
                 {usedRewards.map((item) => (
                   <li key={item.id}>
-                    {item.display_name} · {decodeEscapes(item.face_value)}
+                    {item.display_name} · {rewardDisplayName(item.face_value, item.reward_type)}
                     {" · unlocked "}{dayOfIn(familyZone, item.unlocked_at)}
                     {item.used_at ? ` · used ${dayOfIn(familyZone, item.used_at)}` : ""}
                     {item.code && (
