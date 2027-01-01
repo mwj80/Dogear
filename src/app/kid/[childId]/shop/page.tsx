@@ -15,12 +15,11 @@ import { addOrBuyBook, addCatalogBook } from "@/app/parent/purchase-actions";
 import { shownError } from "@/lib/form-error";
 import { SHOP_BOOK_PRICE_CENTS, centsText, freeLeftText } from "@/lib/book-pricing";
 import { familyBookStatus } from "@/lib/family-books";
-import { clip, oneLine } from "@/lib/form-text";
 import { FILTERED_SHOP_SLUGS, kidIsUnder13, kidShopNote, shopGenres } from "@/lib/nine-plus";
 import { requestFromApp } from "@/lib/nine-plus-server";
 import { moneyText } from "@/lib/book-pricing";
 import { ShopFilter } from "./shop-filter";
-import { shopBookMatches } from "@/lib/shop-search";
+import { cleanShopQuery, shopBookMatches } from "@/lib/shop-search";
 import { BackLink } from "@/app/back-link";
 
 // P594: display only. How many books a genre section shows before "Show all".
@@ -45,7 +44,7 @@ export default async function KidShopPage({
   const filters = await searchParams;
   // Cap the search at 100 characters. Matching ignores accents, apostrophe style and case,
   // and looks at the title, author and series name.
-  const q = clip(oneLine(filters.q), 100); // P401: never cut an emoji in half
+  const q = cleanShopQuery(filters.q); // P401: never cut an emoji in half
   let genre = String(filters.genre ?? "").trim();
   const error = shownError(filters.error, filters.es);
   const db = sql();
@@ -163,7 +162,7 @@ export default async function KidShopPage({
             ? `${book.series}${book.series_number ? ` #${book.series_number}` : ""}`
             : null;
           return (
-            <div key={book.id} className="card" data-shop-book="" data-shop-text={[book.title, book.author, book.series || ""].join(" ")} style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
+            <div key={book.id} className="card" data-shop-book="" data-shop-text={[book.title, book.author, book.series || ""].join(" ")} data-shop-fields={JSON.stringify({ title: book.title, author: book.author, series: book.series, series_number: book.series_number })} style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
               {meta.cover && (
 <CoverTile src={meta.cover} title={book.title} />
               )}
@@ -222,8 +221,8 @@ export default async function KidShopPage({
           name="q"
           defaultValue={q}
           maxLength={100}
-          placeholder="Search title or author"
-          aria-label="Search title or author"
+          placeholder="Search title, author, or series"
+          aria-label="Search title, author, or series"
           style={{ flex: "1 1 12rem" }}
         />
         <select name="genre" defaultValue={genre} aria-label="Genre">

@@ -118,7 +118,7 @@ export default function OfflineKid() {
     if (!book) {
       return (
         <main className="narrow">
-          <header className="top"><a href={home} className="back-link">← Back to Kid Home</a></header>
+          <header className="top"><a href={home} className="back-link"><span><span aria-hidden="true">←</span> Back to Kid Home</span></a></header>
           <h1>Not on this device</h1>
           <p>This book hasn’t been saved for offline reading on this device. Open it once while you’re online.</p>
           {backOnline}
@@ -127,7 +127,7 @@ export default function OfflineKid() {
     }
     return (
       <main className="narrow">
-        <header className="top"><a href={home} className="back-link">← Back to Kid Home</a></header>
+        <header className="top"><a href={home} className="back-link"><span><span aria-hidden="true">←</span> Back to Kid Home</span></a></header>
         <h1>{book.title}</h1>
         <p>{book.author}</p>
         {backOnline}

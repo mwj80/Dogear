@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { normalizeShopSearch } from "@/lib/shop-search";
+import { cleanShopQuery, shopBookMatches, type ShopSearchBook } from "@/lib/shop-search";
 
 /**
  * P594: display only. Filters the shop books already on the page by title or author as the kid types in the
@@ -9,18 +9,8 @@ import { normalizeShopSearch } from "@/lib/shop-search";
  * existing server search. Each book card carries data-shop-text; each genre section data-shop-section.
  * Purchase forms inside the cards are untouched.
  * P596: matching ignores accents, apostrophe/quote style and case, and the search text includes the series name.
+ * P597: uses the same matcher, cleanup and 100-character cap as the server search; series numbers are included.
  */
-function matches(query: string, text: string): boolean {
-  const raw = query.trim();
-  if (!raw) return true;
-  const q = normalizeShopSearch(raw);
-  const hay = normalizeShopSearch(text);
-  if (!q) return text.toLowerCase().includes(raw.toLowerCase());
-  if (hay.includes(q)) return true;
-  const words = q.split(/\s+/).filter(Boolean);
-  return words.length > 0 && words.every((w) => hay.includes(w));
-}
-
 export function ShopFilter({ children }: { children: React.ReactNode }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
@@ -37,15 +27,21 @@ export function ShopFilter({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const searching = query.trim().length > 0;
+    const cleaned = cleanShopQuery(query);
+    const searching = cleaned.length > 0;
     let shown = 0;
     let total = 0;
     root.querySelectorAll<HTMLElement>("[data-shop-section]").forEach((section) => {
       let visible = 0;
       section.querySelectorAll<HTMLElement>("[data-shop-book]").forEach((book) => {
         total++;
-        const text = book.getAttribute("data-shop-text") || "";
-        const match = matches(query, text);
+        const fields = JSON.parse(book.getAttribute("data-shop-fields") || "{}") as Partial<ShopSearchBook>;
+        const match = shopBookMatches(cleaned, {
+          title: fields.title || "",
+          author: fields.author || "",
+          series: fields.series ?? null,
+          series_number: fields.series_number ?? null
+        });
         book.hidden = !match;
         if (match) {
           visible++;
@@ -76,7 +72,7 @@ export function ShopFilter({ children }: { children: React.ReactNode }) {
       {children}
       {noMatch && (
         <div className="card" role="status" data-shop-nomatch="">
-          <p>No books match “{query.trim()}”.</p>
+          <p>No books match “{cleanShopQuery(query)}”.</p>
           <p className="muted">Try a different title or author.</p>
         </div>
       )}
