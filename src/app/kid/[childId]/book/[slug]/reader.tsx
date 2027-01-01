@@ -362,6 +362,30 @@ export default function Reader({
   const itemsRef = useRef(rewards);
   itemsRef.current = items;
   const [justUnlocked, setJustUnlocked] = useState<string[]>([]);
+  // P601: focus moves to the celebration dialog when it opens, and back to the reader when it closes.
+  const unlockDialogRef = useRef<HTMLDivElement>(null);
+  const unlockReturnFocus = useRef<HTMLElement | null>(null);
+  const celebrationOpen = justUnlocked.length > 0;
+  useEffect(() => {
+    if (!celebrationOpen) return;
+    unlockReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    unlockDialogRef.current?.focus({ preventScroll: true });
+    // P601: Escape closes the celebration even if focus has moved on. Capture phase runs before the
+    // reader's own Escape handling, and the key is stopped so it only closes the celebration.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setJustUnlocked([]);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      const back = unlockReturnFocus.current;
+      unlockReturnFocus.current = null;
+      if (back && back.isConnected) back.focus({ preventScroll: true });
+    };
+  }, [celebrationOpen]);
   // P589: display only. "Daily goal met!" celebration, shown at most once per kid per day.
   const [goalCheer, setGoalCheer] = useState<number | null>(null);
   // P593: remember that this visit already showed the card, even when localStorage is blocked.
@@ -1967,9 +1991,23 @@ export default function Reader({
       )}
       {justUnlocked.length > 0 && (
         <div className="modal" onClick={() => setJustUnlocked([])}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <p style={{ fontSize: "2rem", margin: "0 0 0.25rem" }}>\ud83c\udf89</p>
-            <h2>Reward unlocked!</h2>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-labelledby="reward-unlocked-title"
+            tabIndex={-1}
+            ref={unlockDialogRef}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              // P601: Escape closes the celebration. It does not trap focus, so Tab can still reach the reader.
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setJustUnlocked([]);
+              }
+            }}
+          >
+            <p aria-hidden="true" style={{ fontSize: "2rem", margin: "0 0 0.25rem" }}>🎉</p>
+            <h2 id="reward-unlocked-title">Reward unlocked!</h2>
             {justUnlocked.map((value) => (
               <p key={value} style={{ color: "var(--ink)", fontWeight: 600 }}>
                 {value}
